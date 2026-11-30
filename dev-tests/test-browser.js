@@ -1970,6 +1970,229 @@ async function columnTableScenario(browser, origin, { framed }) {
   return { problems, verified };
 }
 
+/**
+ * Un document dont le rapport d'`Alpha` a deux pages (« Vue générale », « Analyse »), celui de `Beta` une seule (le plus récent), et trois sections de
+ * `_grist_Views_section` : la nôtre (7, aucun réglage), une AUTRE vue du même widget (8, avec ses propres réglages) et un autre widget (9).
+ */
+function openingFixture(origin) {
+  const base = startFixture([]);
+  const tile = (id, title) => ({ id, type: 'bar', title, dimension: 'Region', measure: 'Montant', aggFn: 'sum' });
+  const report = (pages, current) => JSON.stringify({ pages, currentPageId: current });
+  base.BI_Dashboard_Config = {
+    id: [1, 2], TableId: ['Alpha', 'Beta'], Name: ['Rapport Alpha', 'Rapport Beta'], ReportType: ['rapport', 'rapport'], ModifiedAt: [1700000000, 1750000000], ModifiedBy: ['', ''],
+    ConfigJSON: [
+      report([{ id: 'p_a1', name: 'Vue générale', tiles: [tile('t_a1', 'Montant par région')] }, { id: 'p_a2', name: 'Analyse', tiles: [tile('t_a2', 'Montant par région, analyse')] }], 'p_a1'),
+      report([{ id: 'p_b1', name: 'Bêta', tiles: [tile('t_b1', 'Montant par région, bêta')] }], 'p_b1')
+    ]
+  };
+  const view = (widgetOptions, address) => JSON.stringify({ customView: JSON.stringify(Object.assign({ mode: 'url', url: address || (origin + '/index.html'), access: 'full' }, widgetOptions ? { widgetOptions } : {})), numFrozen: 0 });
+  base._grist_Views_section = {
+    id: [7, 8, 9], parentId: [1, 2, 3], parentKey: ['custom', 'custom', 'custom'],
+    options: [view(null), view({ defaultView: { table: 'Beta', page: 'p_b1', pageName: 'Bêta' }, autre: 'à garder' }), view({ note: 'intacte' }, origin + '/autre-widget/')]
+  };
+  return base;
+}
+
+/**
+ * La page d'ouverture d'une vue de Grist (30/11/2026) dans la vraie page : Réglages › « Ouverture de cette vue ». Le widget enregistre LUI-MÊME le
+ * réglage dans les options de sa section (jamais le bouton « Enregistrer » de Grist), pour tous ceux qui y arrivent. Le faux Grist (dev-tests/grist-stub.js)
+ * rejoue ce que Grist fait des options d'une section (lu dans ses sources, jamais rejoué dans un vrai Grist) : l'écho `onOptions` de SA section seulement.
+ *  - `direct` / `framed` : (1) sans réglage, le widget s'ouvre sur le rapport le plus récent (Beta), l'onglet n'est pas marqué ; Grist peut ouvrir les
+ *    Réglages par `onEditOptions` ; (2) Alpha, onglet « Analyse », « Ouvrir cette vue sur « Analyse » » (un VRAI clic) : le réglage est écrit dans la
+ *    section 7 SEULE (la section d'une autre vue et celle d'un autre widget restent octet pour octet, aucun jeton ne reste), l'onglet est marqué ;
+ *    (3) page rechargée (mémoire de table qui dit Beta, rapport le plus récent Beta, dernière page vue « Vue générale ») : le réglage gagne — Alpha, « Analyse » ;
+ *    il ne vaut qu'à l'ouverture (revenir sur Alpha après un détour par Beta rend la dernière page vue) ; (4) « Retirer » : plus d'onglet marqué, option retirée
+ *    de la section (le reste intact), la page rechargée n'ouvre plus « Analyse » ;
+ *  - `denied` : Grist refuse l'écriture (droits) : le message le dit, rien n'est écrit, aucun jeton ne reste ;
+ *  - `hosted` : hébergé par un faux GFS : la section des Réglages reste masquée.
+ */
+async function openingScenario(browser, origin, { mode }) {
+  const problems = [];
+  const verified = [];
+  const framed = mode === 'framed';
+  const fixture = openingFixture(origin);
+  const context = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+  await context.addInitScript((f) => { window.__gristStubPreseed = f; window.__gristStubSelfSection = 7; }, fixture);
+  // Un vrai Grist met un aller-retour à envoyer les options : le widget doit les attendre avant de choisir sa table et sa page.
+  await context.addInitScript(() => { window.__gristStubOptionsFirstDelay = 600; window.__gristStubOptionsDelay = 30; });
+  if (mode === 'denied') await context.addInitScript(() => { window.__gristStubDenySections = true; });
+  await context.addInitScript(() => {
+    document.addEventListener('securitypolicyviolation', (e) => { console.error('[CSP] ' + e.violatedDirective + ' bloqué : ' + (e.blockedURI || e.sample || '')); });
+  });
+  await context.route((u) => u.hostname !== '127.0.0.1', (route) => {
+    const u = new URL(route.request().url());
+    if (u.hostname === 'docs.getgrist.com' && u.pathname === '/grist-plugin-api.js') route.fulfill({ status: 200, contentType: 'text/javascript', body: gristApiBody() });
+    else { problems.push('requête vers un autre site : ' + u.origin + u.pathname); route.abort(); }
+  });
+  const page = await context.newPage();
+  page.on('console', (m) => { if (m.type() === 'error') problems.push('console : ' + m.text().slice(0, 240)); });
+  page.on('pageerror', (e) => problems.push('exception de page : ' + String(e.message || e).slice(0, 240)));
+  page.on('requestfailed', (r) => {
+    if (new URL(r.url()).hostname !== '127.0.0.1') return;
+    const text = (r.failure() && r.failure().errorText) || 'cause inconnue';
+    if (text !== 'net::ERR_ABORTED') problems.push('requête échouée : ' + r.url().replace(origin, '') + ' (' + text + ')');
+  });
+  page.on('response', (r) => { if (r.status() >= 400) problems.push('réponse ' + r.status() + ' : ' + r.url().replace(origin, '')); });
+  const frameOf = async () => (framed || mode === 'hosted' ? (await (await page.waitForSelector('#app')).contentFrame()) : page.mainFrame());
+  const opened = async (frame) => {
+    await frame.waitForFunction(() => typeof window.GristBI === 'object' && GristBI.store && GristBI.store.getState().rows.length > 0
+      && document.getElementById('table-select').value !== '' && document.querySelector('.page-tab.active'), null, { timeout: 30000 });
+    await frame.waitForTimeout(500);
+    return frame.evaluate(() => ({
+      table: document.getElementById('table-select').value,
+      page: document.querySelector('.page-tab.active').dataset.pageId,
+      marked: Array.from(document.querySelectorAll('.page-tab[data-opening]')).map((b) => b.dataset.pageId),
+      sectionHidden: document.getElementById('settings-opening-section').hidden,
+      status: document.getElementById('opening-status').textContent,
+      note: document.getElementById('opening-note').textContent,
+      clearHidden: document.getElementById('opening-clear').hidden
+    }));
+  };
+  const expectState = (got, want, label) => {
+    for (const k of Object.keys(want)) if (JSON.stringify(got[k]) !== JSON.stringify(want[k])) problems.push(label + ' : ' + k + ' = ' + JSON.stringify(got[k]) + ', attendu ' + JSON.stringify(want[k]));
+  };
+  const sectionRows = (frame) => frame.evaluate(async () => {
+    const t = await grist.docApi.fetchTable('_grist_Views_section');
+    return t.id.map((id, i) => ({ id, parentId: t.parentId[i], parentKey: t.parentKey[i], options: t.options[i] }));
+  });
+  const widgetOptionsOf = (row) => { const v = JSON.parse(JSON.parse(row.options).customView); return v.widgetOptions; };
+  const pickTable = async (frame, name) => {
+    await frame.click('#data-pill');
+    await frame.click('#table-select');
+    await frame.fill('#table-select', name);
+    await frame.press('#table-select', 'Enter');
+    await frame.waitForFunction((n) => document.getElementById('table-select').value === n && GristBI.store.getState().rows.length > 0, name, { timeout: 15000 });
+    await frame.waitForTimeout(600);
+  };
+  const openSettings = async (frame) => {
+    await frame.click('#open-settings');
+    await frame.waitForSelector('#settings-modal', { state: 'visible', timeout: 5000 });
+  };
+  const closeSettings = async (frame) => {
+    await frame.click('#settings-close');
+    await frame.waitForSelector('#settings-modal', { state: 'hidden', timeout: 5000 });
+  };
+  // Une page rechargée « voit » les sections telles que le document les a : le faux Grist ne garde rien d'une page à l'autre, on lui rend celles de la page d'avant.
+  const carry = async (sections) => {
+    const table = { id: sections.map((r) => r.id), parentId: sections.map((r) => r.parentId), parentKey: sections.map((r) => r.parentKey), options: sections.map((r) => r.options) };
+    await context.addInitScript((s) => { window.__gristStubPreseed = Object.assign({}, window.__gristStubPreseed, { _grist_Views_section: s }); }, table);
+  };
+  const noProbe = (rows, label) => { if (rows.some((r) => /gristBiProbe/.test(r.options))) problems.push(label + ' : un jeton de la poignée de main est resté dans le document'); };
+  try {
+    if (mode === 'hosted') {
+      await page.goto(origin + '/__host.html?app=%2Findex.html&gfs=0', { waitUntil: 'load' });
+      const frame = await frameOf();
+      await frame.waitForFunction(() => typeof window.GristBI === 'object' && GristBI.api, null, { timeout: 25000 });
+      await frame.waitForTimeout(6500); // le faux GFS ne répond pas au contexte : le lien attend ses 5 secondes
+      await frame.waitForFunction(() => GristBI.store.getState().rows.length > 0, null, { timeout: 30000 });
+      const hidden = await frame.evaluate(() => document.getElementById('settings-opening-section').hidden);
+      if (!hidden) problems.push('hébergé par GFS : la section « Ouverture de cette vue » est visible (le cadre n\'a pas l\'adresse que Grist connaît)');
+      verified.push('hébergé par un faux GFS : la section des Réglages reste masquée, le rapport s\'ouvre');
+      return { problems, verified };
+    }
+
+    await page.goto(origin + (framed ? '/__frame.html' : '/index.html'), { waitUntil: 'load' });
+    let frame = await frameOf();
+    const first = await opened(frame);
+    expectState(first, { table: 'Beta', page: 'p_b1', marked: [], sectionHidden: false, clearHidden: true }, 'sans réglage');
+    if (!first.status) problems.push('sans réglage : le statut de la section est vide');
+    verified.push('sans réglage : le rapport le plus récent (Beta), aucun onglet marqué, la section des Réglages est proposée');
+    const edit = await frame.evaluate(() => typeof window.__gristStubReadySettings === 'object' && typeof window.__gristStubReadySettings.onEditOptions === 'function');
+    if (!edit) problems.push('le widget ne déclare pas onEditOptions à grist.ready (le bouton « Ouvrir la configuration » de Grist)');
+    else {
+      await frame.evaluate(() => window.__gristStubReadySettings.onEditOptions());
+      const shown = await frame.evaluate(() => !document.getElementById('settings-modal').hidden);
+      if (!shown) problems.push('onEditOptions n\'ouvre pas les Réglages');
+      else { verified.push('onEditOptions ouvre les Réglages'); await closeSettings(frame); }
+    }
+    const before = await sectionRows(frame);
+
+    if (mode === 'denied') {
+      await openSettings(frame);
+      await frame.click('#opening-set');
+      await frame.waitForFunction(() => /./.test(document.getElementById('opening-note').textContent) && !/Recherche|Looking/.test(document.getElementById('opening-note').textContent), null, { timeout: 15000 });
+      const note = await frame.evaluate(() => ({ text: document.getElementById('opening-note').textContent, want: GristBI.i18n.t('opening.error.denied'), status: document.getElementById('opening-status').textContent }));
+      if (note.text !== note.want) problems.push('refus de Grist : message « ' + note.text + ' », attendu « ' + note.want + ' »');
+      const after = await sectionRows(frame);
+      if (JSON.stringify(after) !== JSON.stringify(before)) problems.push('refus de Grist : le document a changé');
+      noProbe(after, 'refus de Grist');
+      const marked = await frame.evaluate(() => document.querySelectorAll('.page-tab[data-opening]').length);
+      if (marked) problems.push('refus de Grist : un onglet est marqué');
+      verified.push('droits refusés : le message le dit, rien n\'est écrit, aucun onglet marqué, aucun jeton');
+      return { problems, verified };
+    }
+
+    // (2) Alpha, onglet « Analyse », un vrai clic sur « Ouvrir cette vue sur « Analyse » ».
+    await pickTable(frame, 'Alpha');
+    await frame.click('.page-tab[data-page-id="p_a2"]');
+    await frame.waitForTimeout(300);
+    await openSettings(frame);
+    const label = await frame.evaluate(() => document.getElementById('opening-set').textContent);
+    if (!/Analyse/.test(label)) problems.push('le bouton ne dit pas la page : « ' + label + ' »');
+    await frame.click('#opening-set');
+    await frame.waitForFunction(() => /Analyse/.test(document.getElementById('opening-status').textContent) && document.querySelector('.page-tab[data-opening]'), null, { timeout: 20000 });
+    const set = await opened(frame);
+    expectState(set, { table: 'Alpha', page: 'p_a2', marked: ['p_a2'], clearHidden: false }, 'réglage posé');
+    if (!/Analyse/.test(set.note)) problems.push('réglage posé : la note ne nomme pas la page : « ' + set.note + ' »');
+    const disabled = await frame.evaluate(() => document.getElementById('opening-set').disabled);
+    if (!disabled) problems.push('réglage posé : le bouton reste actif alors que cette page est déjà la page d\'ouverture');
+    const written = await sectionRows(frame);
+    const mine = widgetOptionsOf(written.find((r) => r.id === 7));
+    if (JSON.stringify(mine) !== JSON.stringify({ defaultView: { table: 'Alpha', page: 'p_a2', pageName: 'Analyse' } })) problems.push('section 7 : options ' + JSON.stringify(mine));
+    for (const id of [8, 9]) {
+      if (written.find((r) => r.id === id).options !== before.find((r) => r.id === id).options) problems.push('la section ' + id + ' (autre vue / autre widget) a été modifiée');
+    }
+    if (JSON.parse(written.find((r) => r.id === 7).options).numFrozen !== 0) problems.push('section 7 : les autres options de la ligne ont été perdues');
+    noProbe(written, 'après l\'écriture');
+    const echoes = await frame.evaluate(() => window.__gristStubOptionsEchoes || 0);
+    if (echoes < 2) problems.push('Grist n\'a pas renvoyé les options après l\'écriture (' + echoes + ' message(s))');
+    verified.push('un vrai clic enregistre « Analyse » dans la section de cette vue seule (autre vue et autre widget intacts, aucun jeton), l\'onglet est marqué');
+    await closeSettings(frame);
+
+    // (3) Page rechargée : le réglage passe avant la mémoire de table (Beta), le rapport le plus récent (Beta) et la dernière page vue (« Vue générale »).
+    await carry(written);
+    if (!framed) await frame.evaluate(() => localStorage.setItem('gristbi_last_table', 'Beta'));
+    await page.reload({ waitUntil: 'load' });
+    frame = await frameOf();
+    const reopened = await opened(frame);
+    expectState(reopened, { table: 'Alpha', page: 'p_a2', marked: ['p_a2'] }, 'page rechargée');
+    verified.push('page rechargée : ouverte sur Alpha, « Analyse » (avant la mémoire de table, le rapport le plus récent et la dernière page vue)');
+    // Il ne vaut qu'à l'ouverture : après un détour par Beta, Alpha rend sa dernière page vue.
+    await frame.click('.page-tab[data-page-id="p_a1"]');
+    await frame.waitForTimeout(300);
+    await pickTable(frame, 'Beta');
+    await pickTable(frame, 'Alpha');
+    const back = await opened(frame);
+    if (back.page !== 'p_a1') problems.push('revenir sur Alpha après un détour : page « ' + back.page + ' », attendu la dernière page vue (p_a1) : le réglage ne vaut qu\'à l\'ouverture');
+    else verified.push('le réglage ne vaut qu\'à l\'ouverture (revenir sur Alpha rend la dernière page vue)');
+
+    // (4) « Retirer ».
+    await openSettings(frame);
+    await frame.click('#opening-clear');
+    await frame.waitForFunction(() => !document.querySelector('.page-tab[data-opening]') && document.getElementById('opening-clear').hidden, null, { timeout: 20000 });
+    const cleared = await sectionRows(frame);
+    const left = widgetOptionsOf(cleared.find((r) => r.id === 7));
+    if (left !== undefined) problems.push('« Retirer » : la section 7 garde des options : ' + JSON.stringify(left));
+    for (const id of [8, 9]) {
+      if (cleared.find((r) => r.id === id).options !== before.find((r) => r.id === id).options) problems.push('« Retirer » : la section ' + id + ' a été modifiée');
+    }
+    noProbe(cleared, 'après « Retirer »');
+    await closeSettings(frame);
+    await carry(cleared);
+    await page.reload({ waitUntil: 'load' });
+    frame = await frameOf();
+    const plain = await opened(frame);
+    if (plain.marked.length || plain.page === 'p_a2' && plain.table === 'Alpha' && false) problems.push('après « Retirer » : un onglet reste marqué : ' + JSON.stringify(plain.marked));
+    if (plain.page === 'p_a2') problems.push('après « Retirer » : la page rechargée s\'ouvre encore sur « Analyse »');
+    verified.push('« Retirer » : option retirée de la section (le reste intact), onglet démarqué, la page rechargée n\'ouvre plus « Analyse »');
+  } catch (e) {
+    problems.push('essai interrompu : ' + String((e && e.message) || e).slice(0, 300));
+  } finally {
+    await context.close();
+  }
+  return { problems, verified };
+}
+
 (async () => {
   const server = await startServer();
   const origin = 'http://127.0.0.1:' + server.address().port;
@@ -2010,6 +2233,13 @@ async function columnTableScenario(browser, origin, { framed }) {
       report('accueil sur tout le document (cadre isolé)', await welcomeScenario(browser, origin, { framed: true }), { violations: 'aucune erreur de console' });
       report('une autre table pour « Que faire avec cette colonne ? » (page directe)', await columnTableScenario(browser, origin, { framed: false }), { violations: 'aucune erreur de console' });
       report('une autre table pour « Que faire avec cette colonne ? » (cadre isolé)', await columnTableScenario(browser, origin, { framed: true }), { violations: 'aucune erreur de console' });
+      await browser.close(); server.close(); process.exit(failed ? 1 : 0);
+    }
+    // `TEST_BROWSER_ONLY=opening` : seulement la page d'ouverture d'une vue de Grist, pour travailler son étape. Jamais pour fusionner.
+    if (process.env.TEST_BROWSER_ONLY === 'opening') {
+      for (const [label, mode] of [['page directe', 'direct'], ['cadre isolé', 'framed'], ['droits refusés', 'denied'], ['hébergé par un faux GFS', 'hosted']]) {
+        report('page d\'ouverture d\'une vue (' + label + ')', await openingScenario(browser, origin, { mode }), { violations: 'aucune erreur de console' });
+      }
       await browser.close(); server.close(); process.exit(failed ? 1 : 0);
     }
     report('page directe', await scenario(browser, origin, { name: 'direct', url: '/index.html', framed: false }));
@@ -2056,6 +2286,12 @@ async function columnTableScenario(browser, origin, { framed }) {
     // « Que faire avec cette colonne ? » choisit sa table (lot 3C, 26/11/2026) : les colonnes et les propositions d'une autre table.
     report('une autre table pour « Que faire avec cette colonne ? » (page directe) : boutons de table, colonnes d\'Activite, un clic réel', await columnTableScenario(browser, origin, { framed: false }), { violations: 'aucune erreur de console' });
     report('une autre table pour « Que faire avec cette colonne ? » (cadre isolé)', await columnTableScenario(browser, origin, { framed: true }), { violations: 'aucune erreur de console' });
+
+    // La page d'ouverture d'une vue de Grist (30/11/2026) : réglée depuis les Réglages, enregistrée par le widget lui-même, pour tous.
+    report('page d\'ouverture d\'une vue (page directe) : un vrai clic enregistre, la page rechargée s\'ouvre dessus, « Retirer »', await openingScenario(browser, origin, { mode: 'direct' }), { violations: 'aucune erreur de console' });
+    report('page d\'ouverture d\'une vue (cadre isolé)', await openingScenario(browser, origin, { mode: 'framed' }), { violations: 'aucune erreur de console' });
+    report('page d\'ouverture d\'une vue, droits refusés : le message le dit, rien n\'est écrit', await openingScenario(browser, origin, { mode: 'denied' }), { violations: 'aucune erreur de console' });
+    report('page d\'ouverture d\'une vue, hébergée par un faux GFS : section masquée', await openingScenario(browser, origin, { mode: 'hosted' }), { violations: 'aucune erreur de console' });
 
     // La vérification sait-elle échouer ? Sans 'unsafe-eval', l'API de Grist ne s'exécute pas : elle DOIT le dire.
     const strict = await scenario(browser, origin, { name: 'strict', url: '/__strict.html', framed: false });

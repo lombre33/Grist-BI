@@ -245,6 +245,17 @@
         </button>
       </div>
       
+      <div class="settings-section" id="settings-opening-section" hidden>
+        <h4 id="settings-opening-title" data-i18n="opening.title">Ouverture de cette vue</h4>
+        <p class="settings-hint" data-i18n="opening.hint">Choisissez la page du tableau de bord sur laquelle cette vue de Grist s'ouvre, pour tous ceux qui y arrivent. C'est le widget qui l'enregistre dans le document : rien à enregistrer dans Grist.</p>
+        <p class="opening-status" id="opening-status" role="status"></p>
+        <div class="opening-actions">
+          <button id="opening-set" type="button" class="btn-secondary" data-i18n="opening.setGeneric">Ouvrir cette vue sur la page actuelle</button>
+          <button id="opening-clear" type="button" class="btn-secondary" data-i18n="opening.clear" hidden>Retirer</button>
+        </div>
+        <p class="settings-hint opening-note" id="opening-note" role="status"></p>
+      </div>
+      
       <div class="settings-section" id="settings-style-section">
         <h4 id="settings-style-title" data-i18n="style.title">Style des tuiles</h4>
         <p class="settings-hint" data-i18n="style.hint">Change l'apparence de toutes les tuiles de ce tableau de bord. Enregistré avec lui.</p>
@@ -1009,6 +1020,7 @@
   <script src="../js/publications.js"></script>
   <script src="../js/keywords-panel.js"></script>
   <script src="../js/internal-pages.js"></script>
+  <script src="../js/widget-sections.js"></script>
   <script src="../js/config-names.js"></script>
   <script src="../js/grist-api.js"></script>
   <script src="../js/duckdb-engine.js"></script>

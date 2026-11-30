@@ -23,6 +23,7 @@
   } = parts;
   // Définies dans un fichier chargé plus tard : liaison tardive, résolue à l'appel.
   const refreshLayoutOptions = (...args) => parts.refreshLayoutOptions(...args);
+  const refreshOpeningOptions = (...args) => parts.refreshOpeningOptions(...args);
   const refreshStyleOptions = (...args) => parts.refreshStyleOptions(...args);
   const scheduleSave = (...args) => parts.scheduleSave(...args);
   const ensureTileTables = (...args) => parts.ensureTileTables(...args);
@@ -233,6 +234,7 @@
     if (layoutPlan) tilesContainer.dataset.layout = layoutId; else delete tilesContainer.dataset.layout;
     if (layoutPlan && layoutPlan.hasRail) tilesContainer.dataset.hasRail = ''; else delete tilesContainer.dataset.hasRail;
     refreshLayoutOptions(state);
+    refreshOpeningOptions(state);
 
     for (const [id, el] of existingEls) {
       if (!nextIds.has(id)) {
@@ -438,12 +440,16 @@
   let restoreTabFocus = false;
  // le rendu qui suit une flèche doit rendre le focus à l'onglet actif
   function renderPageTabs(pages, currentPageId) {
+    const openingPageId = S.viewDefault && S.viewDefault.table === S.currentTableId ? S.viewDefault.page : '';
     GristBI.safeHtml.setHtml(pageTabsEl, pages.map((p) => {
       const active = p.id === currentPageId;
       const removeBtn = active && pages.length > 1
         ? `<button type="button" class="page-tab-remove edit-only" data-page-id="${escapeHtml(p.id)}" title="${escapeHtml(t('pages.remove.title'))}" aria-label="${escapeHtml(t('pages.remove.title'))}">${icon('close')}</button>`
         : '';
-      return `<span class="page-tab-group${active ? ' active' : ''}"><button type="button" class="page-tab${active ? ' active' : ''}" role="tab" aria-selected="${active}" tabindex="${active ? 0 : -1}" data-page-id="${escapeHtml(p.id)}">${escapeHtml(p.name)}</button>${removeBtn}</span>`;
+      // La page d'ouverture de CETTE vue de Grist (Réglages › « Ouverture de cette vue ») porte un petit repère, jamais seul : titre et nom accessible le disent.
+      const isOpening = Boolean(openingPageId) && p.id === openingPageId;
+      const openingAttrs = isOpening ? ` data-opening="true" title="${escapeHtml(t('opening.marker'))}" aria-label="${escapeHtml(t('opening.marker.aria', { page: p.name }))}"` : '';
+      return `<span class="page-tab-group${active ? ' active' : ''}"><button type="button" class="page-tab${active ? ' active' : ''}" role="tab" aria-selected="${active}" tabindex="${active ? 0 : -1}" data-page-id="${escapeHtml(p.id)}"${openingAttrs}>${escapeHtml(p.name)}</button>${removeBtn}</span>`;
     }).join(''));
     const tabs = Array.from(pageTabsEl.querySelectorAll('.page-tab'));
     tabs.forEach((tab, index) => {

@@ -90,16 +90,114 @@
   // table faite par l'auteur de la page Grist, mais sans plus jamais créer lui-même de table de
   // données (demande explicite de l'utilisateur, 2026-09-19 — voir CLAUDE.md §1/§7, seules
   // BI_Dashboard_Config/BI_Dashboard_Comments/BI_Dashboard_UserProbe restent créées par ce widget).
-  async function init() {
+  // `hooks.onEditOptions` : le bouton « Ouvrir la configuration » que Grist montre dans le panneau de droite d'un widget qui en déclare un (le
+  // widget y ouvre ses Réglages, où se choisit la page d'ouverture de la vue).
+  async function init(hooks) {
     if (typeof grist === 'undefined') {
       console.warn('[GristBI] grist-plugin-api.js indisponible (widget ouvert hors Grist ?).');
       return;
     }
+    // AVANT `ready` : Grist envoie les options enregistrées de la section dès que le widget se déclare, un écouteur posé après pourrait les manquer.
+    startViewOptionsWatch();
     try {
-      grist.ready({ requiredAccess: 'full' });
+      const settings = { requiredAccess: 'full' };
+      if (hooks && typeof hooks.onEditOptions === 'function') settings.onEditOptions = hooks.onEditOptions;
+      grist.ready(settings);
     } catch (e) {
       console.error('[GristBI] grist.ready() a échoué', e);
     }
+  }
+
+  // ---- Page d'ouverture de CETTE vue de Grist (demande d'Antoine, 30/11/2026) ----------------------------------------------------------
+  // Les options enregistrées de la section qui porte le widget (`js/widget-sections.js` dit pourquoi et comment on les écrit nous-mêmes, sans
+  // le bouton « Enregistrer » de Grist). Lire : `grist.onOptions` les donne dès le démarrage et à chaque changement (le nôtre compris). Une
+  // version de Grist ou un hôte (GFS) qui ne les envoie pas : le délai d'attente s'écoule et le widget s'ouvre comme avant, jamais plus tard
+  // que `VIEW_OPTIONS_WAIT_MS` après son démarrage.
+  const VIEW_OPTIONS_WAIT_MS = 1500;
+  let _viewOptions = null;
+  let _viewSectionId = 0; // la section retrouvée par la poignée de main, gardée pour la session
+  let _viewOptionsReady = Promise.resolve();
+  const _viewOptionsListeners = new Set();
+
+  function startViewOptionsWatch() {
+    let finish = () => {};
+    _viewOptionsReady = new Promise((resolve) => { finish = resolve; });
+    const timer = setTimeout(finish, VIEW_OPTIONS_WAIT_MS);
+    if (timer && typeof timer.unref === 'function') timer.unref();
+    if (typeof grist.onOptions !== 'function') { finish(); return; }
+    try {
+      grist.onOptions((options) => {
+        _viewOptions = options && typeof options === 'object' && !Array.isArray(options) ? options : null;
+        finish();
+        _viewOptionsListeners.forEach((listener) => {
+          try { listener(_viewOptions); } catch (e) { console.error('[GristBI] écouteur des options de la vue en échec', e); }
+        });
+      });
+    } catch (e) {
+      console.warn('[GristBI] grist.onOptions indisponible : pas de page d\'ouverture par vue', e);
+      finish();
+    }
+  }
+
+  const viewDefaultOf = (options) => (GristBI.state ? GristBI.state.viewDefaultFromOptions(options) : null);
+
+  // La page d'ouverture de cette vue (`{ table, page, pageName }`) ou `null` ; attend au plus `VIEW_OPTIONS_WAIT_MS` depuis le démarrage.
+  async function readViewDefault() {
+    await _viewOptionsReady;
+    return viewDefaultOf(_viewOptions);
+  }
+
+  function currentViewDefault() { return viewDefaultOf(_viewOptions); }
+
+  // `callback(def | null)` à chaque changement des options de la vue (le nôtre comme celui d'une autre personne) ; rend la désinscription.
+  function onViewDefaultChange(callback) {
+    const listener = (options) => callback(viewDefaultOf(options));
+    _viewOptionsListeners.add(listener);
+    return () => { _viewOptionsListeners.delete(listener); };
+  }
+
+  function viewPort() {
+    return {
+      selfUrl: global.location && global.location.href,
+      echoTimeoutMs: GristBI.widgetSections.ECHO_TIMEOUT_MS,
+      fetchSections: () => grist.docApi.fetchTable(GristBI.widgetSections.SECTIONS_TABLE),
+      apply: (actions) => grist.docApi.applyUserActions(actions),
+      onEcho: (callback) => {
+        _viewOptionsListeners.add(callback);
+        return () => { _viewOptionsListeners.delete(callback); };
+      },
+      delay: (ms) => new Promise((resolve) => { setTimeout(resolve, ms); }),
+      token: () => 'p' + Date.now().toString(36) + Math.random().toString(36).slice(2, 10),
+      warn: (message) => console.warn('[GristBI] ' + message)
+    };
+  }
+
+  let _viewWriteChain = Promise.resolve();
+  // Pose (`def` = `{ table, page, pageName }`) ou retire (`def` nul) la page d'ouverture de cette vue, pour tout le monde. Rend
+  // `{ ok: true, defaultView }` ou `{ ok: false, why, detail? }` (`why` : 'unsupported', 'no-section', 'too-many', 'no-match', 'denied',
+  // 'invalid' — voir `js/widget-sections.js`) ; ne lève jamais. Les appels sont mis en file : deux poignées de main à la fois se
+  // gêneraient (chacune verrait les jetons de l'autre).
+  function writeViewDefault(def) {
+    const run = _viewWriteChain.then(async () => {
+      try {
+        if (typeof grist === 'undefined' || !grist.docApi || !GristBI.widgetSections || !GristBI.state) return { ok: false, why: 'unsupported' };
+        const ws = GristBI.widgetSections;
+        const result = await ws.update(viewPort(), _viewSectionId, (old) => GristBI.state.viewDefaultOptions(ws.stripProbe(old), def));
+        if (!result.ok) return result;
+        _viewSectionId = result.id;
+        _viewOptions = result.options;
+        const written = viewDefaultOf(result.options);
+        _viewOptionsListeners.forEach((listener) => {
+          try { listener(_viewOptions); } catch (e) { console.error('[GristBI] écouteur des options de la vue en échec', e); }
+        });
+        return { ok: true, defaultView: written };
+      } catch (e) {
+        console.warn('[GristBI] page d\'ouverture de la vue : écriture impossible', (e && e.message) || e);
+        return { ok: false, why: 'denied', detail: String((e && e.message) || e) };
+      }
+    });
+    _viewWriteChain = run.catch(() => {});
+    return run;
   }
 
   async function listAllTablesCached() {
@@ -1216,6 +1314,7 @@
     init, loadConfig, saveConfig, loadConfigById, blankConfig, latestReportTableId, readLinkSchema,
     listAvailableTables, loadTable, loadOrCreateComments, addComment, refColumnsForTable,
     getCurrentUserEmail, createTableFromRows, readColumnFormats, organizeInternalPages,
+    readViewDefault, currentViewDefault, onViewDefaultChange, writeViewDefault,
     checkAttachmentAccess, getAttachmentBytes, fetchRawTable, addTextColumn, writeColumnValues, safeAttachmentBase
   };
 })(window);

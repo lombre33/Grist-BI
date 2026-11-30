@@ -169,7 +169,7 @@ console.log('OK pickStartTable / latestReportTable (' + checks + ' vérification
   ok(!/tables\[0\]/.test(code), 'main-session.js : plus aucune « tables[0] » : toute ouverture passe par chooseStartTable');
   ok((code.match(/chooseStartTable\(/g) || []).length >= 4, 'chooseStartTable est appelée par connectToFirstTable, openBlankReport et openModelById (+ sa définition)');
   const fn = (name) => { const m = new RegExp('async function ' + name + '\\([^)]*\\) \\{[\\s\\S]*?\\n  \\}\\n').exec(session); assert.ok(m, 'fonction introuvable : ' + name); return m[0]; };
-  ok(/chooseStartTable\(tables\)/.test(fn('connectToFirstTable')), 'connectToFirstTable ouvre la table de départ');
+  ok(/chooseStartTable\(tables(?:, [^)]*)?\)/.test(fn('connectToFirstTable')), 'connectToFirstTable ouvre la table de départ');
   ok(/chooseStartTable\(tables\)/.test(fn('openBlankReport')), '« Nouveau » aussi');
   ok(/chooseStartTable\(names\)/.test(fn('openModelById')), 'un modèle cherche d\'abord sur la table de départ');
   const sw = fn('switchTable');

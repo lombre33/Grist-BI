@@ -176,16 +176,51 @@
   // Consommés une seule fois (mis à `null` après usage) comme `__gristStubRaceCalls`.
   let nextCollisionSuffix = 2;
 
+  // ---- Options enregistrées de la section (grist.onOptions / getOptions), comme `ConfigNotifier` de Grist (lu dans ses sources, jamais rejoué dans
+  // un vrai Grist) : `options` d'une ligne de `_grist_Views_section` est un texte JSON dont `customView` est un texte JSON qui porte `widgetOptions`.
+  // `window.__gristStubSelfSection` : l'id de la ligne qui porte CE widget (aucune : le widget ne reçoit que `null`). `onOptions` reçoit un premier
+  // message au démarrage, puis un autre à chaque écriture qui CHANGE ses options (comparaison profonde, comme Grist), après `__gristStubOptionsDelay`
+  // ms (le serveur) ; le tout premier message arrive après `__gristStubOptionsFirstDelay` (0 par défaut : un vrai Grist met un aller-retour). `__gristStubNoOptions` : Grist n'envoie rien (ancienne version, hôte qui ne sait pas). `__gristStubDenySections` : l'écriture dans
+  // `_grist_Views_section` est refusée (droits). `__gristStubReadySettings` garde le dernier `ready(...)` (le widget y déclare `onEditOptions`).
+  const optionsListeners = [];
+  function selfWidgetOptions() {
+    const id = window.__gristStubSelfSection;
+    const t = tables['_grist_Views_section'];
+    const idx = id && t ? t.id.indexOf(id) : -1;
+    if (idx < 0) return null;
+    try {
+      const o = JSON.parse(t.options[idx] || '{}');
+      const cv = typeof o.customView === 'string' ? JSON.parse(o.customView || '{}') : (o.customView || {});
+      return cv.widgetOptions && typeof cv.widgetOptions === 'object' ? cv.widgetOptions : null;
+    } catch (e) {
+      return null;
+    }
+  }
+  let lastEchoedOptions = null;
+  function echoOptions(initialOnly) {
+    if (window.__gristStubNoOptions) return;
+    const now = selfWidgetOptions();
+    const text = JSON.stringify(now);
+    if (!initialOnly && text === lastEchoedOptions) return;
+    lastEchoedOptions = text;
+    window.__gristStubOptionsEchoes = (window.__gristStubOptionsEchoes || 0) + 1;
+    const send = () => optionsListeners.slice().forEach((cb) => cb(now ? JSON.parse(text) : null, { accessLevel: 'full' }));
+    setTimeout(send, initialOnly ? (window.__gristStubOptionsFirstDelay || 0) : (window.__gristStubOptionsDelay || 0));
+  }
+
   window.grist = {
     ready(opts) {
+      window.__gristStubReadySettings = opts;
       console.log('[grist-stub] ready()', opts);
+      echoOptions(true); // le premier message de `ConfigNotifier` (fromReady)
     },
+    async getOptions() { return selfWidgetOptions(); },
     onRecords(callback) {
       // Le vrai grist.onRecords rappelle à chaque changement de sélection/donnée ; ici un seul
       // envoi suffit pour le POC (pas de simulation d'édition live de la table liée).
       setTimeout(() => callback(SAMPLE_ROWS, { tableId: SAMPLE_TABLE_ID }), 0);
     },
-    onOptions() {},
+    onOptions(callback) { optionsListeners.push(callback); },
     docApi: {
       // Jeton d'accès en lecture (js/grist-api.js:attachmentAuth). La vraie réponse est `{ token, baseUrl, ttlMsecs }`,
       // `baseUrl` finissant par `/api/docs/<id>` : ici une adresse du même site (lue sur `location.href` : dans un cadre isolé,
@@ -223,7 +258,10 @@
         const atomic = actions.some((a) => a[0] === 'RenameColumn' || a[0] === 'ModifyColumn');
         const snapshot = atomic ? JSON.stringify({ tables, columnTypesByTable }) : null;
         try {
-          return await applyAll(actions);
+          if (window.__gristStubDenySections && actions.some((a) => a[1] === '_grist_Views_section')) throw new Error('Access denied: schema edit required (simulation)');
+          const applied = await applyAll(actions);
+          if (actions.some((a) => a[1] === '_grist_Views_section')) echoOptions(false);
+          return applied;
         } catch (error) {
           if (snapshot) {
             const back = JSON.parse(snapshot);

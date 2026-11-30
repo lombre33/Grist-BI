@@ -18,13 +18,27 @@
   const { t } = GristBI.i18n;
   const {
     connectToFirstTable, layoutHintEl, layoutOptionsEl, offerMergeConfigNames, openBlankReport, openModelById, openReportById,
-    refreshBlendPicker, refreshColumnSelects, refreshTilePanelTexts, render, runNamesUpdate, setConnectionState, store,
+    refreshBlendPicker, refreshColumnSelects, refreshTilePanelTexts, render, runNamesUpdate, setConnectionState, settingsModal, store,
     styleOptionsEl, updateFormFieldsForType
   } = parts;
   Object.assign(parts, {
-    refreshLayoutOptions, refreshStyleOptions
+    refreshLayoutOptions, refreshOpeningOptions, refreshStyleOptions
   });
  // cartes de choix du style des tuiles, voir renderStyleOptions
+  // Réglages › « Ouverture de cette vue » (voir plus bas) : déclarés ICI, avant le premier `render()` ci-dessous, qui appelle `refreshOpeningOptions`.
+  const openingSectionEl = document.getElementById('settings-opening-section');
+  const openingStatusEl = document.getElementById('opening-status');
+  const openingNoteEl = document.getElementById('opening-note');
+  const openingSetBtn = document.getElementById('opening-set');
+  const openingClearBtn = document.getElementById('opening-clear');
+  let openingBusy = false;
+  let openingNote = null; // { key, vars } : le dernier message, retraduit à chaque `render()` (le changement de langue ne le fige donc pas)
+
+  const OPENING_ERROR_KEYS = {
+    unsupported: 'opening.error.unsupported', 'no-section': 'opening.error.noSection', 'too-many': 'opening.error.tooMany',
+    'no-match': 'opening.error.noMatch', denied: 'opening.error.denied', invalid: 'opening.error.invalid'
+  };
+
   const styleExtraInputs = { hideBorders: document.getElementById('settings-opt-hideBorders'), uniform: document.getElementById('settings-opt-uniform') };
 
   // La barre collante change de hauteur (2 lignes en étroit, rangée de pastilles de filtre) : le
@@ -71,7 +85,8 @@
   render(store.getState());
 
   async function bootstrap() {
-    await GristBI.api.init();
+    // `onEditOptions` : le bouton « Ouvrir la configuration » du panneau de droite de Grist ouvre les Réglages, où se choisit la page d'ouverture de la vue.
+    await GristBI.api.init({ onEditOptions: openSettingsAtOpening });
     setConnectionState('connecting');
 
     // Consigne GFS 007, point 3 : si GFS demande d'ouvrir un rapport précis (ou un départ vierge,
@@ -352,6 +367,78 @@
   }
 
   renderLayoutOptions();
+
+  // Ouverture de CETTE vue de Grist (Réglages › « Ouverture de cette vue », demande d'Antoine, 30/11/2026) : on y choisit la page du tableau de bord sur
+  // laquelle le widget s'ouvre pour tous ceux qui arrivent depuis cette vue (une page de Grist peut porter plusieurs fois le widget : chaque vue a le sien).
+  // Le widget l'enregistre LUI-MÊME dans les options de sa section (`GristBI.api.writeViewDefault`, `js/widget-sections.js`) : jamais le bouton
+  // « Enregistrer » de Grist. Absent hors de Grist et dans GFS (le cadre n'y a pas l'adresse que Grist connaît, voir HYPOTHESES.md).
+  function setText(el, text) {
+    if (el && el.textContent !== text) el.textContent = text;
+  }
+
+  function refreshOpeningOptions(state) {
+    if (!openingSectionEl) return;
+    const available = typeof global.grist !== 'undefined' && !(S.gfsLink && S.gfsLink.hosted);
+    if (openingSectionEl.hidden === available) openingSectionEl.hidden = !available;
+    if (!available) return;
+    const page = state.pages.find((p) => p.id === state.currentPageId) || state.pages[0] || null;
+    const def = S.viewDefault || null;
+    const ready = Boolean(S.dashboardReady && S.currentTableId && page);
+    const isCurrent = Boolean(def && page && def.table === S.currentTableId && def.page === page.id);
+    let status;
+    if (!def) status = t('opening.status.none');
+    else {
+      const stale = def.table === S.currentTableId && S.dashboardReady && !state.pages.some((p) => p.id === def.page);
+      status = t(stale ? 'opening.status.stale' : 'opening.status.set', { page: def.pageName || def.page, table: def.table });
+    }
+    setText(openingStatusEl, status);
+    setText(openingSetBtn, t('opening.set', { page: page ? page.name : '' }));
+    openingSetBtn.disabled = openingBusy || !ready || isCurrent;
+    openingClearBtn.hidden = !def;
+    openingClearBtn.disabled = openingBusy;
+    setText(openingNoteEl, openingNote ? t(openingNote.key, openingNote.vars) : '');
+  }
+
+  async function changeOpening(clear) {
+    if (openingBusy) return;
+    const state = store.getState();
+    const page = state.pages.find((p) => p.id === state.currentPageId) || state.pages[0];
+    if (!clear && (!page || !S.currentTableId)) return;
+    const def = clear ? null : { table: S.currentTableId, page: page.id, pageName: page.name };
+    openingBusy = true;
+    openingNote = { key: 'opening.working' };
+    refreshOpeningOptions(store.getState());
+    let result;
+    try {
+      result = await GristBI.api.writeViewDefault(def);
+    } finally {
+      openingBusy = false;
+    }
+    if (result && result.ok) {
+      S.viewDefault = result.defaultView;
+      openingNote = clear ? { key: 'opening.done.clear' } : { key: 'opening.done.set', vars: { page: page.name } };
+    } else {
+      openingNote = { key: OPENING_ERROR_KEYS[result && result.why] || 'opening.error.denied' };
+    }
+    render(store.getState());
+  }
+
+  if (openingSetBtn) openingSetBtn.addEventListener('click', () => { changeOpening(false); });
+  if (openingClearBtn) openingClearBtn.addEventListener('click', () => { changeOpening(true); });
+
+  function openSettingsAtOpening() {
+    if (!settingsModal) return;
+    settingsModal.hidden = false;
+    if (openingSectionEl && !openingSectionEl.hidden && typeof openingSectionEl.scrollIntoView === 'function') openingSectionEl.scrollIntoView({ block: 'nearest' });
+  }
+
+  // La page d'ouverture change (écriture d'une autre personne, ou la nôtre qu'écho de Grist) : l'onglet marqué et les Réglages suivent.
+  GristBI.api.onViewDefaultChange((def) => {
+    const same = (a, b) => (a === b) || Boolean(a && b && a.table === b.table && a.page === b.page && a.pageName === b.pageName);
+    if (same(def, S.viewDefault || null)) return;
+    S.viewDefault = def;
+    render(store.getState());
+  });
 
   bootstrap();
 })(window);
