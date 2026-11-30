@@ -4498,6 +4498,31 @@ Dernier des trois écarts mesurés au niveau 3d-3 : sur `enquete` (un âge, troi
 
 **Ce que le lot ne fait pas** : un-à-plusieurs et listes de références (lot 4, à redécider avec Antoine après usage des lots 1 à 3) ; « Que faire avec cette colonne ? » ne propose pas encore de colonne d'une table LIÉE sous une autre table choisie (une autre table n'a que ses colonnes).
 
+## Premier affichage : plus de DuckDB pour les agrégations ordinaires (30/11/2026)
+
+**Constat d'Antoine** : en arrivant sur le document de démo (`Demo-vendeur-Grist-BI-v3.grist`, `Ventes_Demo` : 5 760 lignes, 3 pages, 29 tuiles), « plusieurs secondes de « Calcul… » sur les tuiles ».
+
+**Cause, mesurée** (Chromium, vrai `index.html`, faux Grist chargé avec les lignes et le rapport du document de démo, `Playwright`) : 5 760 lignes dépassent l'ancien seuil de 5 000 (`DUCKDB_ROW_THRESHOLD`), donc CHAQUE agrégation de la page passait par DuckDB-WASM. Page ouverte par défaut (« Équipe & canaux », 8 tuiles) : 18 appels au moteur (14 `groupByAggregate`, 2 `aggregateSingle`, 2 `pivotTable`), le 1er résultat arrive à ~3,1 s alors que les lignes sont là à ~0,6 s : ~2,5 s de chargement du moteur (module, worker, 34 Mo de `.wasm` compilés ; sans compter le téléchargement par le réseau, nul ici), puis les 18 requêtes en file (une seule connexion) en ~150 ms. Toutes les tuiles restent sous « Calcul… » pendant ce temps.
+
+**Le moteur ne gagne jamais, même une fois chargé.** Mesuré, 11 colonnes, un groupement par région, moyenne de plusieurs appels :
+
+| lignes | JS pur (`js/data.js`) | DuckDB (`js/duckdb-engine.js`) |
+|---|---|---|
+| 5 760 | 0,5 ms | 80 ms |
+| 47 040 | 2,8 ms | 343 ms |
+| 200 000 | 12 ms | 849 ms |
+| 500 000 | 32 ms | 2 163 ms |
+
+Chaque appel DuckDB recopie TOUTES les colonnes des lignes en CSV sur le fil principal (`loadRowsAsTempTable`) avant d'interroger : ce coût passe devant un seul passage JS (~65 ns par ligne).
+
+**Changement** (`js/charts-core.js`) : `useDuckDb(rows)` remplace `rows.length >= DUCKDB_ROW_THRESHOLD` aux six endroits (trois fonctions `compute*`, trois « Calcul… ») ; le seuil passe de 5 000 à 5 000 000 de lignes (extrapolé : ~0,3 s en JS, ~20 s en DuckDB) ; le chemin DuckDB et son repli restent, exercés par les essais via `GristBI.charts.setDuckDbThreshold(5000)`. Les mesures façon DAX (Cumul/YTD/N-1) appellent toujours DuckDB, elles. Conséquence : une table de 5 000 à ~1 M lignes suit désormais le chemin des petites tables (valeurs en `Number`, jamais en `BigInt`), qui est celui que tous les essais et tous les petits documents exercent depuis le début ; les divergences JS/DuckDB documentées plus haut (colonne à valeurs mixtes, BigInt) ne s'y appliquent plus.
+
+**Après** (même mesure) : lignes à ~0,6 s, tuiles dessinées à ~0,7 s, aucune requête vers le moteur (ni `.wasm`, ni worker), aucune tuile sous « Calcul… ». Avec 60 ms simulés par appel à Grist : 1,7 s (le reste est la chaîne de lectures du démarrage, voir la suite).
+
+**Testé** : `dev-tests/test-browser.js` (« 6 000 lignes : calcul dans la page… ») : barres, camembert, chiffre clé, tableau croisé et carte de chaleur sur 6 000 lignes dans la vraie page, valeurs égales à `groupByAggregate`, aucune requête vers `duckdb-browser`/`duckdb-eh` ; puis seuil baissé à 5 000 : le moteur se charge et rend les mêmes barres.
+
+**Non vérifié dans un vrai Grist** : le gain mesuré en réseau réel (le téléchargement des 34 Mo n'est pas dans la mesure locale, il ne fait qu'ajouter au gain) ; GitHub Pages compresse-t-il le `.wasm` ? (non vérifié, hôte injoignable depuis les fils cloud).
+
 ## Prochaines étapes suggérées
 
 1. ~~Installer ce widget dans un vrai document Grist de test~~ — fait ; ECharts vendorisé

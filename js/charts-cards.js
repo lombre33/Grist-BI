@@ -9,7 +9,7 @@
     trendFromGroups, targetProgress, progressRows, sparklineValues, sparklineGeometry, ganttTasks, ganttLayout, filterSelects, heatStops, heatCellColors, paletteColors, escapeHtml, rowsForTile
   } = GristBI.data;
   const { t } = GristBI.i18n;
-  const { CATEGORICAL_PALETTE, DUCKDB_ROW_THRESHOLD, bumpSeq, chartInstances, chartTheme, clamp, computeAggregateSingle, computeGroupBy, computePivot, fmtFor, isStale, liveTile, measureText, trackLoading } = parts;
+  const { CATEGORICAL_PALETTE, useDuckDb, bumpSeq, chartInstances, chartTheme, clamp, computeAggregateSingle, computeGroupBy, computePivot, fmtFor, isStale, liveTile, measureText, trackLoading } = parts;
 
   // Tuile Texte : aucune donnée, aucune instance ECharts (donc rien à disposer ni à redimensionner). Le contenu
   // n'est reconstruit que s'il change : la tuile est mise en cache et re-rendue à chaque render() (js/main.js).
@@ -350,7 +350,7 @@
       trackLoading(instance);
     }
     const seq = bumpSeq(tile.id);
-    const usingDuckDb = rows.length >= DUCKDB_ROW_THRESHOLD;
+    const usingDuckDb = useDuckDb(rows);
     if (usingDuckDb) instance.showLoading('default', { text: t('chart.computing'), color: CATEGORICAL_PALETTE[0], maskColor: 'rgba(255, 255, 255, 0.6)' });
     const value = await computeAggregateSingle(rows, tile.measure, tile.aggFn);
     if (isStale(tile.id, seq) || instance.isDisposed()) return;

@@ -14,7 +14,7 @@
  * (Montant/Quantite...) — voir HYPOTHESES.md pour les cas limites (colonne à valeurs mixtes
  * texte/nombre) où le comportement peut diverger subtilement entre les deux moteurs. Depuis
  * 2026-10-21, `js/charts.js` choisit automatiquement entre ce moteur et la version JS pure selon le
- * volume de lignes (voir sa doc, DUCKDB_ROW_THRESHOLD) — ce fichier reste volontairement agnostique
+ * volume de lignes (voir useDuckDb, js/charts-core.js : depuis le 30/11/2026 DuckDB ne sert plus qu'aux mesures façon DAX et aux volumes de millions de lignes) — ce fichier reste volontairement agnostique
  * de ce choix, purement mécanique (une fonction = une requête SQL), jamais lui-même responsable de
  * décider QUAND s'en servir.
  *
