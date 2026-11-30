@@ -292,6 +292,17 @@ service HTTP local que la section précédente (`import()` dynamique bloqué par
 - [ ] **[NON TESTABLE ICI]** `tile.dateColumn` contre une vraie colonne Grist de type `Date`/`DateTime` natif (format réellement renvoyé par `fetchTable` jamais confirmé ici, voir HYPOTHESES.md point 14d) — ce POC ne teste que le format ISO `AAAA-MM-JJ` de son propre jeu de données
 - [ ] Granularité jour/trimestre/année configurable, fenêtre glissante (ex. "12 derniers mois") — délibérément HORS PÉRIMÈTRE, granularité mensuelle fixée en v1 (voir HYPOTHESES.md/ROADMAP.md) ⬜
 
+### `js/grist-api.js` + `js/main-session.js:switchTable` — lectures du démarrage en parallèle (30/11/2026, `node dev-tests/test-boot-reads.js`)
+
+Un faux `grist.docApi` garde chaque lecture en attente ; l'essai répond à toutes celles qui attendent (un « tour ») et compte les tours — jamais l'horloge, donc rien qui dépende de la charge de la machine.
+- [x] `loadTable`, `readColumnFormats`, `readLinkSchema`, `refColumnsForTable`, `readDocumentSchema` : un tour chacun (avant : 3, 3, 2, 2, 1), mêmes résultats (dates converties, types et options de colonne, réglages du document, tables liées sans colonnes d'aide ni table interne) ✅
+- [x] La vague du démarrage (formats + schéma des liens + table) : un tour, UNE lecture de `_grist_Tables`, de `_grist_Tables_column`, de `_grist_DocInfo` ✅
+- [x] Jamais un schéma périmé : une lecture demandée après un changement (même une micro-tâche plus tard) repart chez Grist ✅
+- [x] Pannes rattrapées comme avant : `_grist_DocInfo` qui échoue ou lève tout de suite (options de colonne gardées), `_grist_Tables_column` illisible (formats vides, aucun schéma des liens, aucune clé suggérée, table chargée quand même, dates non converties), table absente des métadonnées ; aucune promesse rejetée sans écouteur ✅
+- [x] Câblage de `switchTable` lu dans les sources : trois lectures lancées ensemble, attendues AVANT `store.setPages`, `formatsRead` aussi attendue quand la table ne change pas, remise à zéro de l'affichage avant la lecture de la configuration ✅
+- [x] Sept fautes volontaires vues (lectures en file, table avant ses types, réglages après les colonnes, aucun partage, partage éternel, deux pannes non rattrapées) ✅
+- [ ] **[NON TESTABLE ICI]** le gain réel sur un document hébergé (latence de `docApi` réelle) et l'ordre de réponse de plusieurs `fetchTable` en vol dans un vrai Grist ⬜
+
 ### `js/duckdb-engine.js` + `js/charts.js` — DuckDB-WASM pour TOUTE agrégation au-delà d'un seuil (Roadmap Tier 2, Node pour la logique pure, Playwright pour le seuil/le rendu réels)
 
 Même contrainte de service HTTP local que les deux sections précédentes. Seuil : `DUCKDB_ROW_THRESHOLD`

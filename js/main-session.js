@@ -428,8 +428,11 @@
     currentPrimaryRows = rows;
     if (isNewTable) joinTableCache.clear();
     if (isNewTable) { tileTablesAsked.clear(); suggestionTables.clear(); S.formTable = ''; S.filterTable = ''; resetColumnTable(); store.setWorkingTable(tableId); } // les autres tables lues appartenaient à l'autre rapport
-    await refreshColumnFormats(tableId, isNewTable);
-    if (isNewTable) await refreshLinkSchema(tableId);
+    // Les lectures qui ne dépendent que de la table (types et formats des colonnes, schéma des liens, configuration du rapport) partent ENSEMBLE : en file, elles
+    // faisaient une dizaine d'allers-retours vers Grist avant la première tuile (30/11/2026, fil « Accélérer le premier affichage »). Aucune ne peut échouer
+    // (chacune rattrape ses erreurs), et le tableau de bord n'est posé qu'une fois toutes revenues : les formats sont donc prêts au premier dessin, comme avant.
+    const formatsRead = refreshColumnFormats(tableId, isNewTable);
+    const linkRead = isNewTable ? refreshLinkSchema(tableId) : null;
     if (isNewTable) {
       S.dashboardReady = false;
       S.connectionState = 'connecting';
@@ -437,7 +440,8 @@
       store.clearFilter();
       store.clearAdvancedFilter();
       closeTilePanel(false); // le panneau (colonnes, édition en cours) référence l'ancienne table
-      const saved = report ? report.config : await GristBI.api.loadConfig(tableId);
+      const configRead = report ? report.config : GristBI.api.loadConfig(tableId);
+      const [saved] = await Promise.all([configRead, formatsRead, linkRead]);
       currentReportId = report ? report.id : null;
       // Consigne GFS 009 : CHARGER un rapport (y compris vierge, "Nouveau" dans GFS) ne doit jamais,
       // par lui-même, planifier une sauvegarde — seul un geste réel de la personne doit écrire une
@@ -475,6 +479,8 @@
       autoMode();
       refreshBlendPicker();
       saveLastTable(tableId); // la prochaine ouverture du widget reprend cette table (chooseStartTable)
+    } else {
+      await formatsRead;
     }
     await applyBlend(currentBlend);
   }
