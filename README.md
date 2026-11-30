@@ -46,9 +46,9 @@ Il reprend des mécaniques de **Power BI** et de **DigDash** que Grist n'a pas n
 - **22 types de tuiles** : barres, courbes, anneaux, treemap, soleil, flux (Sankey), calendrier, Gantt, histogramme, boîte à moustaches, radar, carte de chaleur, tableau croisé… ([liste complète](#les-22-types-de-tuiles)).
 - **Cartes de chiffres clés** avec tendance (par rapport à la période précédente), courbe, objectif et seuils de couleur.
 - **Mesures temporelles** : cumul, cumul annuel (YTD) et comparaison à l'année précédente.
-- **Cinq styles d'affichage** (Standard, Fluide, Éditorial, Console, Verre dépoli) et **cinq dispositions de page** (Grille, Rapport, Planche, Vedette, Rail), réglables page par page.
+- **Cinq styles d'affichage** (Standard, Fluide, Éditorial, Console, Verre dépoli) et **cinq dispositions d'onglet** (Grille, Rapport, Planche, Vedette, Rail), réglables onglet par onglet.
 - **Filtres avancés** : plage de valeurs, plage de dates, dates relatives (30 derniers jours, ce mois-ci…), recherche dans le texte.
-- **Plusieurs pages** par tableau de bord et **vues sauvegardées** : on mémorise un état de filtres et de drill-down, on le retrouve en un clic.
+- **Plusieurs onglets** par tableau de bord et **vues sauvegardées** : on mémorise un état de filtres et de drill-down, on le retrouve en un clic.
 - **Assistant de démarrage** : sur un tableau de bord vide, des visualisations sont suggérées d'après vos colonnes.
 - **Colonnes des tables liées** : une colonne Référence ouvre les colonnes de l'autre table dans tous les sélecteurs, sans changer de table de travail ; une jointure par clés au choix reste possible avec une deuxième table du même document.
 - **Commentaires par tuile**, stockés dans une table du document.
@@ -133,7 +133,7 @@ En mode édition, chaque tuile porte ses boutons : flèches pour la déplacer, c
 - **Agrandir** une tuile pour la lire en grand, ou ouvrir son **détail** pour voir les lignes brutes qui la composent.
 - **Commenter** : chaque tuile peut porter des commentaires, visibles de toutes les personnes qui ouvrent le document.
 
-### 5. Mémoriser : vues sauvegardées et pages
+### 5. Mémoriser : vues sauvegardées et onglets
 
 <p align="center">
   <img src="docs/captures/08-vues-sauvegardees.png" alt="Le menu Vues : quatre vues sauvegardées, la vue active est cochée et signalée" width="880">
@@ -142,15 +142,15 @@ En mode édition, chaque tuile porte ses boutons : flèches pour la déplacer, c
 </p>
 
 - **Vues** : une vue mémorise l'état des filtres croisés, des filtres avancés et du drill-down sous un nom. Le menu **Vues** permet de la réappliquer, de la mettre à jour ou de la supprimer.
-- **Pages** : en mode édition, le bouton **+** de la barre ajoute une page, un double-clic sur un onglet la renomme. Chaque page a ses propres tuiles ; les filtres, eux, restent communs à toutes les pages.
-- **Page d'ouverture d'une vue Grist.** Une même page de Grist peut porter le widget plusieurs fois, et chaque emplacement est une « vue ». Sur l'une d'elles, ouvrez la page du tableau de bord voulue, puis **Réglages › Ouverture de cette vue › Ouvrir cette vue sur « … »** : toute personne qui arrive sur le widget depuis cette vue tombe alors sur cette page (et sur sa table), avant la dernière table et la dernière page vues. Le widget l'enregistre **lui-même** dans le document : pas de bouton « Enregistrer » à chercher dans Grist. La page d'ouverture est repérée d'un petit point sur son onglet ; « Retirer » rend la vue à son comportement habituel. Ce réglage ne vaut qu'à l'ouverture du widget : changer de page ou de table ensuite se fait comme d'habitude. Il est aussi proposé par le bouton « Ouvrir la configuration » du panneau de droite de Grist. Il n'existe pas dans la Grist Factory Suite, où la section reste masquée.
+- **Onglets** : en mode édition, le bouton **+** de la barre ajoute un onglet, un double-clic sur un onglet le renomme. Chaque onglet a ses propres tuiles ; les filtres, eux, restent communs à tous les onglets.
+- **Onglet d'ouverture d'une vue Grist.** Une même page de Grist peut porter le widget plusieurs fois, et chaque emplacement est une « vue ». Sur l'une d'elles, ouvrez l'onglet du tableau de bord voulu, puis **Réglages › Ouverture de cette vue › Ouvrir cette vue sur « … »** : toute personne qui arrive sur le widget depuis cette vue tombe alors sur cet onglet (et sur sa table), avant la dernière table et le dernier onglet vus. Le widget l'enregistre **lui-même** dans le document : pas de bouton « Enregistrer » à chercher dans Grist. L'onglet d'ouverture est repéré d'un petit point ; « Retirer » rend la vue à son comportement habituel. Ce réglage ne vaut qu'à l'ouverture du widget : changer d'onglet ou de table ensuite se fait comme d'habitude. Il est aussi proposé par le bouton « Ouvrir la configuration » du panneau de droite de Grist. Il n'existe pas dans la Grist Factory Suite, où la section reste masquée.
 
 ### 6. Mettre en forme : style et disposition
 
-Le bouton **Réglages** (la roue dentée) ouvre le choix du **style** (comment s'habillent les tuiles : Standard, Fluide, Éditorial, Console, Verre dépoli) et de la **disposition de la page** (où elles se posent : Grille, Rapport, Planche, Vedette, Rail). Le style vaut pour tout le tableau de bord, la disposition se choisit page par page, et les deux sont enregistrés avec le tableau de bord. C'est aussi là qu'on change la langue (français ou anglais).
+Le bouton **Réglages** (la roue dentée) ouvre le choix du **style** (comment s'habillent les tuiles : Standard, Fluide, Éditorial, Console, Verre dépoli) et de la **disposition de l'onglet** (où elles se posent : Grille, Rapport, Planche, Vedette, Rail). Le style vaut pour tout le tableau de bord, la disposition se choisit onglet par onglet, et les deux sont enregistrés avec le tableau de bord. C'est aussi là qu'on change la langue (français ou anglais).
 
 <p align="center">
-  <img src="docs/captures/11-reglages-style-disposition.png" alt="La fenêtre Réglages : cinq styles de tuiles, cinq dispositions de page, deux options pour la grille, la langue et les crédits" width="880">
+  <img src="docs/captures/11-reglages-style-disposition.png" alt="La fenêtre Réglages : cinq styles de tuiles, cinq dispositions d'onglet, deux options pour la grille, la langue et les crédits" width="880">
 </p>
 
 <p align="center">
@@ -166,9 +166,9 @@ Le menu **Exporter** propose deux formats actifs. Dans les deux cas, le fichier 
 
 | Format | Contenu |
 |---|---|
-| **PDF** | La page affichée, en une seule page à la largeur d'un A4 paysage, avec un bandeau (nom de la page, jeu de données, date, vue suivie, filtres actifs). |
-| **PowerPoint** (`.pptx`) | La page affichée en première diapositive, puis une diapositive par tuile. |
-| **Excel** (`.xlsx`) | **Bientôt disponible** : le bouton est grisé dans l'alpha. L'export est écrit (un classeur avec, pour chaque page, une feuille « tableau de bord » en images et des tableaux Excel nommés pour les données) mais n'a pas encore été essayé dans un vrai Excel : il reviendra avec la bêta. |
+| **PDF** | L'onglet affiché, en une seule page à la largeur d'un A4 paysage, avec un bandeau (nom de l'onglet, jeu de données, date, vue suivie, filtres actifs). |
+| **PowerPoint** (`.pptx`) | L'onglet affiché en première diapositive, puis une diapositive par tuile. |
+| **Excel** (`.xlsx`) | **Bientôt disponible** : le bouton est grisé dans l'alpha. L'export est écrit (un classeur avec, pour chaque onglet, une feuille « tableau de bord » en images et des tableaux Excel nommés pour les données) mais n'a pas encore été essayé dans un vrai Excel : il reviendra avec la bêta. |
 
 Ce sont des **images** de vos tuiles, pas des graphiques modifiables : c'est ce qui garantit le même visuel qu'à l'écran. Voir les [limites](#limites-connues-de-lalpha).
 
@@ -206,9 +206,9 @@ Voici ce qu'il vaut mieux savoir avant de l'adopter.
 - **La première mesure temporelle est un peu lente.** Cumul, YTD et comparaison N-1 passent par un moteur SQL (environ 34 Mo) qui se télécharge la première fois qu'une de ces mesures sert ; les autres tuiles n'en ont pas besoin. Si ce moteur ne peut pas se charger, ces mesures affichent une erreur.
 - **Nuage de mots et lecture de PDF : pas dans cette version.** Ces deux fonctions demandent des extensions fournies par l'hôte Grist Factory Suite : elles sont grisées dans l'interface quand le widget tourne seul, et un clic l'explique. Les mots-clés calculés à partir d'une colonne de texte, eux, ne dépendent d'aucune extension.
 - **Mesures temporelles simplifiées.** Cumul, YTD et comparaison N-1 se règlent sur une tuile en barres, par mois uniquement : ce n'est pas un langage de mesures complet façon DAX.
-- **Quelques choix de conception.** Le nuage de points est agrégé (un point par catégorie, pas par ligne) ; le radar ne filtre pas les autres tuiles ; une table plate affiche 500 lignes au plus ; les filtres croisés et le drill-down sont communs à toutes les pages.
-- **Tables liées : un périmètre volontairement simple.** Seules les Références simples sont suivies (une ligne de votre table pour une ligne de l'autre), sur deux niveaux et douze liaisons au plus ; pas encore les listes de références ni le sens inverse (« les commandes d'un client »). Une tuile lit par défaut la table de travail de la page, avec les colonnes qu'on lui a jointes, et peut lire une autre table du document (champ « Table » du formulaire) ; les filtres d'une tuile ne touchent que les tuiles de la même table. Une ancienne version du widget qui rouvre un tableau de bord enregistré avec des tables liées ne connaît pas ces liaisons et les perd à sa prochaine sauvegarde.
-- **Page d'ouverture d'une vue : jamais essayée dans un vrai Grist.** Elle a été écrite d'après les sources de Grist et jouée contre un faux Grist : ni la réponse de Grist à l'écriture des options d'une section, ni le droit de la faire pour une personne qui n'est pas propriétaire du document, ni l'effet d'une vue partagée entre plusieurs personnes n'ont été vérifiés. Elle n'existe pas dans la Grist Factory Suite.
+- **Quelques choix de conception.** Le nuage de points est agrégé (un point par catégorie, pas par ligne) ; le radar ne filtre pas les autres tuiles ; une table plate affiche 500 lignes au plus ; les filtres croisés et le drill-down sont communs à tous les onglets.
+- **Tables liées : un périmètre volontairement simple.** Seules les Références simples sont suivies (une ligne de votre table pour une ligne de l'autre), sur deux niveaux et douze liaisons au plus ; pas encore les listes de références ni le sens inverse (« les commandes d'un client »). Une tuile lit par défaut la table de travail de l'onglet, avec les colonnes qu'on lui a jointes, et peut lire une autre table du document (champ « Table » du formulaire) ; les filtres d'une tuile ne touchent que les tuiles de la même table. Une ancienne version du widget qui rouvre un tableau de bord enregistré avec des tables liées ne connaît pas ces liaisons et les perd à sa prochaine sauvegarde.
+- **Onglet d'ouverture d'une vue : jamais essayé dans un vrai Grist.** Elle a été écrite d'après les sources de Grist et jouée contre un faux Grist : ni la réponse de Grist à l'écriture des options d'une section, ni le droit de la faire pour une personne qui n'est pas propriétaire du document, ni l'effet d'une vue partagée entre plusieurs personnes n'ont été vérifiés. Elle n'existe pas dans la Grist Factory Suite.
 - **Textes tirés de vos données non traduits.** Seule l'interface est bilingue : les titres de tuile composés à partir de noms de colonnes et les en-têtes des exports gardent le nom de vos colonnes.
 - **Pas encore essayé** : le widget avec un compte en lecture seule (on s'attend à ce que les clics de filtrage fonctionnent dans le navigateur, mais que l'enregistrement des vues, des commentaires et de la configuration soit refusé), la reconnaissance automatique de l'auteur d'un commentaire (sinon, le nom se saisit à la main), et l'usage sur téléphone.
 - **Navigateurs.** Le widget a surtout été essayé sous Chromium (Chrome, Edge). Firefox et Safari n'ont pas été vérifiés.
@@ -224,7 +224,7 @@ Voici ce qu'il vaut mieux savoir avant de l'adopter.
 - **Mise à jour des noms de colonnes.** Les documents créés par une version antérieure ont des colonnes aux noms français dans `BI_Dashboard_Config` (`Nom`, `TypeRapport`, `DateModif`, `ModifiePar`). Le widget lit les deux jeux de noms, ancien et nouveau. Quand vous ouvrez un tel document **en tant que propriétaire**, une fenêtre propose de les renommer en anglais (`Name`, `ReportType`, `ModifiedAt`, `ModifiedBy`) : quelques secondes, **vos données ne changent pas**, aucune table n'est ajoutée ni renommée. Les autres personnes du document ne voient pas cette fenêtre et continuent sur les noms d'avant.
 - Il ne modifie vos tables que sur un **geste explicite, après une fenêtre de confirmation** : la création d'une table à l'import d'un CSV exporté de Power BI, et l'ajout d'une colonne de mots-clés puis l'écriture de ses cellules vides.
 - **(Bêta)** Il **lit** `_grist_Pages` et `_grist_Views_section` et **range** les pages de ses trois tables internes : Grist ajoute une page par table au bout de la liste de gauche, le widget les met en sous-pages de la page qui le porte, repliées par défaut (Grist 1.7.0 et suivants), une seule fois par page (une page que vous déplacez ensuite n'est plus touchée). Rien n'est supprimé ni renommé ; si Grist ou l'hôte refuse, un avertissement dans la console et les pages restent où Grist les a mises.
-- **(Page d'ouverture d'une vue)** Quand vous réglez ou retirez la page d'ouverture d'une vue, le widget écrit les options de **sa propre section** dans `_grist_Views_section` (une écriture `UpdateRecord`, le reste de la ligne est recopié tel quel). Grist ne lui dit pas laquelle est la sienne : il pose d'abord, une seule fois par session, un marqueur éphémère dans les options de chaque section qui porte ce widget (24 au plus), reconnaît la sienne à celui que Grist lui renvoie, puis retire tous les marqueurs. Une section d'un autre widget n'est jamais écrite. Si Grist refuse (droits insuffisants), un message le dit et rien ne change.
+- **(Onglet d'ouverture d'une vue)** Quand vous réglez ou retirez l'onglet d'ouverture d'une vue, le widget écrit les options de **sa propre section** dans `_grist_Views_section` (une écriture `UpdateRecord`, le reste de la ligne est recopié tel quel). Grist ne lui dit pas laquelle est la sienne : il pose d'abord, une seule fois par session, un marqueur éphémère dans les options de chaque section qui porte ce widget (24 au plus), reconnaît la sienne à celui que Grist lui renvoie, puis retire tous les marqueurs. Une section d'un autre widget n'est jamais écrite. Si Grist refuse (droits insuffisants), un message le dit et rien ne change.
 - Il n'utilise jamais `RemoveTable`, `RemoveColumn` ni `BulkRemoveRecord`.
 - Il garde trois choix dans le **`localStorage`** de votre navigateur : la langue de l'interface (`gristbi_lang`), le nom que vous donnez à vos commentaires (`gristbi_comment_author`) et le nom de la dernière table ouverte (`gristbi_last_table`, pour rouvrir le widget sur la même table) ; le kit des apps Grist Factory qu'il embarque peut y garder, lui aussi, des choix d'affichage (thème, langue). Aucune donnée de votre document n'y est écrite (seulement le nom d'une table), et le code du widget n'écrit ni cookie, ni `sessionStorage`, ni IndexedDB. Lancé dans la Grist Factory Suite, ces choix sont gardés chez elle plutôt que dans le navigateur.
 
@@ -284,7 +284,7 @@ Conçu et développé par **[Grist Factory](https://grist-factory.fr)**, qui ré
 
 ## English summary
 
-**Grist BI Dashboard** is a custom [Grist](https://www.getgrist.com/) widget that turns a table of your document into an interactive dashboard, borrowing mechanics from Power BI and DigDash: several charts and KPI cards on the same table that **filter each other on click** (cross-filtering), **drill-down** with a breadcrumb, saved views, multiple pages, and **PDF and PowerPoint exports**. It is a static web page: no server, no build step, and your data stays in your Grist document.
+**Grist BI Dashboard** is a custom [Grist](https://www.getgrist.com/) widget that turns a table of your document into an interactive dashboard, borrowing mechanics from Power BI and DigDash: several charts and KPI cards on the same table that **filter each other on click** (cross-filtering), **drill-down** with a breadcrumb, saved views, multiple tabs, and **PDF and PowerPoint exports**. It is a static web page: no server, no build step, and your data stays in your Grist document.
 
 > [!NOTE]
 > **Alpha.** Usable, but mostly tested on demo data (one real-document trial on a 47,000-row table). Try it on a copy of your data, and please report what breaks.
@@ -300,10 +300,10 @@ https://grist-factory.github.io/grist-widget-grist-BI/
 1. The widget reopens the **last table you used** (otherwise the table of the most recently saved dashboard, then the first table of your document); use the button at the top left to pick another one. When a column is a *Reference* to another table, that table's columns appear in every column list under its name, and picking one links the table automatically (it can also join a second table on keys you choose).
 2. Click **Edit**. On an empty dashboard it suggests visualizations based on your columns; or click **Add**, pick a tile type, choose columns and watch the live preview.
 3. Click a bar or a slice to filter every other tile; click again to clear. Click a year to drill down to quarters and months. Use **Filter** for ranges, dates and text search.
-4. Save a **view** to come back to a filtered state in one click; add **pages** for more tiles.
-5. In **Settings › Opening of this view**, choose the dashboard page that a given Grist view opens on, for everyone who arrives from that view (the widget saves it in the document itself; not tried in a real Grist yet, and not available inside Grist Factory Suite).
-5. In **Settings** (gear icon), pick one of five tile **styles**, one of five page **layouts**, and the interface language (French or English).
-6. **Export** to PDF or PowerPoint (the page as drawn on screen). The Excel export is written but greyed out ("coming soon") in the alpha; it returns with the beta.
+4. Save a **view** to come back to a filtered state in one click; add **tabs** for more tiles.
+5. In **Settings › Opening of this view**, choose the dashboard tab that a given Grist view opens on, for everyone who arrives from that view (the widget saves it in the document itself; not tried in a real Grist yet, and not available inside Grist Factory Suite).
+5. In **Settings** (gear icon), pick one of five tile **styles**, one of five tab **layouts**, and the interface language (French or English).
+6. **Export** to PDF or PowerPoint (the tab as drawn on screen). The Excel export is written but greyed out ("coming soon") in the alpha; it returns with the beta.
 
 **What it offers:** 22 tile types (bars, lines and areas, combo with Pareto, pies and donuts, treemap, sunburst, Sankey, calendar, Gantt, histogram, box plot, bubble and scatter, radar, waterfall, funnel, gauge, KPI, progress, pivot table, heatmap, flat table, text note); KPI cards with trend, sparkline and target; cumulative, year-to-date and previous-year measures; advanced filters; comments per tile; import of a Power BI file's layout (`.pbix`/`.pbit`); aggregations computed directly in the page (about 30 ms for 500,000 rows); an in-browser SQL engine (DuckDB-WASM) is loaded only for the time-based measures.
 
@@ -317,7 +317,7 @@ https://grist-factory.github.io/grist-widget-grist-BI/
 - The first heavy calculation downloads the SQL engine (about 34 MB).
 - The word cloud and PDF reading need extensions that are not part of this standalone version; they appear greyed out.
 - Mostly tried in Chromium-based browsers; read-only accounts and phones have not been tried.
-- Linked tables are deliberately simple: only single Reference columns are followed (one row of your table for one row of the other), up to two levels and twelve links; no reference lists yet, and not the reverse direction ("the orders of a customer"). A tile always reads the page's working table with the columns joined to it. An older version of the widget that reopens a dashboard saved with linked tables does not know those links and loses them on its next save.
+- Linked tables are deliberately simple: only single Reference columns are followed (one row of your table for one row of the other), up to two levels and twelve links; no reference lists yet, and not the reverse direction ("the orders of a customer"). A tile always reads the tab's working table with the columns joined to it. An older version of the widget that reopens a dashboard saved with linked tables does not know those links and loses them on its next save.
 - Only the interface is bilingual; titles and export headers built from your column names are not translated.
 
 **License:** GNU GPL v3.0, see [LICENSE](./LICENSE). Bundled libraries keep their own licenses (Apache-2.0, MIT, 0BSD), included in each `js/vendor/` folder. Made by [Grist Factory](https://grist-factory.fr).

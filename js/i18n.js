@@ -90,14 +90,14 @@
     },
 
     // --- Pages ---
-    'pages.addPage.title': { fr: 'Ajouter une page', en: 'Add a page' },
-    'pages.remove.title': { fr: 'Supprimer cette page', en: 'Delete this page' },
-    'pages.rename.prompt': { fr: 'Nouveau nom de la page :', en: 'New page name:' },
+    'pages.addPage.title': { fr: 'Ajouter un onglet', en: 'Add a tab' },
+    'pages.remove.title': { fr: 'Supprimer cet onglet', en: 'Delete this tab' },
+    'pages.rename.prompt': { fr: 'Nouveau nom de l’onglet :', en: 'New tab name:' },
     'pages.remove.confirm': {
-      fr: 'Supprimer la page « {name} » et toutes ses tuiles ?',
-      en: 'Delete page “{name}” and all its tiles?',
+      fr: 'Supprimer l’onglet « {name} » et toutes ses tuiles ?',
+      en: 'Delete tab “{name}” and all its tiles?',
     },
-    'pages.new.prompt': { fr: 'Nom de la nouvelle page :', en: 'Name of the new page:' },
+    'pages.new.prompt': { fr: 'Nom du nouvel onglet :', en: 'Name of the new tab:' },
 
     // --- Vues sauvegardées (bookmarks) ---
     'bookmarks.save': { fr: 'Sauvegarder la vue actuelle', en: 'Save current view' },
@@ -117,7 +117,7 @@
     'export.xlsx.cut': { fr: 'Feuille pleine : les tableaux suivants ne sont pas exportés.', en: 'Sheet full: the following tables are not exported.' },
     'export.xlsx.dataSuffix': { fr: 'données', en: 'data' },
     'export.xlsx.dataSheet': { fr: 'Données', en: 'Data' },
-    'export.xlsx.toData': { fr: 'Données de cette page ›', en: 'Data for this page ›' },
+    'export.xlsx.toData': { fr: 'Données de cet onglet ›', en: 'Data for this tab ›' },
     'export.xlsx.toDashboard': { fr: '‹ Tableau de bord', en: '‹ Dashboard' },
     'export.xlsx.preparing': { fr: 'Préparation du classeur Excel…', en: 'Preparing the Excel workbook…' },
     // PDF et PPTX (js/pdf-export.js, js/pptx-export.js) : la page est photographiée telle qu'elle est dessinée (js/snapshot.js).
@@ -178,22 +178,22 @@
     // --- Ouverture de cette vue de Grist (js/main.js:refreshOpeningOptions, js/widget-sections.js) ---
     'opening.title': { fr: 'Ouverture de cette vue', en: 'Opening of this view' },
     'opening.hint': {
-      fr: 'Choisissez la page du tableau de bord sur laquelle cette vue de Grist s’ouvre, pour tous ceux qui y arrivent. C’est le widget qui l’enregistre dans le document : rien à enregistrer dans Grist.',
-      en: 'Choose the dashboard page this Grist view opens on, for everyone who arrives on it. The widget saves it in the document itself: nothing to save in Grist.'
+      fr: 'Choisissez l’onglet du tableau de bord sur lequel cette vue de Grist s’ouvre, pour tous ceux qui y arrivent. C’est le widget qui l’enregistre dans le document : rien à enregistrer dans Grist.',
+      en: 'Choose the dashboard tab this Grist view opens on, for everyone who arrives on it. The widget saves it in the document itself: nothing to save in Grist.'
     },
     'opening.status.none': {
-      fr: 'Aucune page choisie : le widget s’ouvre sur la dernière page utilisée.',
-      en: 'No page chosen: the widget opens on the last page used.'
+      fr: 'Aucun onglet choisi : le widget s’ouvre sur le dernier onglet utilisé.',
+      en: 'No tab chosen: the widget opens on the last tab used.'
     },
     'opening.status.set': {
-      fr: 'Cette vue s’ouvre sur la page « {page} » (table {table}).',
-      en: 'This view opens on the page “{page}” (table {table}).'
+      fr: 'Cette vue s’ouvre sur l’onglet « {page} » (table {table}).',
+      en: 'This view opens on the tab “{page}” (table {table}).'
     },
     'opening.status.stale': {
-      fr: 'La page choisie (« {page} », table {table}) n’existe plus : le widget s’ouvre sur la dernière page utilisée.',
-      en: 'The chosen page (“{page}”, table {table}) no longer exists: the widget opens on the last page used.'
+      fr: 'L’onglet choisi (« {page} », table {table}) n’existe plus : le widget s’ouvre sur le dernier onglet utilisé.',
+      en: 'The chosen tab (“{page}”, table {table}) no longer exists: the widget opens on the last tab used.'
     },
-    'opening.setGeneric': { fr: 'Ouvrir cette vue sur la page actuelle', en: 'Open this view on the current page' },
+    'opening.setGeneric': { fr: 'Ouvrir cette vue sur l’onglet actuel', en: 'Open this view on the current tab' },
     'opening.set': { fr: 'Ouvrir cette vue sur « {page} »', en: 'Open this view on “{page}”' },
     'opening.clear': { fr: 'Retirer', en: 'Remove' },
     'opening.working': { fr: 'Recherche de cette vue dans le document…', en: 'Looking for this view in the document…' },
@@ -202,8 +202,8 @@
       en: 'Saved: this view will open on “{page}” for everyone.'
     },
     'opening.done.clear': {
-      fr: 'C’est retiré : cette vue s’ouvre de nouveau sur la dernière page utilisée.',
-      en: 'Removed: this view opens on the last page used again.'
+      fr: 'C’est retiré : cette vue s’ouvre de nouveau sur le dernier onglet utilisé.',
+      en: 'Removed: this view opens on the last tab used again.'
     },
     'opening.error.unsupported': { fr: 'Cette fonction n’est disponible que dans Grist.', en: 'This feature is only available inside Grist.' },
     'opening.error.noSection': {
@@ -226,13 +226,13 @@
       fr: 'Les réglages enregistrés de cette vue sont illisibles. Rien n’a été changé.',
       en: 'The saved settings of this view are unreadable. Nothing was changed.'
     },
-    'opening.marker': { fr: 'Page d’ouverture de cette vue', en: 'Opening page of this view' },
-    'opening.marker.aria': { fr: '{page}, page d’ouverture de cette vue', en: '{page}, opening page of this view' },
+    'opening.marker': { fr: 'Onglet d’ouverture de cette vue', en: 'Opening tab of this view' },
+    'opening.marker.aria': { fr: '{page}, onglet d’ouverture de cette vue', en: '{page}, opening tab of this view' },
     // --- Agencement d'une page (js/layouts.js, css/layouts.css) ---
-    'layout.title': { fr: 'Disposition de la page', en: 'Page layout' },
+    'layout.title': { fr: 'Disposition de l’onglet', en: 'Tab layout' },
     'layout.hint': {
-      fr: 'Où se posent les tuiles de « {page} ». Chaque page a la sienne, enregistrée avec elle. Sur une zone étroite, la grille reprend.',
-      en: 'Where the tiles of “{page}” are placed. Each page has its own, saved with it. On a narrow area the grid takes over.'
+      fr: 'Où se posent les tuiles de « {page} ». Chaque onglet a la sienne, enregistrée avec lui. Sur une zone étroite, la grille reprend.',
+      en: 'Where the tiles of “{page}” are placed. Each tab has its own, saved with it. On a narrow area the grid takes over.'
     },
     'layout.grid.name': { fr: 'Grille', en: 'Grid' },
     'layout.grid.desc': { fr: 'Des cartes de même taille côte à côte : le rendu d’origine.', en: 'Equal cards side by side: the original layout.' },
@@ -675,7 +675,7 @@
       en: '“{table}” is linked: its columns ({axes}…) are now available. Data menu › “Join another table” to remove it.'
     },
     // « Ajouter une page entière » (js/advice-pages.js) : les modèles de rapport proposés comme pages d'un tableau de bord déjà commencé.
-    'advice.pages.title': { fr: 'Page « {page} »', en: '“{page}” page' },
+    'advice.pages.title': { fr: 'Onglet « {page} »', en: '“{page}” tab' },
     'advice.pages.reason.overview': {
       fr: '{n} nouvelles visualisations pour voir l\'ensemble d\'un coup d\'œil : {titles}',
       en: '{n} new charts to see the big picture at a glance: {titles}'
@@ -688,19 +688,19 @@
       fr: '{n} nouvelles visualisations pour voir comment le total se répartit : {titles}',
       en: '{n} new charts to see how the total splits up: {titles}'
     },
-    'tilePanel.pages.title': { fr: 'Ajouter une page entière', en: 'Add a whole page' },
+    'tilePanel.pages.title': { fr: 'Ajouter un onglet entier', en: 'Add a whole tab' },
     'tilePanel.pages.lead': {
-      fr: 'Un ensemble de visualisations qui se complètent, sur une nouvelle page.',
-      en: 'A set of charts that work together, on a new page.'
+      fr: 'Un ensemble de visualisations qui se complètent, dans un nouvel onglet.',
+      en: 'A set of charts that work together, in a new tab.'
     },
-    'tilePanel.pages.add': { fr: 'Ajouter la page', en: 'Add the page' },
+    'tilePanel.pages.add': { fr: 'Ajouter l’onglet', en: 'Add the tab' },
     'tilePanel.pages.addAria': {
-      fr: 'Ajouter la page « {page} » ({n} visualisations)',
-      en: 'Add the “{page}” page ({n} charts)'
+      fr: 'Ajouter l’onglet « {page} » ({n} visualisations)',
+      en: 'Add the “{page}” tab ({n} charts)'
     },
     'tilePanel.pages.added': {
-      fr: 'Page « {page} » ajoutée : {n} {n|visualisation|visualisations}.',
-      en: '“{page}” page added: {n} {n|chart|charts}.'
+      fr: 'Onglet « {page} » ajouté : {n} {n|visualisation|visualisations}.',
+      en: '“{page}” tab added: {n} {n|chart|charts}.'
     },
     'tilePanel.column.found': { fr: '{n} {n|proposition|propositions} pour « {column} ».', en: '{n} {n|suggestion|suggestions} for “{column}”.' },
     'tilePanel.back': { fr: 'Changer de type', en: 'Change type' },
@@ -747,7 +747,7 @@
     'bar.export': { fr: 'Exporter', en: 'Export' },
     'mode.edit': { fr: 'Modifier', en: 'Edit' },
     'mode.done': { fr: 'Terminer', en: 'Done' },
-    'pages.tablist': { fr: 'Pages', en: 'Pages' },
+    'pages.tablist': { fr: 'Onglets', en: 'Tabs' },
     'pages.rename.hint': { fr: 'Double-clic pour renommer', en: 'Double-click to rename' },
     'data.popover.aria': { fr: 'Données', en: 'Data' },
     'filters.popover.aria': { fr: 'Filtre', en: 'Filter' },
@@ -810,11 +810,11 @@
       en: '“{feature}” is part of the “{extension}” extension, available when Grist BI runs inside Grist Factory Suite. To add it without losing anything: in Grist’s right panel, replace the widget’s address with the Grist Factory Suite address. Do not use the widget gallery: it would erase this view’s settings. Your reports and settings stay as they are, and you can switch back to the Grist BI address at any time.'
     },
     'dialog.error.title': { fr: 'Une erreur est survenue', en: 'Something went wrong' },
-    'pages.new.title': { fr: 'Nouvelle page', en: 'New page' },
-    'pages.new.confirm': { fr: 'Créer la page', en: 'Create page' },
-    'pages.rename.title': { fr: 'Renommer la page', en: 'Rename page' },
+    'pages.new.title': { fr: 'Nouvel onglet', en: 'New tab' },
+    'pages.new.confirm': { fr: 'Créer l’onglet', en: 'Create tab' },
+    'pages.rename.title': { fr: 'Renommer l’onglet', en: 'Rename tab' },
     'pages.rename.confirm': { fr: 'Renommer', en: 'Rename' },
-    'pages.remove.dialogTitle': { fr: 'Supprimer la page', en: 'Delete page' },
+    'pages.remove.dialogTitle': { fr: 'Supprimer l’onglet', en: 'Delete tab' },
     'pages.remove.confirmLabel': { fr: 'Supprimer', en: 'Delete' },
     'bookmarks.save.title': { fr: 'Sauvegarder la vue', en: 'Save view' },
     'bookmarks.save.confirm': { fr: 'Sauvegarder', en: 'Save' },
@@ -984,7 +984,7 @@
     'advice.use.kpi': { fr: 'Mettre en avant UN chiffre clé, avec sa tendance.', en: 'Highlight ONE key figure, with its trend.' },
     'advice.use.progress': { fr: 'Situer chaque catégorie par rapport à son objectif, en % atteint (vert, orange, rouge).', en: 'Place each category against its target, as % reached (green, orange, red).' },
     'advice.use.table': { fr: 'Lire les lignes une à une, avec les colonnes de votre choix, triables d’un clic sur l’en-tête.', en: 'Read the rows one by one, with the columns you pick, sortable by clicking a header.' },
-    'advice.use.text': { fr: 'Poser un titre, une consigne de lecture ou une source sur la page, sans aucune donnée.', en: 'Put a heading, reading instructions or a source on the page, with no data.' },
+    'advice.use.text': { fr: 'Poser un titre, une consigne de lecture ou une source sur l’onglet, sans aucune donnée.', en: 'Put a heading, reading instructions or a source on the tab, with no data.' },
     'advice.use.gauge': { fr: 'Situer une valeur entre un minimum et un maximum (un objectif).', en: 'Place one value between a minimum and a maximum (a target).' },
     'advice.use.pivot': { fr: 'Croiser deux catégories dans un tableau de chiffres.', en: 'Cross two categories in a table of figures.' },
     // Type inutilisable avec les données du tableau.

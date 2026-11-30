@@ -6482,12 +6482,12 @@ Résultats. Le risque cardiovasculaire augmente de façon continue avec le temps
     assert.strictEqual(i18n.t('export.xlsx.subtitle', { date: '18 novembre 2026', rows: 5760 }), 'Exporté le 18 novembre 2026 · 5760 lignes de données');
     assert.strictEqual(i18n.t('export.xlsx.filters', { n: 1 }), '1 filtre actif appliqué aux chiffres');
     assert.strictEqual(i18n.t('export.xlsx.noImage'), 'Visuel indisponible pour cette tuile : ses données sont dans la feuille de données.');
-    assert.strictEqual(i18n.t('export.xlsx.toData'), 'Données de cette page ›');
+    assert.strictEqual(i18n.t('export.xlsx.toData'), 'Données de cet onglet ›');
     assert.strictEqual(i18n.t('export.xlsx.toDashboard'), '‹ Tableau de bord');
     assert.strictEqual(i18n.t('export.xlsx.truncated', { n: 7 }), '… 7 lignes de plus ne sont pas exportées');
     i18n.setLang('en');
     assert.strictEqual(i18n.t('export.xlsx.filters', { n: 2 }), '2 active filters applied to the figures');
-    assert.strictEqual(i18n.t('export.xlsx.toData'), 'Data for this page ›');
+    assert.strictEqual(i18n.t('export.xlsx.toData'), 'Data for this tab ›');
     assert.strictEqual(i18n.t('export.xlsx.dataSheet'), 'Data');
     i18n.setLang('fr');
     console.log('OK exports — Excel, PDF et PPTX ouverts, plus de drapeau ni de bouton grisé ; textes du classeur fr/en');
