@@ -2546,7 +2546,7 @@ const SAMPLE_TIME_SERIES = [
   assert.ok(/tileData\.numberFormat = GristBI\.data\.supportsNumberFormat\(\{ type \}\) \? numberFormatFromForm\(\) : undefined/.test(main), 'readTileForm écrit numberFormat (undefined = Automatique)');
   assert.ok(/setNumberFormatForm\(tile\.numberFormat\)/.test(main), 'startEditTile relit le réglage de la tuile');
   assert.ok(/setNumberFormatForm\(null\)/.test(main), 'resetTileForm remet Automatique');
-  assert.ok(/await refreshColumnFormats\(tableId, isNewTable\)/.test(main), 'switchTable charge les formats de colonne à chaque (re)chargement');
+  assert.ok(/const formatsRead = refreshColumnFormats\(tableId, isNewTable\)/.test(main) && /Promise\.all\(\[configRead, formatsRead, linkRead\]\)/.test(main) && /else \{\s*await formatsRead;/.test(main), 'switchTable charge les formats de colonne à chaque (re)chargement, en même temps que le reste, et les attend avant de poser le tableau de bord');
   assert.ok(/GristBI\.format\.setColumnInfo\(\{\}, null\)/.test(main), 'registre vidé au changement de table');
   // chaque clé i18n du réglage existe en fr et en
   const keys = [...html.matchAll(/data-i18n="(tileForm\.numFormat\.[\w.]+)"/g)].map((m) => m[1])

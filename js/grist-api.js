@@ -572,6 +572,26 @@
     return columns.filter((c) => c.type === 'Date').map((c) => c.id);
   }
 
+  // Lecture des tables système qui décrivent les colonnes (30/11/2026, fil « Accélérer le premier affichage »). Avant ce correctif, le démarrage lisait
+  // `_grist_Tables` puis `_grist_Tables_column` UN PAR UN, et ce dans quatre fonctions de suite (types de dates, formats, schéma des liens, document) : une
+  // dizaine d'allers-retours en file vers Grist avant la première tuile (~60 ms chacun mesurés, bien plus sur un document hébergé). Les deux lectures sont
+  // indépendantes : elles partent ensemble, et deux fonctions qui les demandent DANS LE MÊME INSTANT partagent la même demande plutôt que de la refaire.
+  // « Dans le même instant » veut dire dans le même tour de boucle (la demande n'est partagée que jusqu'à la fin des micro-tâches en cours) : jamais une
+  // réponse déjà revenue, donc jamais un schéma périmé qu'une écriture (AddTable, AddColumn…) aurait changé entre-temps.
+  const _systemReads = new Map();
+  function readSystemTable(name) {
+    let read = _systemReads.get(name);
+    if (!read) {
+      read = grist.docApi.fetchTable(name);
+      _systemReads.set(name, read);
+      Promise.resolve().then(() => { if (_systemReads.get(name) === read) _systemReads.delete(name); });
+    }
+    return read;
+  }
+  function readColumnMeta() {
+    return Promise.all([readSystemTable('_grist_Tables'), readSystemTable('_grist_Tables_column')]);
+  }
+
   // Lit le VRAI type de chaque colonne de `tableId` via les tables système Grist
   // (`_grist_Tables`/`_grist_Tables_column`) — contrairement à `dateColumnIdsFrom` ci-dessus (limité
   // au schéma JS statique d'une table interne de ce widget), fonctionne pour N'IMPORTE QUELLE table
@@ -596,8 +616,7 @@
   // s'appliquer, exactement comme avant cette extension.
   async function realDateColumnIds(tableId) {
     try {
-      const tablesMeta = await grist.docApi.fetchTable('_grist_Tables');
-      const columnsMeta = await grist.docApi.fetchTable('_grist_Tables_column');
+      const [tablesMeta, columnsMeta] = await readColumnMeta();
       const rowIdx = (tablesMeta.tableId || []).indexOf(tableId);
       if (rowIdx < 0) return [];
       const parentRowId = tablesMeta.id[rowIdx];
@@ -644,8 +663,7 @@
   // main comme avant cette fonctionnalité.
   async function refColumnsForTable(tableId) {
     try {
-      const tablesMeta = await grist.docApi.fetchTable('_grist_Tables');
-      const columnsMeta = await grist.docApi.fetchTable('_grist_Tables_column');
+      const [tablesMeta, columnsMeta] = await readColumnMeta();
       const rowIdx = (tablesMeta.tableId || []).indexOf(tableId);
       if (rowIdx < 0) return [];
       const parentRowId = tablesMeta.id[rowIdx];
@@ -678,8 +696,7 @@
   async function readLinkSchema() {
     const empty = { tables: [] };
     try {
-      const tablesMeta = await grist.docApi.fetchTable('_grist_Tables');
-      const columnsMeta = await grist.docApi.fetchTable('_grist_Tables_column');
+      const [tablesMeta, columnsMeta] = await readColumnMeta();
       const internal = new Set([CONFIG_TABLE, USER_PROBE_TABLE, COMMENTS_TABLE]);
       const byParent = new Map();
       const n = (columnsMeta.id || []).length;
@@ -950,8 +967,12 @@
   async function readColumnFormats(tableId) {
     const empty = { columns: {}, docSettings: null };
     try {
-      const tablesMeta = await grist.docApi.fetchTable('_grist_Tables');
-      const columnsMeta = await grist.docApi.fetchTable('_grist_Tables_column');
+      // Les réglages du document (`_grist_DocInfo`) partent avec les deux lectures de colonnes ; leur échec ne retire rien aux options de colonne.
+      const docSettingsRead = new Promise((resolve) => resolve(readSystemTable('_grist_DocInfo'))).then((info) => {
+        const raw = (info.documentSettings || [])[0];
+        return (GristBI.format && GristBI.format.parseDocSettings) ? GristBI.format.parseDocSettings(raw) : null;
+      }).catch(() => null); // réglages du document illisibles : les options de colonne restent utilisables
+      const [tablesMeta, columnsMeta] = await readColumnMeta();
       const rowIdx = (tablesMeta.tableId || []).indexOf(tableId);
       if (rowIdx < 0) return empty;
       const parentRowId = tablesMeta.id[rowIdx];
@@ -966,12 +987,7 @@
           widgetOptions: (columnsMeta.widgetOptions || [])[i] || ''
         };
       }
-      let docSettings = null;
-      try {
-        const info = await grist.docApi.fetchTable('_grist_DocInfo');
-        const raw = (info.documentSettings || [])[0];
-        docSettings = (GristBI.format && GristBI.format.parseDocSettings) ? GristBI.format.parseDocSettings(raw) : null;
-      } catch (e) { /* réglages du document illisibles : les options de colonne restent utilisables */ }
+      const docSettings = await docSettingsRead;
       return { columns, docSettings };
     } catch (e) {
       console.warn(`[GristBI] lecture du format des colonnes (_grist_Tables_column) impossible pour "${tableId}" — format des nombres Automatique`, e);
@@ -989,8 +1005,9 @@
   // choisie par l'utilisateur restait mal classée par `inferColumnKind` (js/main.js), cassant
   // silencieusement le drill-down et les mesures façon DAX pour toute table sans schéma JS statique.
   async function loadTable(tableId) {
-    const table = await grist.docApi.fetchTable(tableId);
-    return { tableId, rows: GristBI.data.tableToRows(table, await realDateColumnIds(tableId)) };
+    // La table et le type de ses colonnes (pour reconnaître les dates) sont indépendants : un seul aller-retour d'attente au lieu de trois en file.
+    const [table, dateColumnIds] = await Promise.all([grist.docApi.fetchTable(tableId), realDateColumnIds(tableId)]);
+    return { tableId, rows: GristBI.data.tableToRows(table, dateColumnIds) };
   }
 
   // Crée une NOUVELLE table de DONNÉES dans le document, à partir de lignes déjà prêtes (ex. un CSV
@@ -1134,7 +1151,7 @@
   // la négociation d'accès de `grist.ready()` que pour la lecture de la table de configuration (une liste vide lue trop tôt ne doit pas faire croire « rien à faire »).
   async function readDocumentSchema() {
     await tableExistsConfirmed(CONFIG_TABLE);
-    const [tables, columns] = await Promise.all([grist.docApi.fetchTable('_grist_Tables'), grist.docApi.fetchTable('_grist_Tables_column')]);
+    const [tables, columns] = await readColumnMeta();
     const byRow = new Map();
     const out = {};
     (tables.id || []).forEach((rowId, i) => { const id = tables.tableId[i]; byRow.set(rowId, id); out[id] = []; });
