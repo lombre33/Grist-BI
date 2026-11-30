@@ -400,7 +400,7 @@ console.log(`OK table-graph — ${seen} versions fautives vues par les vérifica
     ok(/scheduleSave\(state\.pages, state\.currentPageId, state\.bookmarks, state\.blend, state\.dashStyle, state\.dashStyleOptions, state\.joins\)/.test(main) && /state\.joins !== lastRenderedJoins/.test(main), 'un changement de jointure planifie la sauvegarde');
     ok(/p\.dashStyleOptions, p\.joins\)/.test(main), 'la sauvegarde planifiée écrit les jointures capturées au moment du geste');
     ok(/joinTableCache\.clear\(\)/.test(session) && /joinTableCache\.delete\(tableId\)/.test(session), 'les tables jointes sont lues une fois, relues au rechargement et après un échec');
-    ok(/await refreshLinkSchema\(tableId\)/.test(session), 'le schéma des liens est relu à chaque changement de table de travail');
+    ok(/const linkRead = isNewTable \? refreshLinkSchema\(tableId\) : null/.test(session) && /Promise\.all\(\[configRead, formatsRead, linkRead\]\)/.test(session), 'le schéma des liens est relu à chaque changement de table de travail, et attendu avant de poser le tableau de bord');
     // Retirer une jointure encore lue : refusé, dit, rien ne change.
     ok(/GristBI\.tableGraph\.removeJoin\(state\.joins, alias\)/.test(session) && /GristBI\.tableGraph\.usageOf\(state, removal\.removed,/.test(session), 'le retrait passe par removeJoin et usageOf');
     ok(/if \(use\.tiles \|\| use\.filters \|\| use\.bookmarks\) \{\s*joinsNoteEl\.textContent = t\('joins\.inUse'/.test(session), 'une jointure encore lue par des tuiles, des filtres ou des vues est refusée, avec ce qui la lit');
