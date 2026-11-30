@@ -460,7 +460,10 @@
       // (js/state.js) ne rattrape rien lui-même : seul ce `finally` referme le trou.
       S.suppressNextSave = true;
       try {
-        store.setPages(saved.pages, saved.currentPageId);
+        // Page d'ouverture de CETTE vue de Grist (Réglages › « Ouverture de cette vue »), seulement à l'ouverture du widget (`S.openDefault`, posé
+        // par connectToFirstTable et levé juste après) : elle passe avant « la dernière page vue » enregistrée avec le rapport, qui est la même pour tout le monde.
+        const startPage = S.openDefault ? GristBI.state.startPageFor(saved.pages, saved.currentPageId, S.openDefault, tableId) : saved.currentPageId;
+        store.setPages(saved.pages, startPage || saved.currentPageId);
         store.setBookmarks(saved.bookmarks);
         currentBlend = saved.blend;
         store.setBlend(currentBlend);
@@ -836,11 +839,12 @@
 
   // Table sur laquelle s'ouvrir quand rien ne l'impose : la dernière ouverte, sinon celle du rapport enregistré le plus récemment, sinon la
   // première (`GristBI.state.pickStartTable`, pur et testé). `tables` vient de `listAvailableTables`, déjà lue : jamais vide ici.
-  async function chooseStartTable(tables) {
+  // `preferred` : la table que la vue de Grist a choisie comme ouverture (Réglages › « Ouverture de cette vue ») : elle passe avant la mémoire.
+  async function chooseStartTable(tables, preferred) {
     const remembered = loadLastTable();
     // La lecture de BI_Dashboard_Config ne sert que sans mémoire valable : inutile de la faire sinon.
-    const latest = tables.indexOf(remembered) !== -1 ? '' : await GristBI.api.latestReportTableId(tables);
-    return GristBI.state.pickStartTable({ available: tables, remembered, latest });
+    const latest = tables.indexOf(preferred) !== -1 || tables.indexOf(remembered) !== -1 ? '' : await GristBI.api.latestReportTableId(tables);
+    return GristBI.state.pickStartTable({ available: tables, preferred, remembered, latest });
   }
 
   // Connexion automatique, au démarrage, à la 1re table du document (voir
@@ -861,9 +865,16 @@
     try {
       const tables = await GristBI.api.listAvailableTables();
       if (tables.length) {
-        const tableId = await chooseStartTable(tables);
+        // Page d'ouverture de cette vue : lue des options que Grist a envoyées au démarrage (au plus 1,5 s après le début, jamais une erreur).
+        const viewDefault = GristBI.api.readViewDefault ? await GristBI.api.readViewDefault() : null;
+        S.openDefault = viewDefault;
+        const tableId = await chooseStartTable(tables, viewDefault && viewDefault.table);
         const { rows } = await GristBI.api.loadTable(tableId);
-        await switchTable(tableId, rows);
+        try {
+          await switchTable(tableId, rows);
+        } finally {
+          S.openDefault = null; // un réglage d'ouverture ne vaut que pour l'ouverture : plus jamais à un changement de table ou de rapport
+        }
         await refreshTablePicker();
       } else {
         setConnectionState('noTables');

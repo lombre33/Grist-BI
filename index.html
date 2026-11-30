@@ -275,6 +275,19 @@
           <svg class="icon icon-close" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M4 4l8 8M12 4l-8 8"/></svg>
         </button>
       </div>
+      <!-- Ouverture de CETTE vue de Grist : la page du tableau de bord sur laquelle le widget s'ouvre pour tous ceux qui y arrivent. Enregistrée par le
+           widget lui-même dans les options de sa section (js/widget-sections.js, jamais le bouton « Enregistrer » de Grist) ; remplie par js/main.js:refreshOpeningOptions,
+           masquée hors de Grist et dans GFS. Proposée en Lecture comme en Édition (même menu dans les deux modes). -->
+      <div class="settings-section" id="settings-opening-section" hidden>
+        <h4 id="settings-opening-title" data-i18n="opening.title">Ouverture de cette vue</h4>
+        <p class="settings-hint" data-i18n="opening.hint">Choisissez la page du tableau de bord sur laquelle cette vue de Grist s'ouvre, pour tous ceux qui y arrivent. C'est le widget qui l'enregistre dans le document : rien à enregistrer dans Grist.</p>
+        <p class="opening-status" id="opening-status" role="status"></p>
+        <div class="opening-actions">
+          <button id="opening-set" type="button" class="btn-secondary" data-i18n="opening.setGeneric">Ouvrir cette vue sur la page actuelle</button>
+          <button id="opening-clear" type="button" class="btn-secondary" data-i18n="opening.clear" hidden>Retirer</button>
+        </div>
+        <p class="settings-hint opening-note" id="opening-note" role="status"></p>
+      </div>
       <!-- Style des tuiles (js/styles.js, css/dash-styles.css) : un réglage du TABLEAU DE BORD, enregistré avec lui dans
            BI_Dashboard_Config, mais proposé en Lecture COMME en Édition (retour d'Antoine, 18/11/2026 : le menu Réglages doit être le même dans les deux modes). Les
            cartes de choix sont construites par js/main.js:renderStyleOptions d'après GristBI.styles.STYLE_IDS. -->
@@ -1088,6 +1101,7 @@
   <script src="js/publications.js"></script>
   <script src="js/keywords-panel.js"></script>
   <script src="js/internal-pages.js"></script>
+  <script src="js/widget-sections.js"></script>
   <script src="js/config-names.js"></script>
   <script src="js/grist-api.js"></script>
   <script src="js/duckdb-engine.js"></script>

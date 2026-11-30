@@ -634,14 +634,71 @@
     return best ? best.table : '';
   }
 
+  // `preferred` : la table que CETTE vue de Grist a choisie comme ouverture (`defaultView.table`, voir plus bas) : elle passe avant la mémoire, car c'est un
+  // réglage explicite, alors que la mémoire n'est que « la dernière table ouverte » (partagée par toutes les vues du widget).
   function pickStartTable(options) {
     const o = options || {};
     const available = Array.isArray(o.available) ? o.available.filter((t) => typeof t === 'string' && t !== '') : [];
     if (!available.length) return '';
+    if (inList(available, o.preferred)) return o.preferred;
     if (inList(available, o.remembered)) return o.remembered;
     if (inList(available, o.latest)) return o.latest;
     return available[0];
   }
 
-  return { createStore, sameSnapshot, sanitizePages, safeTileId, DEFAULT_PAGE_ID, latestReportTable, pickStartTable };
+  // ---- Page par défaut d'une vue ---------------------------------------------------------------------
+  // Une page de Grist peut porter plusieurs fois ce widget (une vue par instance) ; chacune peut s'ouvrir sur SA table et SA page du tableau de bord.
+  // Le réglage est gardé dans les options ENREGISTRÉES de la section de Grist qui porte le widget (`js/widget-sections.js` : le widget les écrit
+  // lui-même, sans le bouton « Enregistrer » de Grist), donc le même pour tout le monde. La clé `defaultView` y porte `{ table, page, pageName }` :
+  // la page est celle d'UN rapport, donc d'UNE table, d'où les deux ensemble (la table de départ suit alors le réglage, ce qui répond aussi à
+  // « une table par défaut »). Ce que Grist rend vient d'un document que d'autres personnes peuvent avoir modifié : seule une forme bien formée
+  // est lue.
+  const VIEW_DEFAULT_KEY = 'defaultView';
+  const VIEW_DEFAULT_TEXT_MAX = 160;
+  function isShortText(raw, max) {
+    return typeof raw === 'string' && raw !== '' && raw.length <= max && !CONTROL_CHARS.test(raw);
+  }
+  const hasOwn = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
+
+  // `options` : l'objet d'options du widget (ou `null`). Rend `{ table, page, pageName }` ou `null` (absent, mal formé, ou table / page vide).
+  function viewDefaultFromOptions(options) {
+    if (!options || typeof options !== 'object' || !hasOwn(options, VIEW_DEFAULT_KEY)) return null;
+    const raw = options[VIEW_DEFAULT_KEY];
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+    if (!isShortText(raw.table, VIEW_DEFAULT_TEXT_MAX) || !isShortText(raw.page, VIEW_DEFAULT_TEXT_MAX)) return null;
+    return { table: raw.table, page: raw.page, pageName: isShortText(raw.pageName, VIEW_DEFAULT_TEXT_MAX) ? raw.pageName : '' };
+  }
+
+  // Les options à écrire pour poser (`def` = `{ table, page, pageName? }`) ou retirer (`def` nul) la page par défaut, SANS toucher aux autres
+  // clés (d'autres réglages du widget peuvent y vivre). Rend un objet NEUF, ou `null` quand il ne reste rien (l'appelant n'écrit alors aucune
+  // option). Une définition mal formée est refusée (`undefined`).
+  function viewDefaultOptions(options, def) {
+    const out = {};
+    if (options && typeof options === 'object' && !Array.isArray(options)) {
+      // defineProperty plutôt qu'une affectation : une clé `__proto__` venue d'un JSON hostile reste une clé, elle ne change pas le prototype.
+      Object.keys(options).forEach((k) => {
+        if (k !== VIEW_DEFAULT_KEY) Object.defineProperty(out, k, { value: options[k], enumerable: true, writable: true, configurable: true });
+      });
+    }
+    if (def) {
+      const clean = viewDefaultFromOptions({ [VIEW_DEFAULT_KEY]: def });
+      if (!clean) return undefined;
+      out[VIEW_DEFAULT_KEY] = clean;
+    }
+    return Object.keys(out).length ? out : null;
+  }
+
+  // La page sur laquelle s'ouvrir : celle du réglage de la vue quand il vise CETTE table et que la page existe encore dans son rapport,
+  // sinon `savedPageId` (la dernière page vue, enregistrée avec le rapport) ; `''` si ni l'une ni l'autre n'est dans `pages`.
+  function startPageFor(pages, savedPageId, viewDefault, tableId) {
+    const list = Array.isArray(pages) ? pages : [];
+    const has = (id) => typeof id === 'string' && id !== '' && list.some((p) => p && p.id === id);
+    if (viewDefault && viewDefault.table === tableId && has(viewDefault.page)) return viewDefault.page;
+    return has(savedPageId) ? savedPageId : '';
+  }
+
+  return {
+    createStore, sameSnapshot, sanitizePages, safeTileId, DEFAULT_PAGE_ID, latestReportTable, pickStartTable,
+    VIEW_DEFAULT_KEY, viewDefaultFromOptions, viewDefaultOptions, startPageFor
+  };
 });

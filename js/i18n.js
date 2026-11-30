@@ -175,6 +175,59 @@
       fr: 'Une seule surface : les tuiles prennent le fond de la page, se touchent, sans ombre ni coins arrondis.',
       en: 'One single surface: tiles take the page background and touch each other, with no shadow or rounded corners.'
     },
+    // --- Ouverture de cette vue de Grist (js/main.js:refreshOpeningOptions, js/widget-sections.js) ---
+    'opening.title': { fr: 'Ouverture de cette vue', en: 'Opening of this view' },
+    'opening.hint': {
+      fr: 'Choisissez la page du tableau de bord sur laquelle cette vue de Grist s’ouvre, pour tous ceux qui y arrivent. C’est le widget qui l’enregistre dans le document : rien à enregistrer dans Grist.',
+      en: 'Choose the dashboard page this Grist view opens on, for everyone who arrives on it. The widget saves it in the document itself: nothing to save in Grist.'
+    },
+    'opening.status.none': {
+      fr: 'Aucune page choisie : le widget s’ouvre sur la dernière page utilisée.',
+      en: 'No page chosen: the widget opens on the last page used.'
+    },
+    'opening.status.set': {
+      fr: 'Cette vue s’ouvre sur la page « {page} » (table {table}).',
+      en: 'This view opens on the page “{page}” (table {table}).'
+    },
+    'opening.status.stale': {
+      fr: 'La page choisie (« {page} », table {table}) n’existe plus : le widget s’ouvre sur la dernière page utilisée.',
+      en: 'The chosen page (“{page}”, table {table}) no longer exists: the widget opens on the last page used.'
+    },
+    'opening.setGeneric': { fr: 'Ouvrir cette vue sur la page actuelle', en: 'Open this view on the current page' },
+    'opening.set': { fr: 'Ouvrir cette vue sur « {page} »', en: 'Open this view on “{page}”' },
+    'opening.clear': { fr: 'Retirer', en: 'Remove' },
+    'opening.working': { fr: 'Recherche de cette vue dans le document…', en: 'Looking for this view in the document…' },
+    'opening.done.set': {
+      fr: 'C’est enregistré : cette vue s’ouvrira sur « {page} » pour tout le monde.',
+      en: 'Saved: this view will open on “{page}” for everyone.'
+    },
+    'opening.done.clear': {
+      fr: 'C’est retiré : cette vue s’ouvre de nouveau sur la dernière page utilisée.',
+      en: 'Removed: this view opens on the last page used again.'
+    },
+    'opening.error.unsupported': { fr: 'Cette fonction n’est disponible que dans Grist.', en: 'This feature is only available inside Grist.' },
+    'opening.error.noSection': {
+      fr: 'Impossible de retrouver cette vue dans le document (le widget est-il ouvert par l’adresse que Grist connaît ?). Rien n’a été changé.',
+      en: 'This view could not be found in the document (is the widget opened from the address Grist knows?). Nothing was changed.'
+    },
+    'opening.error.tooMany': {
+      fr: 'Trop de vues du document utilisent ce widget pour retrouver celle-ci. Rien n’a été changé.',
+      en: 'Too many views in the document use this widget to find this one. Nothing was changed.'
+    },
+    'opening.error.noMatch': {
+      fr: 'Grist n’a pas confirmé à temps qu’il s’agissait de cette vue. Rien n’a été changé.',
+      en: 'Grist did not confirm in time that this was the view. Nothing was changed.'
+    },
+    'opening.error.denied': {
+      fr: 'Grist n’a pas autorisé la modification (il faut pouvoir modifier la structure du document). Rien n’a été changé.',
+      en: 'Grist did not allow the change (you need to be able to edit the document structure). Nothing was changed.'
+    },
+    'opening.error.invalid': {
+      fr: 'Les réglages enregistrés de cette vue sont illisibles. Rien n’a été changé.',
+      en: 'The saved settings of this view are unreadable. Nothing was changed.'
+    },
+    'opening.marker': { fr: 'Page d’ouverture de cette vue', en: 'Opening page of this view' },
+    'opening.marker.aria': { fr: '{page}, page d’ouverture de cette vue', en: '{page}, opening page of this view' },
     // --- Agencement d'une page (js/layouts.js, css/layouts.css) ---
     'layout.title': { fr: 'Disposition de la page', en: 'Page layout' },
     'layout.hint': {
