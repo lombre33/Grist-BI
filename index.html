@@ -68,8 +68,8 @@
         <svg class="icon icon-chev icon-chev" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M4 6l4 4 4-4"/></svg>
       </button>
 
-      <div id="page-tabs" class="page-tabs" role="tablist" data-i18n-aria="pages.tablist" aria-label="Pages"></div>
-      <button id="add-page" type="button" class="bar-btn bar-btn-icon edit-only" data-i18n-title="pages.addPage.title" data-i18n-aria="pages.addPage.title" title="Ajouter une page" aria-label="Ajouter une page">
+      <div id="page-tabs" class="page-tabs" role="tablist" data-i18n-aria="pages.tablist" aria-label="Onglets"></div>
+      <button id="add-page" type="button" class="bar-btn bar-btn-icon edit-only" data-i18n-title="pages.addPage.title" data-i18n-aria="pages.addPage.title" title="Ajouter un onglet" aria-label="Ajouter un onglet">
         <svg class="icon icon-plus" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M8 3v10M3 8h10"/></svg>
       </button>
 
@@ -280,10 +280,10 @@
            masquée hors de Grist et dans GFS. Proposée en Lecture comme en Édition (même menu dans les deux modes). -->
       <div class="settings-section" id="settings-opening-section" hidden>
         <h4 id="settings-opening-title" data-i18n="opening.title">Ouverture de cette vue</h4>
-        <p class="settings-hint" data-i18n="opening.hint">Choisissez la page du tableau de bord sur laquelle cette vue de Grist s'ouvre, pour tous ceux qui y arrivent. C'est le widget qui l'enregistre dans le document : rien à enregistrer dans Grist.</p>
+        <p class="settings-hint" data-i18n="opening.hint">Choisissez l'onglet du tableau de bord sur lequel cette vue de Grist s'ouvre, pour tous ceux qui y arrivent. C'est le widget qui l'enregistre dans le document : rien à enregistrer dans Grist.</p>
         <p class="opening-status" id="opening-status" role="status"></p>
         <div class="opening-actions">
-          <button id="opening-set" type="button" class="btn-secondary" data-i18n="opening.setGeneric">Ouvrir cette vue sur la page actuelle</button>
+          <button id="opening-set" type="button" class="btn-secondary" data-i18n="opening.setGeneric">Ouvrir cette vue sur l'onglet actuel</button>
           <button id="opening-clear" type="button" class="btn-secondary" data-i18n="opening.clear" hidden>Retirer</button>
         </div>
         <p class="settings-hint opening-note" id="opening-note" role="status"></p>
@@ -299,7 +299,7 @@
       <!-- Disposition de la PAGE courante (js/layouts.js, css/layouts.css) : distincte du style, réglée page par page, enregistrée avec la page
            dans BI_Dashboard_Config, mais proposée en Lecture comme en Édition (même menu dans les deux modes). Les cartes sont construites par js/main.js:renderLayoutOptions. -->
       <div class="settings-section" id="settings-layout-section">
-        <h4 id="settings-layout-title" data-i18n="layout.title">Disposition de la page</h4>
+        <h4 id="settings-layout-title" data-i18n="layout.title">Disposition de l'onglet</h4>
         <p class="settings-hint" id="settings-layout-hint"></p>
         <div id="settings-layout-options" class="style-options layout-options" role="radiogroup" aria-labelledby="settings-layout-title"></div>
         <!-- Options de la disposition « Grille » (la grille d'origine) : valables pour TOUS les styles, Standard compris, posées par
@@ -617,8 +617,8 @@
       <!-- « Ajouter une page entière » : les modèles de rapport proposés comme pages quand ils apportent au moins trois visualisations que les tuiles
            posées ne montrent pas encore (js/advice-pages.js, rempli par js/main-panel.js:renderPages ; masqué tant qu'il n'y a ni tuile ni proposition). -->
       <section id="tile-pages" class="tile-complete tile-pages" aria-labelledby="tile-pages-title" hidden>
-        <h3 id="tile-pages-title" class="tile-complete-title" data-i18n="tilePanel.pages.title">Ajouter une page entière</h3>
-        <p class="tile-complete-lead" data-i18n="tilePanel.pages.lead">Un ensemble de visualisations qui se complètent, sur une nouvelle page.</p>
+        <h3 id="tile-pages-title" class="tile-complete-title" data-i18n="tilePanel.pages.title">Ajouter un onglet entier</h3>
+        <p class="tile-complete-lead" data-i18n="tilePanel.pages.lead">Un ensemble de visualisations qui se complètent, dans un nouvel onglet.</p>
         <ul id="tile-pages-list" class="tile-complete-list"></ul>
         <p id="tile-pages-live" class="sr-only" role="status" aria-live="polite"></p>
       </section>
