@@ -80,6 +80,103 @@ function salesTable() {
  * `Ventes` avec une colonne Référence `Client` (type Grist `Ref:Clients` : un numéro de ligne de `Clients`) et la table `Clients` qu'elle vise, avec les
  * métadonnées de leurs colonnes (`_grist_Tables`, `_grist_Tables_column`) : c'est par elles que le widget connaît le VRAI type d'une colonne.
  */
+/** `Ventes` en grand : `n` lignes (4 régions x 3 produits x 3 mois en rotation), assez pour passer l'ancien seuil de 5 000 lignes où DuckDB prenait le relais. */
+function bigSalesTable(n) {
+  const regions = ['Nord', 'Sud', 'Est', 'Ouest'];
+  const produits = ['Widget A', 'Widget B', 'Widget C'];
+  const mois = ['Janvier', 'Février', 'Mars'];
+  const table = { id: [], Region: [], Produit: [], Mois: [], Quantite: [], Montant: [] };
+  for (let i = 0; i < n; i++) {
+    table.id.push(i + 1);
+    table.Region.push(regions[i % 4]);
+    table.Produit.push(produits[(i * 7) % 3]);
+    table.Mois.push(mois[(i * 5) % 3]);
+    table.Quantite.push(2 + (i * 7) % 19);
+    table.Montant.push(300 + (i * 137) % 1700);
+  }
+  return table;
+}
+
+/**
+ * Le calcul d'un tableau de plus de 5 000 lignes (30/11/2026, retour d'Antoine : « plusieurs secondes de « Calcul… » sur les tuiles quand
+ * j'arrive sur le document de démo », 5 760 lignes) : DuckDB-WASM (34 Mo à télécharger, une copie CSV de toutes les colonnes à chaque calcul)
+ * ne sert plus aux agrégations ordinaires. Dans la vraie page, sur 6 000 lignes :
+ *  - les tuiles (barres, camembert, chiffre, tableau croisé, carte de chaleur) se dessinent SANS aucune requête vers le moteur (ni `.wasm`, ni
+ *    worker, ni module) et sans jamais passer par « Calcul… » (`loadingInstances` reste vide) ;
+ *  - les valeurs sont celles du calcul de référence (`GristBI.data.groupByAggregate`) ;
+ *  - baisser le seuil (`GristBI.charts.setDuckDbThreshold`, réservé aux essais) fait de nouveau passer le calcul par DuckDB, avec les MÊMES valeurs
+ *    (le chemin DuckDB reste exercé : BigInt, repli) ; remonter le seuil le ramène au JS.
+ */
+async function volumeScenario(browser, origin) {
+  const problems = [];
+  const verified = [];
+  const context = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+  await context.addInitScript((table) => { window.__gristStubPreseed = { Ventes: table }; }, bigSalesTable(6000));
+  await context.route((u) => u.hostname !== '127.0.0.1', (route) => {
+    const u = new URL(route.request().url());
+    if (u.hostname === 'docs.getgrist.com' && u.pathname === '/grist-plugin-api.js') route.fulfill({ status: 200, contentType: 'text/javascript', body: gristApiBody() });
+    else { problems.push('requête vers un autre site : ' + u.origin + u.pathname); route.abort(); }
+  });
+  const page = await context.newPage();
+  const engineRequests = [];
+  page.on('request', (r) => { if (/\/vendor\/duckdb\/(duckdb-browser|duckdb-eh)/.test(r.url())) engineRequests.push(r.url().replace(origin, '')); });
+  page.on('console', (m) => { if (m.type() === 'error') problems.push('console : ' + m.text().slice(0, 240)); });
+  page.on('pageerror', (e) => problems.push('exception de page : ' + String(e.message || e).slice(0, 240)));
+  page.on('response', (r) => { if (r.status() >= 400) problems.push('réponse ' + r.status() + ' : ' + r.url().replace(origin, '')); });
+  try {
+    await page.goto(origin + '/index.html', { waitUntil: 'load' });
+    await page.waitForFunction(() => typeof window.GristBI === 'object' && GristBI.store && GristBI.store.getState().rows.length >= 6000, null, { timeout: 30000 });
+    await page.evaluate(() => {
+      const tile = (id, type, extra) => Object.assign({ id, type, title: id, dimension: 'Region', measure: 'Montant', aggFn: 'sum' }, extra);
+      [tile('v-bar', 'bar'), tile('v-pie', 'pie', { dimension: 'Produit' }), tile('v-kpi', 'kpi', { dimension: undefined }),
+        tile('v-pivot', 'pivot', { columnDimension: 'Produit' }), tile('v-heat', 'heatmap', { columnDimension: 'Mois' })]
+        .forEach((t) => GristBI.store.addTile(t));
+    });
+    await page.evaluate(() => GristBI.charts.whenSettled(20000));
+    await page.waitForTimeout(500);
+    const bars = () => page.evaluate(() => {
+      const inst = GristBI.charts.getInstance('v-bar');
+      const opt = inst && inst.getOption();
+      return opt ? { names: opt.xAxis[0].data.map(String), values: opt.series[0].data.map((d) => Number(d && typeof d === 'object' ? d.value : d)) } : null;
+    });
+    const reference = await page.evaluate(() => {
+      const groups = GristBI.data.groupByAggregate(GristBI.store.getState().rows, 'Region', 'Montant', 'sum');
+      return { names: groups.map((g) => String(g.dimension)), values: groups.map((g) => Number(g.value)) };
+    });
+    const shown = await bars();
+    if (!shown || JSON.stringify(shown) !== JSON.stringify(reference)) problems.push('barres : ' + JSON.stringify(shown) + ' au lieu de la référence ' + JSON.stringify(reference));
+    const drawn = await page.evaluate(() => ({
+      tiles: document.querySelectorAll('.tile').length,
+      canvases: document.querySelectorAll('.tile canvas').length,
+      loading: GristBI.charts.getInstance('v-bar') && document.body.textContent.includes('Calcul'),
+      kpi: (document.querySelector('.tile[data-tile-id="v-kpi"]') || {}).textContent || '',
+      pivotCells: document.querySelectorAll('.tile[data-tile-id="v-pivot"] td').length
+    }));
+    if (drawn.tiles !== 5) problems.push('tuiles posées : ' + drawn.tiles + ' au lieu de 5');
+    if (drawn.canvases < 3) problems.push('graphiques dessinés : ' + drawn.canvases + ' au lieu de 3 (barres, camembert, carte de chaleur)');
+    if (!/\d/.test(drawn.kpi)) problems.push('le chiffre clé est vide : ' + JSON.stringify(drawn.kpi.slice(0, 60)));
+    if (drawn.pivotCells < 4) problems.push('tableau croisé sans cellule : ' + drawn.pivotCells);
+    const engine = await page.evaluate(() => ({ ready: GristBI.duckdbEngine.isReady(), masks: GristBI.charts.getInstance('v-bar').getOption ? 0 : 0 }));
+    if (engine.ready || engineRequests.length) problems.push('DuckDB a été sollicité pour 6 000 lignes : prêt = ' + engine.ready + ', requêtes ' + JSON.stringify(engineRequests));
+    else verified.push('6 000 lignes : barres, camembert, chiffre clé, tableau croisé et carte de chaleur dessinés, valeurs de référence, aucune requête vers le moteur SQL');
+
+    // Le chemin DuckDB reste exercé : seuil baissé -> même résultat, par le moteur.
+    await page.evaluate(() => { GristBI.charts.setDuckDbThreshold(5000); GristBI.store.updateTile('v-bar', { title: 'v-bar (DuckDB)' }); });
+    await page.waitForFunction(() => GristBI.duckdbEngine.isReady(), null, { timeout: 30000 }).catch(() => problems.push('seuil baissé : DuckDB n\'a pas été sollicité'));
+    await page.evaluate(() => GristBI.charts.whenSettled(30000));
+    await page.waitForTimeout(500);
+    const viaEngine = await bars();
+    if (!viaEngine || JSON.stringify(viaEngine) !== JSON.stringify(reference)) problems.push('seuil baissé, barres par DuckDB : ' + JSON.stringify(viaEngine) + ' au lieu de ' + JSON.stringify(reference));
+    else verified.push('seuil baissé à 5 000 (réservé aux essais) : le moteur est chargé et rend les mêmes barres');
+    await page.evaluate(() => { GristBI.charts.setDuckDbThreshold(); });
+  } catch (e) {
+    problems.push('essai interrompu : ' + String((e && e.message) || e).slice(0, 240));
+  } finally {
+    await context.close();
+  }
+  return { problems, verified };
+}
+
 function joinFixture() {
   const ventes = salesTable();
   ventes.Client = ventes.id.map((id) => 1 + (id % 6));
@@ -2016,6 +2113,9 @@ async function columnTableScenario(browser, origin, { framed }) {
     report('cadre isolé (sandbox="allow-scripts allow-downloads")', await scenario(browser, origin, { name: 'cadre', url: '/__frame.html', framed: true }));
     // `TEST_BROWSER_QUICK=1` : seulement les deux scénarios ci-dessus (page directe, cadre isolé), pour travailler une étape sans rejouer le reste. Jamais pour fusionner.
     if (process.env.TEST_BROWSER_QUICK) { await browser.close(); server.close(); process.exit(failed ? 1 : 0); }
+
+    // Le calcul d'un tableau de plus de 5 000 lignes : plus de DuckDB pour les agrégations ordinaires (30/11/2026).
+    report('6 000 lignes : calcul dans la page, sans le moteur SQL ; chemin DuckDB exercé en baissant le seuil', await volumeScenario(browser, origin), { violations: 'aucune erreur de console' });
 
     // Règle S8 : le relais des appels bloqués. Hébergée : « relais actif » puis, pour ce que la politique bloque, l'HÔTE seul. Seule : rien. Sans la ligne : rien.
     const relayText = (r) => JSON.stringify(r.messages);

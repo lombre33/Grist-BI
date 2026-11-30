@@ -9,7 +9,7 @@
     measureSeriesForTile, sunburstLevels, sunburstTree, sunburstNodeSelected, smallMultiplesPanels, smallMultiplesGrid, smallMultiplesRange, histogramBins, histogramBinIsActive, boxStatsByGroup, sankeyFlows, topFlows, SANKEY_MAX_LINKS, calendarDays, filterSelects, lineShapeOf, refLineKind, cellFilterToggles, heatStops, heatRange, heatCellColors, heatTextColor, paletteColors, escapeHtml, tileDrillLevels
   } = GristBI.data;
   const { t } = GristBI.i18n;
-  const { CATEGORICAL_PALETTE, DUCKDB_ROW_THRESHOLD, bumpSeq, chartTheme, computePivot, finalizeOption, fmtFor, getOrCreateChartInstance, isStale, measureText, numericGrid } = parts;
+  const { CATEGORICAL_PALETTE, useDuckDb, bumpSeq, chartTheme, computePivot, finalizeOption, fmtFor, getOrCreateChartInstance, isStale, measureText, numericGrid } = parts;
 
   // Clic sur une case de la carte de chaleur : filtre de la ligne ET de la colonne (js/data.js:cellFilterToggles décide lesquels).
   function toggleCellFilters(tile, rowValue, colValue) {
@@ -166,7 +166,7 @@
   // l'infobulle — la couleur n'est jamais le seul porteur de la valeur. Clic = filtre sur la ligne ET la colonne (handleTileClick).
   async function renderHeatmap(tile, rows, state, instance) {
     const seq = bumpSeq(tile.id);
-    const usingDuckDb = rows.length >= DUCKDB_ROW_THRESHOLD;
+    const usingDuckDb = useDuckDb(rows);
     if (usingDuckDb) instance.showLoading('default', { text: t('chart.computing'), color: CATEGORICAL_PALETTE[0], maskColor: 'rgba(255, 255, 255, 0.6)' });
     const pivot = await computePivot(rows, tile.dimension, tile.columnDimension, tile.measure, tile.aggFn);
     if (isStale(tile.id, seq) || instance.isDisposed()) return; // rendu plus récent pour cette tuile entre-temps

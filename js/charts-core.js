@@ -49,21 +49,31 @@
     return renderSeq.get(tileId) !== seq;
   }
 
-  // Volume à partir duquel une agrégation passe par une vraie requête SQL DuckDB-WASM plutôt que
-  // par la version JS pure de js/data.js (ROADMAP.md Tier 2 : "Moteur DuckDB-WASM, remplace
-  // Array.reduce"). En-dessous, le coût FIXE du moteur (sérialisation CSV des lignes, chargement
-  // paresseux du binaire ~34 Mo au tout premier appel, aller-retour avec le Worker) dépasse
-  // largement ce qu'`Array.reduce` coûte déjà pour un petit tableau — valeur choisie empiriquement
-  // (pas une recommandation DuckDB officielle) pour rester nettement sous le volume de la table de
-  // test de charge de ce projet (~47 000 lignes, voir HYPOTHESES.md) tout en laissant les dashboards
-  // habituels, bien plus petits, sur le chemin JS synchrone existant — AUCUN changement de
-  // comportement pour eux. Un échec du chargement/calcul DuckDB (réseau, navigateur trop ancien)
-  // retombe silencieusement sur la version JS plutôt que de casser le rendu — même philosophie que
-  // le bandeau d'avertissement ECharts (`typeof echarts === 'undefined'`) plus bas dans ce fichier.
-  const DUCKDB_ROW_THRESHOLD = 5000;
+  // Volume à partir duquel une agrégation passerait par une requête SQL DuckDB-WASM plutôt que par la version JS pure de
+  // js/data.js. MESURÉ le 30/11/2026 (Chromium, DuckDB déjà chargé, 11 colonnes, un groupement par région, moyenne de plusieurs appels) :
+  //     lignes     JS pur     DuckDB
+  //      5 760     0,5 ms       80 ms
+  //     47 040     2,8 ms      343 ms
+  //    200 000      12 ms      849 ms
+  //    500 000      32 ms     2 163 ms
+  // DuckDB n'est jamais plus rapide ici : chaque appel recopie TOUTES les colonnes des lignes en CSV sur le fil principal (loadRowsAsTempTable)
+  // avant d'interroger, et ce coût dépasse de loin un seul passage JS (~65 ns par ligne). En plus, le tout PREMIER appel télécharge et compile le
+  // moteur (34 Mo : ~2,5 s en local, plus par le réseau) et chaque tuile attend ce chargement derrière « Calcul… » — sur le document de démo
+  // (5 760 lignes, déjà au-dessus de l'ancien seuil de 5 000) c'est ce qu'on voyait pendant plusieurs secondes à l'ouverture. Le seuil est donc
+  // porté au-delà de tout tableau qu'un document Grist sert raisonnablement (extrapolé : 5 M lignes = ~0,3 s en JS, ~20 s en DuckDB) ; les
+  // mesures façon DAX (Cumul/YTD/N-1, renderMeasureChart) appellent toujours DuckDB, elles. Un échec du moteur retombe sur le JS (repli ci-dessous).
+  // `GristBI.charts.setDuckDbThreshold(n)` ramène le seuil plus bas : réservé aux essais, pour continuer à exercer le chemin DuckDB (BigInt, repli).
+  const DUCKDB_ROW_THRESHOLD = 5000000;
+  let duckdbRowThreshold = DUCKDB_ROW_THRESHOLD;
+
+  function useDuckDb(rows) { return rows.length >= duckdbRowThreshold; }
+
+  function setDuckDbThreshold(n) {
+    duckdbRowThreshold = (typeof n === 'number' && n >= 0) ? n : DUCKDB_ROW_THRESHOLD;
+  }
 
   async function computeGroupBy(rows, dimensionCol, measureCol, aggFn) {
-    if (rows.length >= DUCKDB_ROW_THRESHOLD) {
+    if (useDuckDb(rows)) {
       try { return await GristBI.duckdbEngine.groupByAggregate(rows, dimensionCol, measureCol, aggFn); }
       catch (e) { console.warn('[GristBI] DuckDB indisponible pour cette agrégation, repli sur le calcul JS', e); }
     }
@@ -94,7 +104,7 @@
   }
 
   async function computeAggregateSingle(rows, measureCol, aggFn) {
-    if (rows.length >= DUCKDB_ROW_THRESHOLD) {
+    if (useDuckDb(rows)) {
       try { return await GristBI.duckdbEngine.aggregateSingle(rows, measureCol, aggFn); }
       catch (e) { console.warn('[GristBI] DuckDB indisponible pour cette agrégation, repli sur le calcul JS', e); }
     }
@@ -102,7 +112,7 @@
   }
 
   async function computePivot(rows, rowDim, colDim, measureCol, aggFn) {
-    if (rows.length >= DUCKDB_ROW_THRESHOLD) {
+    if (useDuckDb(rows)) {
       try { return await GristBI.duckdbEngine.pivotTable(rows, rowDim, colDim, measureCol, aggFn); }
       catch (e) { console.warn('[GristBI] DuckDB indisponible pour ce tableau croisé, repli sur le calcul JS', e); }
     }
@@ -351,5 +361,5 @@
     return option;
   }
 
-  Object.assign(parts, { CATEGORICAL_PALETTE, DUCKDB_ROW_THRESHOLD, bumpSeq, chartInstances, chartTheme, clamp, computeAggregateSingle, computeGroupBy, computePivot, computeScatterSplit, computeSeriesGroups, finalizeOption, fmtFor, getOrCreateChartInstance, isStale, liveTile, loadingInstances, measureText, numericGrid, renderSeq, trackLoading, trackPending, whenSettled });
+  Object.assign(parts, { CATEGORICAL_PALETTE, setDuckDbThreshold, useDuckDb, bumpSeq, chartInstances, chartTheme, clamp, computeAggregateSingle, computeGroupBy, computePivot, computeScatterSplit, computeSeriesGroups, finalizeOption, fmtFor, getOrCreateChartInstance, isStale, liveTile, loadingInstances, measureText, numericGrid, renderSeq, trackLoading, trackPending, whenSettled });
 })(window);

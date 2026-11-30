@@ -17,7 +17,7 @@
     sameValue, waterfallSeries, sortGroups, isSortableTile, isSeriesTile, sunburstFilterToggles, isSmallMultiplesTile, comboSeries, comboModeOf, histogramFilter, isBubbleTile, bubblePoints, bubbleDiameters, filterSelects, lineShapeOf, isStackedPercentTile, stackShares, supportsValueLabels, refLineValue, heatTextColor, isStackedTile, assembleSeries, paletteColors, escapeHtml, tileDrillLevels, currentDimension, rowsForTile
   } = GristBI.data;
   const { t } = GristBI.i18n;
-  const { CATEGORICAL_PALETTE, DUCKDB_ROW_THRESHOLD, addRefLine, buildSmallMultiplesOption, bumpSeq, chartInstances, chartTheme, computeAggregateSingle, computeGroupBy, computeScatterSplit, computeSeriesGroups, finalizeOption, fmtFor, getOrCreateChartInstance, isStale, loadingInstances, numericGrid, renderBox, renderBreadcrumb, renderCalendar, renderGantt, renderGauge, renderHeatmap, renderHistogram, renderKpi, renderMeasureChart, renderPivot, renderProgress, renderSankey, renderSeq, renderSunburst, renderTable, renderText, renderWordCloud, tableSort, toggleCellFilters, trackPending, whenSettled } = parts;
+  const { CATEGORICAL_PALETTE, useDuckDb, setDuckDbThreshold, addRefLine, buildSmallMultiplesOption, bumpSeq, chartInstances, chartTheme, computeAggregateSingle, computeGroupBy, computeScatterSplit, computeSeriesGroups, finalizeOption, fmtFor, getOrCreateChartInstance, isStale, loadingInstances, numericGrid, renderBox, renderBreadcrumb, renderCalendar, renderGantt, renderGauge, renderHeatmap, renderHistogram, renderKpi, renderMeasureChart, renderPivot, renderProgress, renderSankey, renderSeq, renderSunburst, renderTable, renderText, renderWordCloud, tableSort, toggleCellFilters, trackPending, whenSettled } = parts;
 
   // Rend la promesse du dessin (ou `undefined` pour une tuile synchrone) : l'écran l'ignore, les exports l'attendent (js/export.js pour l'image
   // d'un graphique) et `whenSettled` aussi (js/snapshot.js : rien n'est photographié tant qu'un calcul DuckDB est en vol).
@@ -267,7 +267,7 @@
     const hasRadarEntity = !!(radarEntityRows && radarEntityRows.length);
 
     const seq = bumpSeq(tile.id);
-    const usingDuckDb = rows.length >= DUCKDB_ROW_THRESHOLD;
+    const usingDuckDb = useDuckDb(rows);
     if (usingDuckDb) instance.showLoading('default', { text: t('chart.computing'), color: CATEGORICAL_PALETTE[0], maskColor: 'rgba(255, 255, 255, 0.6)' });
     // scatter a besoin de deux agrégations indépendantes (mesures X/Y) : lancées en parallèle, pas
     // en séquence, pour ne payer qu'une seule fois la latence du plus lent des deux chargements
@@ -843,7 +843,7 @@
   // via convertToPixel) - ne pas s'appuyer dessus pour de la logique applicative.
   function getInstance(tileId) { return chartInstances.get(tileId) || null; }
 
-  GristBI.charts = { renderTile, resizeAll, disposeTile, getInstance, whenSettled };
+  GristBI.charts = { renderTile, resizeAll, disposeTile, getInstance, whenSettled, setDuckDbThreshold };
 
   Object.assign(parts, { handleTileClick });
 })(window);
