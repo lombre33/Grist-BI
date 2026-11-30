@@ -54,7 +54,7 @@ Il reprend des mécaniques de **Power BI** et de **DigDash** que Grist n'a pas n
 - **Commentaires par tuile**, stockés dans une table du document.
 - **Mots-clés des publications** (menu de la table, en mode édition) : remplit une colonne de mots-clés à partir d'une colonne de texte (titre, résumé…), après confirmation.
 - **Exports PDF et PowerPoint**, fidèles à l'écran (l'export Excel, déjà écrit, est grisé dans l'alpha : « bientôt disponible »).
-- **Gros volumes** : au-delà de 5 000 lignes, un moteur SQL (DuckDB-WASM) prend le relais dans le navigateur.
+- **Gros volumes** : les agrégations se calculent directement dans la page, sans serveur et sans téléchargement (de l'ordre de 30 ms pour 500 000 lignes sur un poste récent).
 - **Import d'un fichier Power BI** (`.pbix` ou `.pbit`) : reprend les visuels (type, colonnes, titre) comme tuiles de départ. Les données et les mesures DAX ne sont pas reprises ; un CSV exporté de Power BI peut être importé pour les données.
 
 <p align="center">
@@ -203,7 +203,7 @@ Voici ce qu'il vaut mieux savoir avant de l'adopter.
 - **Les exports sont des images.** Les tuiles exportées en PDF et PowerPoint sont des photos de l'écran : pas de graphiques PowerPoint modifiables, texte non sélectionnable dans le PDF, et une tuile rognée à l'écran (un tableau croisé très large) l'est aussi dans le fichier : agrandissez-la avant d'exporter.
 - **L'export Excel n'est pas ouvert.** Le bouton est grisé (« bientôt disponible ») : l'export n'a jamais été ouvert dans un vrai Excel, il revient avec la bêta.
 - **L'export PowerPoint demande une connexion** : sa bibliothèque est chargée à la demande depuis un CDN (version figée, empreinte vérifiée). L'export PDF n'appelle aucun service extérieur.
-- **Le premier gros calcul est un peu lent.** Au-delà de 5 000 lignes, le moteur SQL (environ 34 Mo) se télécharge la première fois qu'il sert. Si ce moteur ne peut pas se charger, le calcul se fait en JavaScript (plus lent sur de gros volumes), sauf les mesures temporelles, qui exigent le moteur SQL.
+- **La première mesure temporelle est un peu lente.** Cumul, YTD et comparaison N-1 passent par un moteur SQL (environ 34 Mo) qui se télécharge la première fois qu'une de ces mesures sert ; les autres tuiles n'en ont pas besoin. Si ce moteur ne peut pas se charger, ces mesures affichent une erreur.
 - **Nuage de mots et lecture de PDF : pas dans cette version.** Ces deux fonctions demandent des extensions fournies par l'hôte Grist Factory Suite : elles sont grisées dans l'interface quand le widget tourne seul, et un clic l'explique. Les mots-clés calculés à partir d'une colonne de texte, eux, ne dépendent d'aucune extension.
 - **Mesures temporelles simplifiées.** Cumul, YTD et comparaison N-1 se règlent sur une tuile en barres, par mois uniquement : ce n'est pas un langage de mesures complet façon DAX.
 - **Quelques choix de conception.** Le nuage de points est agrégé (un point par catégorie, pas par ligne) ; le radar ne filtre pas les autres tuiles ; une table plate affiche 500 lignes au plus ; les filtres croisés et le drill-down sont communs à toutes les pages.
@@ -215,7 +215,7 @@ Voici ce qu'il vaut mieux savoir avant de l'adopter.
 
 ## Sécurité et confidentialité
 
-**Vos données ne quittent pas votre navigateur, hors de Grist.** Le widget n'a pas de serveur et n'envoie aucune donnée ailleurs : les seules adresses qu'il contacte sont celles du tableau ci-dessous. Tout se calcule dans la page, y compris les gros volumes (DuckDB-WASM) et les exports.
+**Vos données ne quittent pas votre navigateur, hors de Grist.** Le widget n'a pas de serveur et n'envoie aucune donnée ailleurs : les seules adresses qu'il contacte sont celles du tableau ci-dessous. Tout se calcule dans la page, y compris les gros volumes et les exports.
 
 ### Ce que le widget lit et écrit avec l'accès complet
 
@@ -234,7 +234,7 @@ Voici ce qu'il vaut mieux savoir avant de l'adopter.
 |---|---|---|
 | API de widget de Grist (`grist-plugin-api.js`) | `docs.getgrist.com` | au démarrage |
 | La page du widget, ses scripts, ECharts 6.1.0 | le site qui héberge le widget | au démarrage |
-| DuckDB-WASM 1.32.0 (et ses dépendances Apache Arrow, FlatBuffers, tslib) | copies dans `js/vendor/`, même site | au premier gros calcul (plus de 5 000 lignes) |
+| DuckDB-WASM 1.32.0 (et ses dépendances Apache Arrow, FlatBuffers, tslib) | copies dans `js/vendor/`, même site | la première fois qu'une mesure temporelle (cumul, YTD, N-1) est calculée |
 | ExcelJS 4.4.0 | copie dans `js/vendor/`, même site | au premier export Excel : l'export étant grisé dans l'alpha, elle n'est pas chargée pour l'instant |
 | Kit des apps Grist Factory (`kit/`) : fenêtres de confirmation, ambiance, mise à jour des noms de colonnes | même site | au démarrage, puis à la première fenêtre de confirmation ; la mise à jour des noms seulement si un document aux noms d'avant doit être renommé |
 | PptxGenJS 4.0.1 | `cdn.jsdelivr.net`, version figée, empreinte d'intégrité (SRI, sha384) | au premier export PowerPoint |
@@ -260,7 +260,7 @@ Deux points d'attention : selon la façon dont Grist cadre le widget, ses module
 
 ## Sous le capot
 
-JavaScript sans framework ni étape de build ; la configuration du tableau de bord est stockée dans la table Grist interne `BI_Dashboard_Config`. Graphiques : [Apache ECharts](https://echarts.apache.org/) 6.1.0. Gros volumes : [DuckDB-WASM](https://github.com/duckdb/duckdb-wasm) 1.32.0. Export Excel (grisé dans l'alpha) : [ExcelJS](https://github.com/exceljs/exceljs) 4.4.0. Export PowerPoint : [PptxGenJS](https://gitbrent.github.io/PptxGenJS/) 4.0.1. L'export PDF est écrit sans bibliothèque. Les bibliothèques embarquées sont des copies locales dans `js/vendor/`, jamais chargées depuis un CDN (un réseau d'entreprise qui filtre un CDN laisserait sinon les graphiques vides, sans erreur), à l'exception de PptxGenJS.
+JavaScript sans framework ni étape de build ; la configuration du tableau de bord est stockée dans la table Grist interne `BI_Dashboard_Config`. Graphiques : [Apache ECharts](https://echarts.apache.org/) 6.1.0. Mesures temporelles : [DuckDB-WASM](https://github.com/duckdb/duckdb-wasm) 1.32.0. Export Excel (grisé dans l'alpha) : [ExcelJS](https://github.com/exceljs/exceljs) 4.4.0. Export PowerPoint : [PptxGenJS](https://gitbrent.github.io/PptxGenJS/) 4.0.1. L'export PDF est écrit sans bibliothèque. Les bibliothèques embarquées sont des copies locales dans `js/vendor/`, jamais chargées depuis un CDN (un réseau d'entreprise qui filtre un CDN laisserait sinon les graphiques vides, sans erreur), à l'exception de PptxGenJS.
 
 ## Donner un retour
 
@@ -305,7 +305,7 @@ https://grist-factory.github.io/grist-widget-grist-BI/
 5. In **Settings** (gear icon), pick one of five tile **styles**, one of five page **layouts**, and the interface language (French or English).
 6. **Export** to PDF or PowerPoint (the page as drawn on screen). The Excel export is written but greyed out ("coming soon") in the alpha; it returns with the beta.
 
-**What it offers:** 22 tile types (bars, lines and areas, combo with Pareto, pies and donuts, treemap, sunburst, Sankey, calendar, Gantt, histogram, box plot, bubble and scatter, radar, waterfall, funnel, gauge, KPI, progress, pivot table, heatmap, flat table, text note); KPI cards with trend, sparkline and target; cumulative, year-to-date and previous-year measures; advanced filters; comments per tile; import of a Power BI file's layout (`.pbix`/`.pbit`); automatic switch to an in-browser SQL engine (DuckDB-WASM) above 5,000 rows.
+**What it offers:** 22 tile types (bars, lines and areas, combo with Pareto, pies and donuts, treemap, sunburst, Sankey, calendar, Gantt, histogram, box plot, bubble and scatter, radar, waterfall, funnel, gauge, KPI, progress, pivot table, heatmap, flat table, text note); KPI cards with trend, sparkline and target; cumulative, year-to-date and previous-year measures; advanced filters; comments per tile; import of a Power BI file's layout (`.pbix`/`.pbit`); aggregations computed directly in the page (about 30 ms for 500,000 rows); an in-browser SQL engine (DuckDB-WASM) is loaded only for the time-based measures.
 
 **Known limits of the alpha**
 

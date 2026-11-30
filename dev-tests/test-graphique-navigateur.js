@@ -253,7 +253,7 @@ const ms = (x) => `${x.toFixed(1)} ms`;
   const echecs = [];
   const erreurs = [];
   try {
-    // Parité sous le seuil de DuckDB (calcul en JS pur des deux côtés), puis au-dessus (Grist BI agrège avec DuckDB-WASM, le module en JS pur).
+    // Parité avec le calcul en JS pur des deux côtés (seuil de DuckDB à 5 millions de lignes), puis avec Grist BI qui agrège par DuckDB-WASM (seuil ramené à 5 000), le module restant en JS pur.
     const page = await ouvrirHarnais(navigateur, base, N_PARITE, erreurs);
     await parite(page, TUILES, `${N_PARITE} lignes, JS`, echecs);
     const rss0 = rssRendu();
@@ -282,8 +282,10 @@ const ms = (x) => `${x.toFixed(1)} ms`;
       }
     }
     await page.context().close();
-    // Au-dessus du seuil de DuckDB (5 000 lignes) : Grist BI passe par le moteur SQL, le module reste en JS pur ; les images doivent être les mêmes.
+    // Chemin DuckDB de Grist BI : depuis le 30/11/2026 le seuil de bascule est à 5 millions de lignes (le JS est plus rapide à tout volume mesuré), on le
+    // ramène donc à 5 000 pour que ce chemin reste exercé ; le module reste en JS pur ; les images doivent être les mêmes.
     const grand = await ouvrirHarnais(navigateur, base, N_DUCKDB, erreurs);
+    await grand.evaluate(() => window.GristBI.charts.setDuckDbThreshold(5000));
     await parite(grand, TUILES.filter((_, i) => [0, 3, 4, 5, 6, 8].includes(i)), `${N_DUCKDB} lignes, DuckDB côté Grist BI`, echecs);
     await grand.context().close();
     if (erreurs.length) { echecs.push(`erreurs de page : ${erreurs.slice(0, 3).join(' | ')}`); console.error(erreurs.join('\n')); }

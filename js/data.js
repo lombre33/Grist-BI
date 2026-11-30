@@ -697,7 +697,7 @@
   function assembleSeries(categories, perSeries, sortMode) {
     // Clés comparées en TEXTE (même règle que sameValue, piège n°7) : les catégories viennent du
     // groupement de TOUTES les lignes, les séries de celui de leurs lignes seules — or l'un peut passer
-    // par DuckDB-WASM (au-delà de DUCKDB_ROW_THRESHOLD, js/charts.js) et l'autre par le JS pur, et
+    // par DuckDB-WASM (au-delà du seuil de js/charts-core.js, relevé pour les essais seulement) et l'autre par le JS pur, et
     // DuckDB rend une dimension entière (une année) en BigInt (2022n) là où le JS rend 2022 : un `Map`
     // comparant 2022n et 2022 ne les confond jamais, et toute la série tombait à « pas de valeur » (une
     // aire empilée par année plate à 0 sur un tableau de plus de 5 000 lignes). Un `null` garde sa

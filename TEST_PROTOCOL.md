@@ -295,8 +295,14 @@ service HTTP local que la section précédente (`import()` dynamique bloqué par
 ### `js/duckdb-engine.js` + `js/charts.js` — DuckDB-WASM pour TOUTE agrégation au-delà d'un seuil (Roadmap Tier 2, Node pour la logique pure, Playwright pour le seuil/le rendu réels)
 
 Même contrainte de service HTTP local que les deux sections précédentes. Seuil : `DUCKDB_ROW_THRESHOLD`
-(5000 lignes) dans `js/charts.js`, délibérément choisi empiriquement, pas une recommandation DuckDB
-officielle — voir sa doc dans le code.
+dans `js/charts-core.js` (`useDuckDb(rows)`) — **5 000 lignes du 21/10/2026 au 30/11/2026, 5 000 000
+depuis** : DuckDB était 65 à 170 fois plus lent que le JS à tout volume mesuré et imposait ~2,5 s de
+« Calcul… » à l'ouverture du document de démo (voir HYPOTHESES.md, « Premier affichage »). Les entrées
+ci-dessous décrivent le chemin DuckDB tel qu'il a été éprouvé à 5 000 lignes : elles se rejouent en
+appelant `GristBI.charts.setDuckDbThreshold(5000)` avant le rendu (`dev-tests/test-browser.js`, scénario
+« 6 000 lignes », le fait). **Entrée du 30/11/2026** : à 6 000 lignes dans la vraie page, AUCUNE requête
+vers `duckdb-browser`/`duckdb-eh` et `GristBI.duckdbEngine.isReady()` faux, valeurs égales à
+`groupByAggregate` 🌐 ; seuil baissé à 5 000 : le moteur se charge et rend les mêmes barres 🌐.
 
 - [x] Sous le seuil (jeu de données < 5000 lignes) : AUCUN appel à `GristBI.duckdbEngine` depuis `js/charts.js`, quel que soit le type de tuile — vérifié en patchant les 3 fonctions du moteur et en comptant les appels réels avant/après un filtre qui fait repasser une tuile sous le seuil 🌐
 - [x] Au-dessus du seuil (47 040 lignes réelles de `BI_StressTest`) : `GristBI.duckdbEngine.groupByAggregate`/`aggregateSingle`/`pivotTable` RÉELLEMENT appelés (compteur instrumenté) pour les 7 types de tuile (bar/pie/treemap/scatter/kpi/gauge/pivot) 🌐
