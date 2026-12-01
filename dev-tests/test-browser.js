@@ -220,6 +220,29 @@ function startServer() {
           + '<iframe id="app" sandbox="allow-scripts allow-downloads" src="' + app + (query.has('gfs') ? '?gfs=' + encodeURIComponent(query.get('gfs')) : '') + '" style="width:1280px;height:900px;border:0"></iframe>');
         return;
       }
+      if (pathname === '/__gfs.html') { // un faux GFS qui RÉPOND (consigne 032) : il donne le contexte (le rôle d'après `role=true|false|none`), répond à `choisirPersonne` par ce que l'essai pose dans `window.__personAnswers`, note tout appel
+        const query = new URL(req.url, 'http://x').searchParams;
+        const role = query.get('role');
+        const context = { contrat: 0, hote: 'GFS', instance: 'http://127.0.0.1', document: 'stub', page: 1, section: 1, adresseWidget: 'http://127.0.0.1/', culture: 'fr-FR', lectureSeule: false, acces: 'full', langue: 'fr', stockage: {} };
+        if (role === 'true' || role === 'false') context.role = { proprietaire: role === 'true', responsableDe: [] };
+        res.writeHead(200, Object.assign({ 'content-type': TYPES['.html'] }, headers));
+        res.end('<!doctype html><meta charset="utf-8"><body style="margin:0"><script>var CONTEXT = ' + JSON.stringify(context) + '; window.__calls = []; window.__personAnswers = [];'
+          + 'addEventListener("message", function (e) {'
+          + ' var frame = document.getElementById("app"); var m = e.data;'
+          + ' if (e.source !== frame.contentWindow || !m || m.gfs !== 0 || m.type !== "appel") return;'
+          + ' window.__calls.push({ nom: m.nom, args: m.args === undefined ? null : m.args, id: m.id === undefined ? null : m.id });'
+          + ' if (m.id === undefined) return;'
+          + ' var send = function (msg) { frame.contentWindow.postMessage(Object.assign({ gfs: 0, id: m.id }, msg), "*"); };'
+          + ' if (m.nom === "contexte") send({ type: "reponse", data: CONTEXT });'
+          + ' else if (m.nom === "choisirPersonne") {'
+          + '  var answer = window.__personAnswers.shift();'
+          + '  var done = function () { if (answer && answer.erreur) send({ type: "erreur", code: answer.erreur.code, message: answer.erreur.message }); else send({ type: "reponse", data: answer === undefined ? null : (answer && answer.personne !== undefined ? answer.personne : answer) }); };'
+          + '  if (answer && answer.delai) setTimeout(done, answer.delai); else done();'
+          + ' } else send({ type: "erreur", code: "GFS_INCONNU", message: "Appel inconnu : " + m.nom });'
+          + '});</script>'
+          + '<iframe id="app" sandbox="allow-scripts allow-downloads" src="/index.html?gfs=0" style="width:1280px;height:900px;border:0"></iframe>');
+        return;
+      }
       if (pathname === '/__norelay.html') { // index.html SANS la ligne du relais S8 : prouve que la vérification du relais sait échouer
         res.writeHead(200, Object.assign({ 'content-type': TYPES['.html'] }, headers));
         res.end(INDEX.replace('<script type="module" src="js/relais-securite.js"></script>', ''));
@@ -1326,12 +1349,16 @@ async function relayScenario(browser, origin, { app, hosted, expectRelay }) {
  *               noms sont anglais, le rapport s'ouvre, une modification s'écrit sous les noms anglais ;
  *  - `guest`  : 403 -> aucune fenêtre, le document n'est pas touché, le rapport s'ouvre sur les anciens noms, une modification s'écrit sous les anciens noms
  *               et AUCUNE colonne anglaise n'apparaît ;
- *  - `hosted` : hébergé par un faux GFS (`?gfs=0`) qui ne dit pas le rôle -> aucune fenêtre, et AUCUN appel à `/webhooks` (jamais de jeton d'écriture dans GFS).
+ *  - `hosted` : hébergé par un faux GFS (`?gfs=0`) qui ne dit pas le rôle -> aucune fenêtre, et AUCUN appel à `/webhooks` (jamais de jeton d'écriture dans GFS) ;
+ *  - `hostedOwner` / `hostedGuest` (consigne 032, kit 0.32.0) : un faux GFS qui RÉPOND (`/__gfs.html`) et dit `role.proprietaire` vrai / faux : propriétaire prouvé = la
+ *               fenêtre s'ouvre et renomme (avant la 0.32.0 le kit ne gardait pas `role` : elle ne s'ouvrait jamais dans GFS) ; faux = aucune fenêtre ; dans les deux cas
+ *               AUCUN appel à `/webhooks`.
  * `framed` : dans un `<iframe sandbox="allow-scripts allow-downloads">`.
  */
 async function namesScenario(browser, origin, { mode, framed }) {
   const problems = [];
   const verified = [];
+  const notes = [];
   const context = await browser.newContext({ viewport: { width: 1280, height: 900 } });
   await context.addInitScript((table) => {
     const report = { pages: [{ id: 'p1', name: 'Page', tiles: [{ id: 't1', type: 'bar', title: 'Montant par région', dimension: 'Region', measure: 'Montant', aggFn: 'sum' }] }], currentPageId: 'p1' };
@@ -1362,8 +1389,18 @@ async function namesScenario(browser, origin, { mode, framed }) {
     route.fulfill({ status: mode === 'owner' ? 200 : 403, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: mode === 'owner' ? '{"webhooks":[]}' : '{"error":"No owner access"}' });
   });
   const page = await context.newPage();
-  const expected403 = (text) => mode !== 'owner' && /webhooks|403/.test(text); // le navigateur journalise lui-même un 403 comme une erreur de console
-  page.on('console', (m) => { if (m.type() === 'error' && !expected403(m.text())) problems.push('console : ' + m.text().slice(0, 240)); });
+  const hostedMode = mode === 'hosted' || mode === 'hostedOwner' || mode === 'hostedGuest';
+  const opens = mode === 'owner' || mode === 'hostedOwner';
+  const expected403 = (text) => mode === 'guest' && /webhooks|403/.test(text); // le navigateur journalise lui-même un 403 comme une erreur de console
+  // Chromium (145 et au-delà) journalise « Permissions policy violation: focus-without-user-activation » quand la fenêtre du kit prend le focus SANS geste de la personne dans un cadre d'une
+  // autre origine (le cadre isolé de Grist et de GFS) : la fenêtre s'ouvre et marche, seule la prise de focus automatique est refusée par le navigateur. Constaté sur `main` intact le 01/12/2026
+  // (propriétaire, cadre isolé), donc pas lié à une modification de ce widget. Toléré ICI SEULEMENT, quand la fenêtre doit s'ouvrir, et dit comme remarque ; toute autre erreur reste un défaut.
+  const focusPolicy = (text) => opens && /focus-without-user-activation/.test(text);
+  page.on('console', (m) => {
+    if (m.type() !== 'error' || expected403(m.text())) return;
+    if (focusPolicy(m.text())) { notes.push('Chromium refuse la prise de focus automatique de la fenêtre du kit (focus-without-user-activation, cadre d\'une autre origine) : la fenêtre s\'ouvre et marche'); return; }
+    problems.push('console : ' + m.text().slice(0, 240));
+  });
   page.on('pageerror', (e) => problems.push('exception de page : ' + String(e.message || e).slice(0, 240)));
   page.on('requestfailed', (r) => {
     if (new URL(r.url()).hostname !== '127.0.0.1') return;
@@ -1372,16 +1409,21 @@ async function namesScenario(browser, origin, { mode, framed }) {
   });
   page.on('response', (r) => { if (r.status() >= 400 && !(r.url().includes('/webhooks') && r.status() === 403)) problems.push('réponse ' + r.status() + ' : ' + r.url().replace(origin, '')); });
   try {
-    const url = mode === 'hosted' ? '/__host.html?app=%2Findex.html&gfs=0' : framed ? '/__frame.html' : '/index.html';
+    const url = mode === 'hosted' ? '/__host.html?app=%2Findex.html&gfs=0' : hostedMode ? '/__gfs.html?role=' + (mode === 'hostedOwner' ? 'true' : 'false') : framed ? '/__frame.html' : '/index.html';
     await page.goto(origin + url, { waitUntil: 'load' });
-    const frame = framed || mode === 'hosted' ? await (await page.waitForSelector('#app')).contentFrame() : page.mainFrame();
+    const frame = framed || hostedMode ? await (await page.waitForSelector('#app')).contentFrame() : page.mainFrame();
     const columnsNow = () => frame.evaluate(async () => Array.from(Object.keys(await grist.docApi.fetchTable('BI_Dashboard_Config'))).filter((k) => k !== 'id' && k !== 'manualSort'));
     const FRENCH = ['TableId', 'ConfigJSON', 'Nom', 'TypeRapport', 'DateModif', 'ModifiePar'];
     const ENGLISH = ['TableId', 'ConfigJSON', 'Name', 'ReportType', 'ModifiedAt', 'ModifiedBy'];
     const sameList = (a, b) => JSON.stringify(a) === JSON.stringify(b);
     await frame.waitForFunction(() => typeof window.GristBI === 'object' && GristBI.api && typeof window.grist === 'object', null, { timeout: 25000 });
 
-    if (mode === 'owner') {
+    if (hostedMode && mode !== 'hosted') {
+      // Le vrai kit (0.32.0) garde `role` : le widget le lit dans le contexte que le faux GFS a donné.
+      const seen = await frame.evaluate(() => { const c = GristBI.mainParts.S.gfsLink && GristBI.mainParts.S.gfsLink.context && GristBI.mainParts.S.gfsLink.context(); return c && c.role ? c.role.proprietaire : 'absent'; });
+      if (seen !== opens) problems.push('le rôle lu par le widget dans le contexte vaut ' + JSON.stringify(seen) + ', attendu ' + opens);
+    }
+    if (opens) {
       const modal = await frame.waitForSelector('#nu-modal', { state: 'visible', timeout: 25000 }).catch(() => null);
       if (!modal) { problems.push('propriétaire prouvé : la fenêtre de mise à jour des noms ne s\'est pas ouverte'); return { problems, verified }; }
       const text = await modal.innerText();
@@ -1393,7 +1435,7 @@ async function namesScenario(browser, origin, { mode, framed }) {
       await frame.waitForSelector('#nu-modal :text("Terminé")', { timeout: 15000 });
       await frame.click('#nu-modal button:has-text("Continuer")');
       await frame.waitForSelector('#nu-modal', { state: 'detached', timeout: 5000 }).catch(() => problems.push('la fenêtre ne se ferme pas après « Continuer »'));
-      verified.push('fenêtre ouverte (propriétaire prouvé par 200), quatre colonnes renommées en un lot, « Terminé », fermée');
+      verified.push('fenêtre ouverte (propriétaire prouvé par ' + (mode === 'owner' ? '200' : '`role.proprietaire` de GFS') + '), quatre colonnes renommées en un lot, « Terminé », fermée');
     } else {
       await frame.waitForTimeout(mode === 'hosted' ? 6500 : 1500); // hébergé : le faux GFS ne répond pas au contexte, le lien attend ses 5 secondes
     }
@@ -1414,14 +1456,14 @@ async function namesScenario(browser, origin, { mode, framed }) {
     }
     if (!saved) problems.push('la modification n\'a pas été enregistrée');
     const after = await columnsNow();
-    const expectedColumns = mode === 'owner' ? ENGLISH : FRENCH;
+    const expectedColumns = opens ? ENGLISH : FRENCH;
     if (!sameList(after, expectedColumns)) problems.push(mode + ' : colonnes ' + JSON.stringify(after) + ', attendu ' + JSON.stringify(expectedColumns));
     const row = await frame.evaluate(async () => { const t = await grist.docApi.fetchTable('BI_Dashboard_Config'); return { rows: t.id.length, name: t.Name ? t.Name[0] : t.Nom[0], type: t.ReportType ? t.ReportType[0] : t.TypeRapport[0], at: t.ModifiedAt ? t.ModifiedAt[0] : t.DateModif[0] }; });
     if (row.rows !== 1) problems.push(mode + ' : ' + row.rows + ' lignes de configuration, attendu 1 (aucune ligne perdue ni dupliquée)');
     if (row.name !== 'Rapport d\'avant' || row.type !== 'rapport') problems.push(mode + ' : nom ou type du rapport changé : ' + JSON.stringify(row));
     if (!(row.at > 1700000000)) problems.push(mode + ' : la date de modification n\'a pas été écrite : ' + row.at);
-    verified.push(mode === 'owner' ? 'une modification s\'écrit sous Name/ModifiedAt, nom et type du rapport intacts' : 'une modification s\'écrit sous les anciens noms, aucune colonne anglaise');
-    if (mode === 'hosted' && probes) problems.push('hébergé : ' + probes + ' appel(s) à /webhooks — dans GFS, jamais de jeton d\'écriture');
+    verified.push(opens ? 'une modification s\'écrit sous Name/ModifiedAt, nom et type du rapport intacts' : 'une modification s\'écrit sous les anciens noms, aucune colonne anglaise');
+    if (hostedMode && probes) problems.push('hébergé : ' + probes + ' appel(s) à /webhooks — dans GFS, jamais de jeton d\'écriture');
     if (mode === 'owner' && probes !== 1) problems.push('propriétaire : ' + probes + ' appel(s) à /webhooks, attendu 1');
     if (mode === 'guest' && probes !== 1) problems.push('autre personne : ' + probes + ' appel(s) à /webhooks, attendu 1');
   } catch (e) {
@@ -1429,7 +1471,7 @@ async function namesScenario(browser, origin, { mode, framed }) {
   } finally {
     await context.close();
   }
-  return { problems, verified };
+  return { problems, verified, notes };
 }
 
 /**
@@ -2291,7 +2333,8 @@ async function openingScenario(browser, origin, { mode }) {
 }
 
 // Consigne GFS 031 (01/12/2026) : taguer une personne dans un commentaire. Vrais gestes (frappe, clic) dans la page directe ; le choix de la personne est un FAUX
-// `GfsLink` posé sur l'état de l'app (le kit épinglé ne sait pas encore `choosePerson`) : on joue ce que l'app en fait, pas l'annuaire de GFS.
+// `GfsLink` posé sur l'état de l'app : on joue ce que l'app en fait (y compris face à un GFS dont le kit n'a pas `choosePerson`), pas l'annuaire de GFS. Le même geste avec
+// le VRAI kit (0.32.0) face à un faux GFS qui répond : `gfsPersonScenario` plus bas.
 async function commentTagScenario(browser, origin) {
   const problems = [];
   const verified = [];
@@ -2418,6 +2461,158 @@ async function commentTagScenario(browser, origin) {
   return { problems, verified };
 }
 
+// Consigne GFS 032 (01/12/2026) : le même geste, mais avec le VRAI kit (0.32.0, `kit/js/gfs-link.js`) face à un faux GFS qui répond (`/__gfs.html` : il donne le contexte
+// avec `role.proprietaire` et répond à `choisirPersonne` comme GFS). Rien n'est simulé côté app : `GfsLink` est celui que le kit construit, `choosePerson` fait un vrai appel
+// `postMessage`, la réponse passe par `normalizePerson`. Ce que le faux GFS ne prouve pas : l'annuaire réel et la fenêtre de GFS.
+async function gfsPersonScenario(browser, origin) {
+  const problems = [];
+  const verified = [];
+  const context = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+  await context.addInitScript((fixture) => { window.__gristStubPreseed = fixture; }, joinFixture());
+  await context.route((u) => u.hostname !== '127.0.0.1', (route) => {
+    const u = new URL(route.request().url());
+    if (u.hostname === 'docs.getgrist.com' && u.pathname === '/grist-plugin-api.js') route.fulfill({ status: 200, contentType: 'text/javascript', body: gristApiBody() });
+    else { problems.push('requête vers un autre site : ' + u.origin + u.pathname); route.abort(); }
+  });
+  const page = await context.newPage();
+  const warnings = [];
+  page.on('console', (m) => { if (m.type() === 'error') problems.push('console : ' + m.text().slice(0, 240)); else if (m.type() === 'warning') warnings.push(m.text()); });
+  page.on('pageerror', (e) => problems.push('exception de page : ' + String(e.message || e).slice(0, 240)));
+  page.on('requestfailed', (r) => {
+    if (new URL(r.url()).hostname !== '127.0.0.1') return;
+    const text = (r.failure() && r.failure().errorText) || 'cause inconnue';
+    if (!isPageCancel(text, true)) problems.push('requête échouée : ' + r.url().replace(origin, '') + ' (' + text + ')');
+  });
+  page.on('response', (r) => { if (r.status() >= 400) problems.push('réponse ' + r.status() + ' : ' + r.url().replace(origin, '')); });
+  try {
+    await page.goto(origin + '/__gfs.html?role=true', { waitUntil: 'load' });
+    const frame = await (await page.waitForSelector('#app')).contentFrame();
+    await frame.waitForFunction(() => typeof window.GristBI === 'object' && GristBI.store && GristBI.store.getState().rows.length > 0, null, { timeout: 30000 });
+    await frame.waitForTimeout(400);
+
+    // 1. Le lien est celui du kit épinglé : hébergé, `choosePerson` connu, le rôle lu dans le contexte.
+    const link = await frame.evaluate(() => {
+      const l = GristBI.mainParts.S.gfsLink;
+      return { hosted: l && l.hosted, choose: typeof (l && l.choosePerson), role: l && l.context() && l.context().role };
+    });
+    if (!link.hosted || link.choose !== 'function') problems.push('le lien du kit : hosted=' + link.hosted + ', choosePerson=' + link.choose + ' (le kit épinglé devrait être celui de la 0.32.0)');
+    if (!link.role || link.role.proprietaire !== true) problems.push('le rôle du contexte : ' + JSON.stringify(link.role) + ', attendu proprietaire = true');
+    verified.push('vrai kit : hébergé, choosePerson est une fonction, role.proprietaire = true lu dans le contexte');
+
+    await frame.evaluate(() => {
+      window.__notices = [];
+      GristBI.store.addTile({ id: 't-comment', type: 'bar', title: 't-comment', dimension: 'Region', measure: 'Montant', aggFn: 'sum' });
+      GristBI.mainParts.openCommentsModal(GristBI.store.getState().tiles.find((t) => t.id === 't-comment'));
+    });
+    await frame.waitForSelector('#comments-modal:not([hidden])');
+    const author = await frame.$('#comment-author');
+    if (!(await author.evaluate((el) => el.readOnly))) await author.fill('Test');
+    const value = () => frame.$eval('#comment-text', (el) => el.value);
+    const clear = async () => { await frame.fill('#comment-text', ''); await frame.click('#comment-text'); };
+    const answers = (list) => page.evaluate((l) => { window.__personAnswers.push(...l); }, list);
+    const picks = () => page.evaluate(() => window.__calls.filter((c) => c.nom === 'choisirPersonne'));
+
+    // 2. Un « @ » en début de mot : un vrai appel `choisirPersonne` { titre }, la réponse de GFS (avec ses champs en plus) devient @[Nom](adresse), la frappe continue.
+    await answers([{ nom: ' Anne ] Martin ', email: 'anne@exemple.test', titre: 'Cheffe de service', telephone: '01 02 03', annuaire: 'Siège', ligne: 12 }]);
+    await clear();
+    await page.keyboard.type('Salut @');
+    await frame.waitForFunction(() => document.getElementById('comment-text').value.includes('@['), null, { timeout: 5000 }).catch(() => {});
+    const expected = 'Salut @[Anne Martin](anne@exemple.test) ';
+    if ((await value()) !== expected) problems.push('tag mal écrit : « ' + (await value()) + ' », attendu « ' + expected + ' »');
+    const first = await picks();
+    if (first.length !== 1 || !first[0].args || !/^(Taguer une personne|Tag a person)$/.test(String(first[0].args.titre)) || Object.keys(first[0].args).join() !== 'titre') problems.push('appel à GFS : ' + JSON.stringify(first));
+    await page.keyboard.type('merci');
+    if ((await value()) !== expected + 'merci') problems.push('la frappe ne continue pas après le tag : « ' + (await value()) + ' »');
+    verified.push('« @ » : un vrai appel choisirPersonne({ titre }), la réponse de GFS devient @[Nom](adresse) (le `]` retiré, aucun autre champ de la fiche écrit), la frappe continue');
+
+    // 3. Un VRAI clic sur « Ajouter » : le texte est enregistré, la liste montre la pastille.
+    await frame.click('#comment-form .btn-primary');
+    await frame.waitForFunction((t) => GristBI.store.getState().comments.some((c) => c.Text === t), expected + 'merci', { timeout: 8000 }).catch(() => problems.push('le commentaire tagué n\'est pas dans le store'));
+    const shown = await frame.evaluate(() => [...document.querySelectorAll('#comments-list .comment-tag')].map((el) => ({ text: el.textContent, title: el.getAttribute('title') })));
+    if (JSON.stringify(shown) !== JSON.stringify([{ text: 'Anne Martin', title: 'anne@exemple.test' }])) problems.push('pastille attendue « Anne Martin » / anne@exemple.test, vu ' + JSON.stringify(shown));
+    verified.push('un vrai clic enregistre le texte, pastille « Anne Martin » (adresse en infobulle)');
+
+    // 4. Annulé (GFS rend null) : le « @ » reste du texte.
+    await answers([null]);
+    await clear();
+    await page.keyboard.type('Ok @');
+    await frame.waitForTimeout(400);
+    await page.keyboard.type('x');
+    if ((await value()) !== 'Ok @x') problems.push('choix annulé : « ' + (await value()) + ' », attendu « Ok @x »');
+    if ((await picks()).length !== 2) problems.push('le choix annulé n\'a pas fait un appel à GFS : ' + (await picks()).length + ' appel(s) en tout');
+
+    // 5. Une personne sans adresse : GFS la rend avec un `email` vide -> aucun tag, une vraie fenêtre du kit le dit.
+    await answers([{ nom: 'Bob', email: '', titre: 'Chef', telephone: '', annuaire: 'Siège' }]);
+    await clear();
+    await page.keyboard.type('@');
+    const notice = await frame.waitForSelector('#pp-dialog-modal:not([hidden])', { timeout: 5000 }).catch(() => null);
+    if (!notice) problems.push('personne sans adresse : aucune fenêtre ne le dit');
+    else {
+      const text = await notice.innerText();
+      if (!/adresse|address/i.test(text)) problems.push('la fenêtre de la personne sans adresse ne parle pas d\'adresse : « ' + text.slice(0, 160) + ' »');
+      await frame.click('#pp-dialog-modal button');
+      await frame.waitForSelector('#pp-dialog-modal', { state: 'hidden', timeout: 3000 }).catch(() => problems.push('la fenêtre de la personne sans adresse ne se ferme pas'));
+    }
+    if ((await value()) !== '@') problems.push('personne sans adresse : un tag a été écrit (« ' + (await value()) + ' »)');
+    verified.push('annulé, personne sans adresse (fenêtre du kit) : jamais de tag écrit');
+
+    // 6. GFS refuse (l'app n'a pas `actions.personnes.choisir`, ou autre) : le « @ » reste du texte, un avertissement, jamais une erreur.
+    const warnsBefore = warnings.length;
+    await answers([{ erreur: { code: 'GFS_REFUSE', message: 'Cette app ne déclare pas actions.personnes.choisir' } }]);
+    await clear();
+    await page.keyboard.type('@');
+    await frame.waitForTimeout(500);
+    if ((await value()) !== '@') problems.push('choix refusé par GFS : « ' + (await value()) + ' »');
+    if (!warnings.slice(warnsBefore).some((w) => /choix d'une personne à taguer impossible/.test(w))) problems.push('le refus de GFS n\'est pas dit en console (avertissement)');
+    // 7. Un « @ » au milieu d'un mot (adresse tapée à la main) n'ouvre rien.
+    const callsBefore = (await picks()).length;
+    await clear();
+    await page.keyboard.type('a@');
+    await frame.waitForTimeout(300);
+    if ((await picks()).length !== callsBefore) problems.push('« a@ » au milieu d\'un mot a ouvert le choix');
+    verified.push('refus de GFS (GFS_REFUSE) : le « @ » reste, un avertissement ; « a@ » n\'ouvre rien');
+
+    // 8. Deux « @ » pendant que la fenêtre de GFS est ouverte : UN seul appel (le kit refuserait le second), un seul tag.
+    await answers([{ delai: 900, personne: { nom: 'Carl', email: 'carl@exemple.test', titre: '', telephone: '', annuaire: '' } }]);
+    await clear();
+    const callsBeforeTwo = (await picks()).length;
+    await page.keyboard.type('@');
+    await page.keyboard.type(' @');
+    await frame.waitForFunction(() => document.getElementById('comment-text').value.includes('@['), null, { timeout: 5000 }).catch(() => problems.push('le tag de Carl n\'a pas été écrit'));
+    await frame.waitForTimeout(300);
+    const twoCalls = (await picks()).length - callsBeforeTwo;
+    const twoTags = ((await value()).match(/@\[/g) || []).length;
+    if (twoCalls !== 1 || twoTags !== 1) problems.push('deux « @ » pendant le choix : ' + twoCalls + ' appel(s), ' + twoTags + ' tag(s) (« ' + (await value()) + ' »)');
+    verified.push('deux « @ » pendant que la fenêtre de GFS est ouverte : un seul appel, un seul tag');
+
+    // 9. L'app SEULE avec le même vrai kit (aucun `gfs=` dans l'adresse) : `choosePerson` existe mais le lien n'est pas hébergé -> le « @ » reste du texte, rien n'est demandé à personne.
+    const alone = await context.newPage();
+    alone.on('console', (m) => { if (m.type() === 'error') problems.push('app seule, console : ' + m.text().slice(0, 240)); });
+    alone.on('pageerror', (e) => problems.push('app seule, exception de page : ' + String(e.message || e).slice(0, 240)));
+    await alone.goto(origin + '/index.html', { waitUntil: 'load' });
+    await alone.waitForFunction(() => typeof window.GristBI === 'object' && GristBI.store && GristBI.store.getState().rows.length > 0, null, { timeout: 30000 });
+    await alone.waitForTimeout(400);
+    const solo = await alone.evaluate(() => { const l = GristBI.mainParts.S.gfsLink; return { hosted: l && l.hosted, choose: typeof (l && l.choosePerson), role: l && l.context() }; });
+    if (solo.hosted || solo.choose !== 'function' || solo.role !== null) problems.push('app seule : le lien du kit vaut ' + JSON.stringify(solo) + ', attendu hosted faux, choosePerson une fonction, contexte null');
+    await alone.evaluate(() => {
+      GristBI.store.addTile({ id: 't-solo', type: 'bar', title: 't-solo', dimension: 'Region', measure: 'Montant', aggFn: 'sum' });
+      GristBI.mainParts.openCommentsModal(GristBI.store.getState().tiles.find((t) => t.id === 't-solo'));
+    });
+    await alone.waitForSelector('#comments-modal:not([hidden])');
+    await alone.click('#comment-text');
+    await alone.keyboard.type('Salut @');
+    await alone.waitForTimeout(400);
+    if ((await alone.$eval('#comment-text', (el) => el.value)) !== 'Salut @') problems.push('app seule : le « @ » a été remplacé');
+    if (await alone.$('#pp-dialog-modal:not([hidden])')) problems.push('app seule : une fenêtre s\'est ouverte');
+    verified.push('app seule (même vrai kit) : choosePerson existe, le lien n\'est pas hébergé, le « @ » reste du texte, aucune fenêtre');
+  } catch (e) {
+    problems.push('exception du scénario : ' + String(e && e.message || e).split('\n')[0]);
+  } finally {
+    await context.close();
+  }
+  return { problems, verified };
+}
+
 (async () => {
   const server = await startServer();
   const origin = 'http://127.0.0.1:' + server.address().port;
@@ -2467,9 +2662,16 @@ async function commentTagScenario(browser, origin) {
       }
       await browser.close(); server.close(); process.exit(failed ? 1 : 0);
     }
+    // `TEST_BROWSER_ONLY=names` : seulement la fenêtre de mise à jour des noms dans GFS (rôle donné par le kit 0.32.0). Jamais pour fusionner.
+    if (process.env.TEST_BROWSER_ONLY === 'names') {
+      report('mise à jour des noms, hébergé par un faux GFS qui dit « propriétaire » (kit 0.32.0)', await namesScenario(browser, origin, { mode: 'hostedOwner', framed: true }), { violations: '0 appel /webhooks' });
+      report('mise à jour des noms, hébergé par un faux GFS qui dit « pas propriétaire »', await namesScenario(browser, origin, { mode: 'hostedGuest', framed: true }), { violations: '0 appel /webhooks' });
+      await browser.close(); server.close(); process.exit(failed ? 1 : 0);
+    }
     // `TEST_BROWSER_ONLY=comments` : seulement le scénario des commentaires tagués, pour travailler son étape. Jamais pour fusionner.
     if (process.env.TEST_BROWSER_ONLY === 'comments') {
       report('commentaires : taguer une personne (page directe)', await commentTagScenario(browser, origin), { violations: 'aucune erreur de console' });
+      report('commentaires : taguer une personne, vrai kit 0.32.0 face à un faux GFS qui répond', await gfsPersonScenario(browser, origin), { violations: 'aucune erreur de console' });
       await browser.close(); server.close(); process.exit(failed ? 1 : 0);
     }
     report('page directe', await scenario(browser, origin, { name: 'direct', url: '/index.html', framed: false }));
@@ -2502,6 +2704,8 @@ async function commentTagScenario(browser, origin) {
     report('mise à jour des noms, propriétaire (cadre isolé)', await namesScenario(browser, origin, { mode: 'owner', framed: true }), { violations: '1 preuve /webhooks' });
     report('mise à jour des noms, autre personne (403, cadre isolé) : aucune fenêtre', await namesScenario(browser, origin, { mode: 'guest', framed: true }), { violations: '1 preuve /webhooks refusée' });
     report('mise à jour des noms, hébergé par un faux GFS qui ne dit pas le rôle : aucune fenêtre, aucun jeton', await namesScenario(browser, origin, { mode: 'hosted', framed: true }), { violations: '0 appel /webhooks' });
+    report('mise à jour des noms, hébergé par un faux GFS qui dit « propriétaire » (kit 0.32.0) : la fenêtre s\'ouvre, aucun jeton', await namesScenario(browser, origin, { mode: 'hostedOwner', framed: true }), { violations: '0 appel /webhooks' });
+    report('mise à jour des noms, hébergé par un faux GFS qui dit « pas propriétaire » : aucune fenêtre, aucun jeton', await namesScenario(browser, origin, { mode: 'hostedGuest', framed: true }), { violations: '0 appel /webhooks' });
 
     // La table de départ (26/11/2026) : dernière table ouverte, sinon rapport le plus récent, sinon la 1re.
     report('table de départ (page directe) : rapport le plus récent, choix mémorisé, mémoire inconnue ignorée', await startScenario(browser, origin, { mode: 'direct' }), { violations: 'aucune erreur de console' });
@@ -2528,6 +2732,7 @@ async function commentTagScenario(browser, origin) {
 
     // Consigne GFS 031 (01/12/2026) : taguer une personne dans un commentaire (faux GfsLink, vrais gestes).
     report('commentaires : taguer une personne (page directe) : @[Nom](adresse), pastille, annulation, sans adresse, nom hostile', await commentTagScenario(browser, origin), { violations: 'aucune erreur de console' });
+    report('commentaires : taguer une personne, vrai kit 0.32.0 face à un faux GFS qui répond : appel, tag, annulation, sans adresse, refus', await gfsPersonScenario(browser, origin), { violations: 'aucune erreur de console' });
 
     // La vérification sait-elle échouer ? Sans 'unsafe-eval', l'API de Grist ne s'exécute pas : elle DOIT le dire.
     const strict = await scenario(browser, origin, { name: 'strict', url: '/__strict.html', framed: false });
