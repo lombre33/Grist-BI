@@ -2290,6 +2290,134 @@ async function openingScenario(browser, origin, { mode }) {
   return { problems, verified };
 }
 
+// Consigne GFS 031 (01/12/2026) : taguer une personne dans un commentaire. Vrais gestes (frappe, clic) dans la page directe ; le choix de la personne est un FAUX
+// `GfsLink` posé sur l'état de l'app (le kit épinglé ne sait pas encore `choosePerson`) : on joue ce que l'app en fait, pas l'annuaire de GFS.
+async function commentTagScenario(browser, origin) {
+  const problems = [];
+  const verified = [];
+  const context = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+  await context.addInitScript((fixture) => { window.__gristStubPreseed = fixture; }, joinFixture());
+  await context.route((u) => u.hostname !== '127.0.0.1', (route) => {
+    const u = new URL(route.request().url());
+    if (u.hostname === 'docs.getgrist.com' && u.pathname === '/grist-plugin-api.js') route.fulfill({ status: 200, contentType: 'text/javascript', body: gristApiBody() });
+    else { problems.push('requête vers un autre site : ' + u.origin + u.pathname); route.abort(); }
+  });
+  const page = await context.newPage();
+  page.on('console', (m) => { if (m.type() === 'error') problems.push('console : ' + m.text().slice(0, 240)); });
+  page.on('pageerror', (e) => problems.push('exception de page : ' + String(e.message || e).slice(0, 240)));
+  page.on('requestfailed', (r) => {
+    if (new URL(r.url()).hostname !== '127.0.0.1') return;
+    const text = (r.failure() && r.failure().errorText) || 'cause inconnue';
+    if (!isPageCancel(text, true)) problems.push('requête échouée : ' + r.url().replace(origin, '') + ' (' + text + ')');
+  });
+  page.on('response', (r) => { if (r.status() >= 400) problems.push('réponse ' + r.status() + ' : ' + r.url().replace(origin, '')); });
+  try {
+    await page.goto(origin + '/index.html', { waitUntil: 'load' });
+    await page.waitForFunction(() => typeof window.GristBI === 'object' && GristBI.store && GristBI.store.getState().rows.length > 0, null, { timeout: 30000 });
+    await page.waitForTimeout(400);
+    await page.evaluate(() => {
+      window.__notices = [];
+      window.__picks = [];
+      GristBI.dialogs.notice = (o) => { window.__notices.push(String(o && o.message)); return Promise.resolve(); };
+      GristBI.store.addTile({ id: 't-comment', type: 'bar', title: 't-comment', dimension: 'Region', measure: 'Montant', aggFn: 'sum' });
+      GristBI.mainParts.openCommentsModal(GristBI.store.getState().tiles.find((t) => t.id === 't-comment'));
+    });
+    await page.waitForSelector('#comments-modal:not([hidden])');
+    const author = await page.$('#comment-author');
+    if (!(await author.evaluate((el) => el.readOnly))) await author.fill('Test');
+    const value = () => page.$eval('#comment-text', (el) => el.value);
+    const clear = async () => { await page.fill('#comment-text', ''); await page.click('#comment-text'); };
+    const hostLink = (extra) => page.evaluate((withPick) => {
+      const link = { hosted: true, storageGet: () => '', storageSet: () => {} };
+      if (withPick) link.choosePerson = (o) => { window.__picks.push(o); return window.__nextPick(); };
+      GristBI.mainParts.S.gfsLink = link;
+    }, extra);
+    const setNext = (code) => page.evaluate((c) => { window.__nextPick = new Function('return (' + c + ')'); }, code);
+
+    // 1. L'app seule (aucun GFS) puis hébergée par un GFS dont le kit ne sait pas `choosePerson` : le « @ » reste du texte, rien ne s'ouvre.
+    await page.evaluate(() => { GristBI.mainParts.S.gfsLink = null; });
+    await clear();
+    await page.keyboard.type('Bonjour @');
+    if ((await value()) !== 'Bonjour @') problems.push('app seule : le « @ » a été remplacé (« ' + (await value()) + ' »)');
+    await hostLink(false);
+    await clear();
+    await page.keyboard.type('Bonjour @');
+    if ((await value()) !== 'Bonjour @') problems.push('kit sans choosePerson : le « @ » a été remplacé (« ' + (await value()) + ' »)');
+    if ((await page.evaluate(() => window.__picks.length)) !== 0) problems.push('un choix de personne a été demandé sans GFS ou sans choosePerson');
+    verified.push('app seule et kit sans choosePerson : le « @ » reste du texte');
+
+    // 2. Hébergée : un « @ » en début de mot ouvre le choix, et devient `@[Nom](adresse)` (le `]` du nom est retiré), la frappe continue après.
+    await hostLink(true);
+    await setNext("Promise.resolve({ nom: 'Anne ] Martin', email: 'anne@exemple.test' })");
+    await clear();
+    await page.keyboard.type('Salut @');
+    await page.waitForFunction(() => document.getElementById('comment-text').value.includes('@['), null, { timeout: 5000 }).catch(() => {});
+    const expected = 'Salut @[Anne Martin](anne@exemple.test) ';
+    if ((await value()) !== expected) problems.push('tag mal écrit : « ' + (await value()) + ' », attendu « ' + expected + ' »');
+    const picks = await page.evaluate(() => window.__picks.slice());
+    if (picks.length !== 1 || !/^(Taguer une personne|Tag a person)$/.test(String(picks[0] && picks[0].titre))) problems.push('choosePerson mal appelé : ' + JSON.stringify(picks));
+    await page.keyboard.type('merci');
+    if ((await value()) !== expected + 'merci') problems.push('la frappe ne continue pas après le tag : « ' + (await value()) + ' »');
+    verified.push('« @ » en début de mot : choosePerson({ titre }) puis @[Nom](adresse), le `]` du nom retiré, la frappe continue');
+
+    // 3. Un VRAI clic sur « Ajouter » : la valeur stockée est le texte, la liste montre une pastille (nom en texte, adresse en infobulle).
+    await page.click('#comment-form .btn-primary');
+    await page.waitForFunction((t) => GristBI.store.getState().comments.some((c) => c.Text === t), expected + 'merci', { timeout: 8000 })
+      .catch(() => problems.push('le commentaire tagué n\'est pas dans le store'));
+    const shown = await page.evaluate(() => ({
+      tags: [...document.querySelectorAll('#comments-list .comment-tag')].map((el) => ({ text: el.textContent, title: el.getAttribute('title') })),
+      text: (document.querySelector('#comments-list .comment-text') || {}).textContent || '',
+    }));
+    if (JSON.stringify(shown.tags) !== JSON.stringify([{ text: 'Anne Martin', title: 'anne@exemple.test' }])) problems.push('pastille attendue « Anne Martin » / anne@exemple.test, vu ' + JSON.stringify(shown.tags));
+    if (/@\[|\]\(/.test(shown.text) || !/Salut/.test(shown.text) || !/merci/.test(shown.text)) problems.push('texte affiché : « ' + shown.text + ' »');
+    verified.push('un vrai clic enregistre le texte, la liste le montre en pastille (nom + adresse en infobulle)');
+
+    // 4. Annulé (null) : le « @ » reste du texte ; la frappe continue.
+    await setNext('Promise.resolve(null)');
+    await clear();
+    await page.keyboard.type('Ok @');
+    await page.waitForTimeout(300);
+    await page.keyboard.type('x');
+    if ((await value()) !== 'Ok @x') problems.push('choix annulé : « ' + (await value()) + ' », attendu « Ok @x »');
+    // 5. Une personne sans adresse : aucun tag, la personne est prévenue.
+    await setNext("Promise.resolve({ nom: 'Bob' })");
+    await clear();
+    await page.keyboard.type('@');
+    await page.waitForFunction(() => window.__notices.length > 0, null, { timeout: 5000 }).catch(() => problems.push('personne sans adresse : aucun message'));
+    if ((await value()) !== '@') problems.push('personne sans adresse : un tag a été écrit (« ' + (await value()) + ' »)');
+    const notice = await page.evaluate(() => window.__notices.join(' | '));
+    if (!/adresse|address/i.test(notice)) problems.push('message de la personne sans adresse : « ' + notice + ' »');
+    // 6. Un « @ » au milieu d'un mot (adresse e-mail tapée à la main) n'ouvre rien ; un refus du kit laisse le « @ ».
+    const before = await page.evaluate(() => window.__picks.length);
+    await clear();
+    await page.keyboard.type('a@');
+    if ((await page.evaluate(() => window.__picks.length)) !== before) problems.push('« a@ » au milieu d\'un mot a ouvert le choix');
+    await setNext("Promise.reject(new Error('GFS absent'))");
+    await clear();
+    await page.keyboard.type('@');
+    await page.waitForTimeout(300);
+    if ((await value()) !== '@') problems.push('choix refusé : « ' + (await value()) + ' »');
+    verified.push('annulé, sans adresse (message), « a@ » au milieu d\'un mot, choix refusé : jamais de tag écrit');
+
+    // 7. Un nom qui est du balisage : montré comme TEXTE dans la pastille, jamais exécuté.
+    await setNext("Promise.resolve({ nom: '<img src=x onerror=\"window.__pwn=1\">', email: 'e@x.fr' })");
+    await clear();
+    await page.keyboard.type('@');
+    await page.waitForFunction(() => document.getElementById('comment-text').value.includes('@['), null, { timeout: 5000 }).catch(() => {});
+    await page.click('#comment-form .btn-primary');
+    await page.waitForFunction(() => GristBI.store.getState().comments.filter((c) => /<img/.test(c.Text)).length === 1, null, { timeout: 8000 }).catch(() => problems.push('le commentaire à nom hostile n\'est pas enregistré'));
+    const hostile = await page.evaluate(() => ({ imgs: document.querySelectorAll('#comments-list img').length, pwn: window.__pwn === 1, tags: [...document.querySelectorAll('#comments-list .comment-tag')].map((el) => el.textContent) }));
+    if (hostile.imgs || hostile.pwn) problems.push('un nom de personne a été exécuté comme du balisage : ' + JSON.stringify(hostile));
+    if (!hostile.tags.some((t) => t.indexOf('<img') === 0)) problems.push('la pastille du nom hostile n\'affiche pas le texte : ' + JSON.stringify(hostile.tags));
+    verified.push('un nom qui est du balisage reste du texte (aucune image, aucun script)');
+  } catch (e) {
+    problems.push('exception du scénario : ' + String(e && e.message || e).split('\n')[0]);
+  } finally {
+    await context.close();
+  }
+  return { problems, verified };
+}
+
 (async () => {
   const server = await startServer();
   const origin = 'http://127.0.0.1:' + server.address().port;
@@ -2337,6 +2465,11 @@ async function openingScenario(browser, origin, { mode }) {
       for (const [label, mode] of [['page directe', 'direct'], ['cadre isolé', 'framed'], ['droits refusés', 'denied'], ['hébergé par un faux GFS', 'hosted']]) {
         report('page d\'ouverture d\'une vue (' + label + ')', await openingScenario(browser, origin, { mode }), { violations: 'aucune erreur de console' });
       }
+      await browser.close(); server.close(); process.exit(failed ? 1 : 0);
+    }
+    // `TEST_BROWSER_ONLY=comments` : seulement le scénario des commentaires tagués, pour travailler son étape. Jamais pour fusionner.
+    if (process.env.TEST_BROWSER_ONLY === 'comments') {
+      report('commentaires : taguer une personne (page directe)', await commentTagScenario(browser, origin), { violations: 'aucune erreur de console' });
       await browser.close(); server.close(); process.exit(failed ? 1 : 0);
     }
     report('page directe', await scenario(browser, origin, { name: 'direct', url: '/index.html', framed: false }));
@@ -2392,6 +2525,9 @@ async function openingScenario(browser, origin, { mode }) {
     report('page d\'ouverture d\'une vue (cadre isolé)', await openingScenario(browser, origin, { mode: 'framed' }), { violations: 'aucune erreur de console' });
     report('page d\'ouverture d\'une vue, droits refusés : le message le dit, rien n\'est écrit', await openingScenario(browser, origin, { mode: 'denied' }), { violations: 'aucune erreur de console' });
     report('page d\'ouverture d\'une vue, hébergée par un faux GFS : section masquée', await openingScenario(browser, origin, { mode: 'hosted' }), { violations: 'aucune erreur de console' });
+
+    // Consigne GFS 031 (01/12/2026) : taguer une personne dans un commentaire (faux GfsLink, vrais gestes).
+    report('commentaires : taguer une personne (page directe) : @[Nom](adresse), pastille, annulation, sans adresse, nom hostile', await commentTagScenario(browser, origin), { violations: 'aucune erreur de console' });
 
     // La vérification sait-elle échouer ? Sans 'unsafe-eval', l'API de Grist ne s'exécute pas : elle DOIT le dire.
     const strict = await scenario(browser, origin, { name: 'strict', url: '/__strict.html', framed: false });

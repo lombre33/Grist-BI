@@ -22,6 +22,7 @@
   const refreshTablePicker = (...args) => parts.refreshTablePicker(...args);
   const reloadWorkingTable = (...args) => parts.reloadWorkingTable(...args);
   const switchTable = (...args) => parts.switchTable(...args);
+  const commentReportId = (...args) => parts.commentReportId(...args);
   Object.assign(parts, {
     currentReportAuthorLabel, openCommentsModal, openDetailModal, renderCommentsModal, renderDetailModal
   });
@@ -90,7 +91,7 @@
     GristBI.safeHtml.setHtml(commentsListEl, comments.map((c) => `
       <li class="comment-item">
         <div class="comment-meta"><strong>${escapeHtml(c.Author)}</strong><span class="comment-date">${escapeHtml(new Date(c.CreatedAt).toLocaleString(locale))}</span></div>
-        <p class="comment-text">${escapeHtml(c.Text)}</p>
+        <p class="comment-text">${GristBI.commentTags.toHtml(c.Text, escapeHtml)}</p>
       </li>`).join(''));
     commentsEmptyEl.hidden = comments.length > 0;
   }
@@ -118,6 +119,43 @@
   function closeCommentsModal() {
     commentsModal.hidden = true;
     commentsModalTileId = null;
+  }
+
+  // Taguer une personne (consigne GFS 031, point 3) : un « @ » tapé en début de mot ouvre le choix d'une personne de GFS (`GfsLink.choosePerson`, du kit) et se
+  // remplace par `@[Nom](adresse)`. Hors de GFS, ou tant que le kit ne sait pas `choosePerson`, le « @ » reste du texte : rien ne s'ouvre, rien ne se perd.
+  // Annulé, refusé ou sans adresse : le « @ » reste du texte ; une personne sans adresse est DITE (jamais un tag sans adresse). Un seul choix à la fois.
+  let personPickInFlight = false;
+  function canTagPeople() {
+    return !!(S.gfsLink && S.gfsLink.hosted && typeof S.gfsLink.choosePerson === 'function');
+  }
+  async function offerPersonTag(atIndex) {
+    if (personPickInFlight || !canTagPeople()) return;
+    personPickInFlight = true;
+    const tileId = commentsModalTileId;
+    try {
+      const person = await S.gfsLink.choosePerson({ titre: t('comments.tag.title') });
+      if (commentsModalTileId !== tileId) return; // la fenêtre a été refermée (ou changée de tuile) pendant le choix
+      const tag = GristBI.commentTags.format(person);
+      if (!tag.ok) {
+        if (tag.why === 'address') showNotice(t('comments.tag.noAddress'));
+        return;
+      }
+      const next = GristBI.commentTags.insertTag(commentTextInput.value, atIndex, tag.text, commentTextInput.selectionStart);
+      commentTextInput.value = next.text;
+      commentTextInput.setSelectionRange(next.caret, next.caret);
+    } catch (e) {
+      console.warn('[GristBI] choix d\'une personne à taguer impossible', e);
+    } finally {
+      personPickInFlight = false;
+      if (commentsModalTileId === tileId) commentTextInput.focus();
+    }
+  }
+  if (commentTextInput) {
+    commentTextInput.addEventListener('input', (event) => {
+      if (event.inputType !== 'insertText' || event.data !== '@' || !canTagPeople()) return;
+      const atIndex = (commentTextInput.selectionStart || 0) - 1;
+      if (GristBI.commentTags.atWordStart(commentTextInput.value, atIndex)) offerPersonTag(atIndex);
+    });
   }
 
   // Modale de détail (substitut du drillthrough, voir index.html/ROADMAP.md) : affiche les lignes
@@ -448,10 +486,14 @@
       // session passée, jamais relu tant que detectedUserEmail reste disponible de toute façon.
       if (!S.detectedUserEmail) saveCommentAuthor(author);
       try {
-        const comment = await GristBI.api.addComment(S.currentTableId, commentsModalTileId, author, text);
+        // Consigne GFS 031, point 2 : le commentaire dit de quel rapport il est (ReportId). Un rapport qui n'a encore aucune ligne dans BI_Dashboard_Config part sans
+        // ReportId, et la personne le sait : GFS ne pourra pas l'annoncer tant que le rapport n'est pas enregistré.
+        const reportId = await commentReportId();
+        const comment = await GristBI.api.addComment(S.currentTableId, commentsModalTileId, author, text, reportId);
         store.addCommentLocal(comment);
         commentTextInput.value = '';
         commentTextInput.focus();
+        if (!reportId && GristBI.api.commentsCarryReportId()) showNotice(t('comments.noReport'));
       } catch (e) {
         console.error('[GristBI] échec de l\'ajout du commentaire', e);
         showError(t('comments.addFailed'));

@@ -17,7 +17,7 @@
   const { escapeHtml } = GristBI.data;
   Object.assign(parts, {
     connectToFirstTable, ensureColumnJoined, joinColumn, flushPendingSave, offerMergeConfigNames, openBlankReport, openModelById, openReportById, refreshBlendPicker,
-    linkTable, refreshTablePicker, reloadWorkingTable, runNamesUpdate, scheduleSave, switchTable, ensureTileTables, ensureAllTileTables, ensureTableRows, loadTileTable, suggestionTable
+    linkTable, refreshTablePicker, reloadWorkingTable, runNamesUpdate, scheduleSave, commentReportId, switchTable, ensureTileTables, ensureAllTileTables, ensureTableRows, loadTileTable, suggestionTable
   });
 
   // Rapport actuellement ouvert, au sens de la consigne GFS 007 point 2/3 : une LIGNE précise de
@@ -180,6 +180,17 @@
       showError(t('namesMerge.failed'));
       return false;
     }
+  }
+
+  // Le rapport auquel appartient un commentaire qu'on écrit maintenant (consigne GFS 031, point 2) : le numéro de LIGNE du rapport dans BI_Dashboard_Config, que GFS lit dans
+  // ReportId pour dire « X a commenté le rapport Y ». Une sauvegarde encore en attente est écrite d'abord : un rapport vierge (« Nouveau » dans GFS, jeton `'new'`) n'a pas
+  // de ligne avant elle, et c'est elle qui lui en donne une. `null` = ce rapport n'a toujours aucune ligne (jamais enregistré) : le commentaire part alors sans ReportId et
+  // l'appelant le dit à la personne. Sans rapport précis (table choisie dans le sélecteur, hors GFS) : la ligne que saveConfig utilise pour cette table.
+  async function commentReportId() {
+    await flushPendingSave();
+    if (Number.isInteger(currentReportId)) return currentReportId;
+    if (currentReportId === 'new') return null;
+    return GristBI.api.reportRowId(S.currentTableId);
   }
 
   // Écrit IMMÉDIATEMENT une sauvegarde encore en attente (debounce de scheduleSave), au lieu
