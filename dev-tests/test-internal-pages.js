@@ -390,7 +390,7 @@ const antoine = () => world([
     {
       const { sandbox, api, warnings } = boot();
       await sandbox.grist.docApi.applyUserActions([['AddTable', 'Ventes', [{ id: 'A', type: 'Text' }]]]);
-      await api.loadConfig('Ventes'); // crée BI_Dashboard_Config -> premier rangement
+      await api.saveConfig('Ventes', [{ id: 'page_default', name: 'Page 1', tiles: [] }], 'page_default', [], null); // premier enregistrement (consigne GFS 033 : lire ne crée plus la table) : crée BI_Dashboard_Config -> premier rangement
       await api.organizeInternalPages();
       assert.strictEqual(await treeOfStub(sandbox), 'Ventes\n' + CONFIG, 'Config seule : rien à ranger');
       await api.loadOrCreateComments(); // crée BI_Dashboard_Comments -> rangée sous Config

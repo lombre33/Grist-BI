@@ -316,7 +316,8 @@
   }
 
   // [DÉFAUT RÉEL trouvé le 21/10/2026, lors de l'audit UX/UI, sur un document VRAIMENT vide (aucune
-  // table utilisateur)] `loadConfig()` et `saveConfig()` appellent CHACUNE `ensureConfigTableExists()`
+  // table utilisateur)] `loadConfig()` et `saveConfig()` appelaient CHACUNE `ensureConfigTableExists()` (depuis la consigne GFS 033, `loadConfig`
+  // ne fait plus que LIRE : voir `configTableExistsForRead` plus bas ; le contrôle gardé de l'existence est maintenant partagé, `probeConfigTable`)
   // — hors, dans `main.js:switchTable`, `store.clearFilter()`/`store.clearAdvancedFilter()` (avant
   // `loadConfig`) déclenchent déjà un `render()` (store.subscribe) qui peut programmer une sauvegarde
   // (`scheduleSave`, `currentTableId` déjà posé à ce stade) : son debounce (600ms) peut retomber
@@ -327,10 +328,48 @@
   // réseau par session, tous les appels concurrents/suivants attendent ou réutilisent CE MÊME résultat
   // plutôt que de se court-circuiter l'un l'autre.
   let _configTableExistsPromise = null;
+
+  // [Consigne GFS 033, 01/12/2026 : « la table de configuration ne naît qu'au premier geste »] Le contrôle d'existence de `BI_Dashboard_Config` — celui qui est gardé contre
+  // la course avec la négociation d'accès (`tableExistsConfirmed`, ~9,3 s si la table n'existe pas) — est fait UNE fois par session et PARTAGÉ : la lecture du schéma du
+  // démarrage (`readDocumentSchema`), la lecture d'un rapport (`configTableExistsForRead`) et la première écriture (`ensureConfigTableExists`) attendent la même réponse,
+  // jamais deux contrôles gardés ni un contrôle non gardé qui se croirait le premier (c'est ce que le commentaire ci-dessus empêche). Remis à zéro avec le reste par
+  // `afterNamesUpdate`.
+  let _configProbe = null;
+  function probeConfigTable() {
+    if (!_configProbe) _configProbe = tableExistsConfirmed(CONFIG_TABLE);
+    return _configProbe;
+  }
+
+  // Lecture d'un rapport : la table de configuration est-elle là ? **Ne la crée JAMAIS** : ouvrir un rapport n'écrit rien dans le document de la personne (guide des apps
+  // de GFS, règle 4 ; consigne 033). Un document qui n'a pas encore cette table n'a aucun rapport enregistré : l'appelant rend un tableau de bord vierge, et la table
+  // naît au premier enregistrement (`saveConfig` -> `ensureConfigTableExists`), c'est-à-dire au premier geste de la personne. Table présente : la suite est celle
+  // d'avant (`ensureConfigTableExists` ne fait alors que compléter les colonnes qui manqueraient à une table d'avant la consigne 007, jamais une table).
+  async function configTableExistsForRead() {
+    if (_configTableExistsPromise) { await _configTableExistsPromise; return true; }
+    const asked = Boolean(_configProbe);
+    let found = await probeConfigTable();
+    if (!found && asked) {
+      // Le contrôle gardé date d'une lecture plus ancienne de la session : la table a pu naître depuis (une autre personne, un autre onglet) — un seul contrôle frais.
+      _rawTables = null;
+      found = tableExistsIn(await listAllTablesCached(), CONFIG_TABLE);
+    }
+    if (!found) return false;
+    await ensureConfigTableExists();
+    return true;
+  }
+
   function ensureConfigTableExists() {
     if (_configTableExistsPromise) return _configTableExistsPromise;
     _configTableExistsPromise = (async () => {
-      const alreadyExists = await tableExistsConfirmed(CONFIG_TABLE);
+      const asked = Boolean(_configProbe);
+      let alreadyExists = await probeConfigTable();
+      if (!alreadyExists && asked) {
+        // Une lecture de la session a déjà constaté l'absence (c'est le cas normal : la table naît ICI, au premier enregistrement, des secondes ou des heures après
+        // l'ouverture) : un contrôle frais avant `AddTable`, la table a pu naître entre-temps (autre onglet, autre personne). Pas de nouvelle attente gardée : le canal
+        // a déjà répondu à ce contrôle, la course avec `grist.ready()` n'a plus lieu d'être.
+        _rawTables = null;
+        alreadyExists = tableExistsIn(await listAllTablesCached(), CONFIG_TABLE);
+      }
       if (!alreadyExists) {
         const result = await grist.docApi.applyUserActions([['AddTable', CONFIG_TABLE, CONFIG_COLUMNS]]);
         // [Filet de sécurité, voir loadOrCreateTable plus bas pour la version complète/documentée
@@ -474,7 +513,8 @@
 
   async function loadConfig(tableId) {
     try {
-      await ensureConfigTableExists();
+      // Lecture : jamais de création de la table ici (consigne GFS 033) — elle naît au premier enregistrement.
+      if (!(await configTableExistsForRead())) return singlePageConfig([], [], null);
       const configTable = await grist.docApi.fetchTable(CONFIG_TABLE);
       _configCols = CN.resolve(Object.keys(configTable || {}).filter((k) => k !== 'id'));
       const ids = (configTable && configTable.id) || [];
@@ -590,7 +630,7 @@
   async function loadConfigById(reportId) {
     const numericId = Number(reportId);
     if (!Number.isInteger(numericId)) return null;
-    await ensureConfigTableExists();
+    if (!(await configTableExistsForRead())) return null; // pas de table de configuration : aucun rapport à ouvrir, et rien n'est créé en lisant (consigne GFS 033)
     const reportTable = await refreshConfigNames();
     const idx = (reportTable.id || []).indexOf(numericId);
     if (idx === -1) return null;
@@ -1281,7 +1321,7 @@
   // Sync+ utilise ne change ni de nom ni de colonnes). Le premier contrôle d'existence de la session passe par `tableExistsConfirmed` : même garde contre la course avec
   // la négociation d'accès de `grist.ready()` que pour la lecture de la table de configuration (une liste vide lue trop tôt ne doit pas faire croire « rien à faire »).
   async function readDocumentSchema() {
-    await tableExistsConfirmed(CONFIG_TABLE);
+    await probeConfigTable();
     const [tables, columns] = await readColumnMeta();
     const byRow = new Map();
     const out = {};
@@ -1337,6 +1377,7 @@
   function afterNamesUpdate() {
     _configCols = null;
     _configTableExistsPromise = null;
+    _configProbe = null;
     _rawTables = null;
   }
 
