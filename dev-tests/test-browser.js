@@ -1587,6 +1587,110 @@ async function startScenario(browser, origin, { mode }) {
   return { problems, verified };
 }
 
+/**
+ * La table de configuration ne naît qu'au premier geste (consigne GFS 033, 01/12/2026) : un document qui n'a que ses tables à lui, le widget ouvert, le rapport chargé, rien
+ * d'autre — `BI_Dashboard_Config` n'existe pas, n'a reçu aucune écriture et n'a pas même été lue. Rouvrir le widget n'y change rien. Un VRAI geste (un style choisi dans les Réglages,
+ * un clic sur sa carte) la fait naître UNE fois, avec UNE ligne, une fraction de seconde plus tard.
+ */
+async function birthScenario(browser, origin, { framed }) {
+  const problems = [];
+  const verified = [];
+  const context = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+  await context.addInitScript((table) => { window.__gristStubPreseed = { Ventes: table }; }, salesTable());
+  // Chaque écriture que le widget envoie à Grist, notée dans la page (le faux `grist` est posé après ce script : on garde l'objet au moment où il arrive).
+  await context.addInitScript(() => {
+    let g;
+    Object.defineProperty(window, 'grist', {
+      configurable: true,
+      get() { return g; },
+      set(value) {
+        g = value;
+        if (value && value.docApi && !value.docApi.__noted) {
+          const original = value.docApi.applyUserActions.bind(value.docApi);
+          value.docApi.applyUserActions = (actions) => {
+            (window.__acts = window.__acts || []).push(actions.map((a) => a[0] + ':' + a[1]));
+            return original(actions);
+          };
+          value.docApi.__noted = true;
+        }
+      }
+    });
+  });
+  await context.route((u) => u.hostname !== '127.0.0.1', (route) => {
+    const u = new URL(route.request().url());
+    if (u.hostname === 'docs.getgrist.com' && u.pathname === '/grist-plugin-api.js') route.fulfill({ status: 200, contentType: 'text/javascript', body: gristApiBody() });
+    else { problems.push('requête vers un autre site : ' + u.origin + u.pathname); route.abort(); }
+  });
+  const page = await context.newPage();
+  page.on('console', (m) => { if (m.type() === 'error' || m.type() === 'warning') { if (/GristBI/.test(m.text()) && !/ambiance|lien GFS|kit/.test(m.text())) problems.push('console (' + m.type() + ') : ' + m.text().slice(0, 240)); else if (m.type() === 'error') problems.push('console : ' + m.text().slice(0, 240)); } });
+  page.on('pageerror', (e) => problems.push('exception de page : ' + String(e.message || e).slice(0, 240)));
+  page.on('requestfailed', (r) => {
+    if (new URL(r.url()).hostname !== '127.0.0.1') return;
+    const text = (r.failure() && r.failure().errorText) || 'cause inconnue';
+    if (text !== 'net::ERR_ABORTED') problems.push('requête échouée : ' + r.url().replace(origin, '') + ' (' + text + ')');
+  });
+  page.on('response', (r) => { if (r.status() >= 400) problems.push('réponse ' + r.status() + ' : ' + r.url().replace(origin, '')); });
+  const frameOf = async () => (framed ? (await (await page.waitForSelector('#app')).contentFrame()) : page.mainFrame());
+  const ready = (frame) => frame.waitForFunction(() => typeof window.GristBI === 'object' && GristBI.store && GristBI.store.getState().rows.length > 0
+    && GristBI.mainParts && GristBI.mainParts.S.dashboardReady && document.getElementById('table-select').value === 'Ventes', null, { timeout: 40000 });
+  // Ce que la page a envoyé / lu / listé touchant BI_Dashboard_Config.
+  const seen = (frame) => frame.evaluate(async () => ({
+    writes: (window.__acts || []).filter((a) => a.some((x) => /:BI_Dashboard_Config$/.test(x))),
+    tables: await grist.docApi.listTables(),
+    reads: (window.__gristStubFetches || {}).BI_Dashboard_Config || 0
+  }));
+  try {
+    await page.goto(origin + (framed ? '/__frame.html' : '/index.html'), { waitUntil: 'load' });
+    let frame = await frameOf();
+    await ready(frame);
+    await frame.waitForTimeout(2500); // bien plus que l'écriture différée de 600 ms : si une sauvegarde partait à l'ouverture, elle serait déjà là
+    let now = await seen(frame);
+    if (now.tables.indexOf('BI_Dashboard_Config') !== -1) problems.push('ouvert, rien fait : BI_Dashboard_Config existe déjà (tables : ' + now.tables.join(', ') + ')');
+    if (now.writes.length) problems.push('ouvert, rien fait : écritures sur BI_Dashboard_Config : ' + JSON.stringify(now.writes));
+    if (now.reads) problems.push('ouvert, rien fait : BI_Dashboard_Config lue ' + now.reads + ' fois alors qu\'elle n\'existe pas');
+    const vierge = await frame.evaluate(() => ({ pages: GristBI.store.getState().pages.length, tiles: GristBI.store.getState().tiles.length }));
+    if (vierge.pages !== 1 || vierge.tiles !== 0) problems.push('sans rapport enregistré, le tableau de bord devrait être vierge (1 onglet, 0 tuile) : ' + JSON.stringify(vierge));
+    verified.push('ouvert sur une table de la personne, rien fait : BI_Dashboard_Config n\'existe pas, n\'a reçu aucune écriture et n\'a pas été lue ; tableau de bord vierge');
+
+    await page.reload({ waitUntil: 'load' });
+    frame = await frameOf();
+    await ready(frame);
+    await frame.waitForTimeout(1500);
+    now = await seen(frame);
+    if (now.tables.indexOf('BI_Dashboard_Config') !== -1 || now.writes.length) problems.push('rouvert, rien fait : la table de configuration est née (' + JSON.stringify(now) + ')');
+    verified.push('rouvert, toujours rien fait : toujours pas de table de configuration');
+
+    // Un VRAI geste : le menu Réglages, un style choisi par un clic sur sa carte (le rapport change, donc s'enregistre).
+    await frame.click('#open-settings');
+    await frame.waitForSelector('label.style-option[data-style-id="editorial"]', { state: 'visible', timeout: 8000 });
+    const beforeGesture = await seen(frame);
+    if (beforeGesture.writes.length) problems.push('un menu ouvert n\'est pas un geste : écritures sur BI_Dashboard_Config : ' + JSON.stringify(beforeGesture.writes));
+    await frame.click('label.style-option[data-style-id="editorial"]');
+    let born = null;
+    for (let i = 0; i < 30 && !born; i++) {
+      await frame.waitForTimeout(250);
+      const s = await seen(frame);
+      if (s.tables.indexOf('BI_Dashboard_Config') !== -1) born = s;
+    }
+    if (!born) problems.push('un style choisi : la table de configuration n\'est pas née dans les 7 secondes');
+    else {
+      await frame.waitForTimeout(1200); // laisse passer une éventuelle seconde écriture
+      const after = await seen(frame);
+      const adds = after.writes.filter((a) => a.indexOf('AddTable:BI_Dashboard_Config') !== -1);
+      if (adds.length !== 1) problems.push('la table doit naître UNE fois, AddTable vu ' + adds.length + ' fois : ' + JSON.stringify(after.writes));
+      const rows = await frame.evaluate(async () => { const t = await grist.docApi.fetchTable('BI_Dashboard_Config'); return { n: t.id.length, table: t.TableId[0], style: /"style":"editorial"/.test(t.ConfigJSON[0] || ''), cols: Object.keys(t).filter((k) => k !== 'id' && k !== 'manualSort').sort() }; });
+      if (rows.n !== 1 || rows.table !== 'Ventes' || !rows.style) problems.push('la ligne du rapport devrait être unique, sur Ventes, avec le style choisi : ' + JSON.stringify(rows));
+      if (rows.cols.join() !== 'ConfigJSON,ModifiedAt,ModifiedBy,Name,ReportType,TableId') problems.push('colonnes de la table née : ' + rows.cols.join());
+      verified.push('un style choisi dans les Réglages (vrai clic) : la table naît UNE fois, avec UNE ligne (Ventes, style enregistré) et ses six colonnes anglaises');
+    }
+  } catch (e) {
+    problems.push('essai interrompu : ' + String((e && e.message) || e).slice(0, 240));
+  } finally {
+    await context.close();
+  }
+  return { problems, verified };
+}
+
 /** Le document du lot 3 (suggestions sur tout le document) : `Ventes` (36 lignes) et `Activite` (60 lignes : équipe, statut, durée, coût), avec les types Grist de leurs colonnes. */
 function suggestFixture() {
   const activite = { id: [], Equipe: [], Statut: [], Duree_h: [], Cout: [] };
@@ -2655,6 +2759,12 @@ async function gfsPersonScenario(browser, origin) {
       report('une autre table pour « Que faire avec cette colonne ? » (cadre isolé)', await columnTableScenario(browser, origin, { framed: true }), { violations: 'aucune erreur de console' });
       await browser.close(); server.close(); process.exit(failed ? 1 : 0);
     }
+    // `TEST_BROWSER_ONLY=birth` : seulement la naissance de la table de configuration (consigne GFS 033), pour travailler son étape. Jamais pour fusionner.
+    if (process.env.TEST_BROWSER_ONLY === 'birth') {
+      report('table de configuration (page directe)', await birthScenario(browser, origin, { framed: false }), { violations: 'aucune erreur de console' });
+      report('table de configuration (cadre isolé)', await birthScenario(browser, origin, { framed: true }), { violations: 'aucune erreur de console' });
+      await browser.close(); server.close(); process.exit(failed ? 1 : 0);
+    }
     // `TEST_BROWSER_ONLY=opening` : seulement la page d'ouverture d'une vue de Grist, pour travailler son étape. Jamais pour fusionner.
     if (process.env.TEST_BROWSER_ONLY === 'opening') {
       for (const [label, mode] of [['page directe', 'direct'], ['cadre isolé', 'framed'], ['droits refusés', 'denied'], ['hébergé par un faux GFS', 'hosted']]) {
@@ -2711,6 +2821,10 @@ async function gfsPersonScenario(browser, origin) {
     report('table de départ (page directe) : rapport le plus récent, choix mémorisé, mémoire inconnue ignorée', await startScenario(browser, origin, { mode: 'direct' }), { violations: 'aucune erreur de console' });
     report('table de départ (cadre isolé, localStorage interdit) : le rapport le plus récent prend le relais', await startScenario(browser, origin, { mode: 'framed' }), { violations: 'aucune erreur de console' });
     report('table de départ (aucun rapport) : la 1re table, comme avant', await startScenario(browser, origin, { mode: 'empty' }), { violations: 'aucune erreur de console' });
+
+    // Consigne GFS 033 : la table de configuration ne naît qu'au premier geste, jamais à l'ouverture.
+    report('table de configuration (page directe) : ni créée ni lue à l\'ouverture, née UNE fois au premier geste', await birthScenario(browser, origin, { framed: false }), { violations: 'aucune erreur de console' });
+    report('table de configuration (cadre isolé) : ni créée ni lue à l\'ouverture, née UNE fois au premier geste', await birthScenario(browser, origin, { framed: true }), { violations: 'aucune erreur de console' });
 
     // Les suggestions sur tout le document (lot 3A, 26/11/2026) : « Pour compléter » propose aussi les tuiles des autres tables.
     report('suggestions sur tout le document (page directe) : cartes d\'une autre table, lecture silencieuse, un clic réel', await suggestScenario(browser, origin, { framed: false }), { violations: 'aucune erreur de console' });
