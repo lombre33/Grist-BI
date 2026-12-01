@@ -43,8 +43,15 @@
     { id: 'TileId', type: 'Text' }, // id de tuile déjà globalement unique dans ce widget (voir js/main.js)
     { id: 'Author', type: 'Text' }, // rempli par getCurrentUserEmail() quand possible, sinon saisi à la main (voir js/main.js)
     { id: 'Text', type: 'Text' },
-    { id: 'CreatedAt', type: 'Text' } // ISO 8601, calculé en JS au moment de l'ajout
+    { id: 'CreatedAt', type: 'Text' }, // ISO 8601, calculé en JS au moment de l'ajout
+    // Consigne GFS 031, point 2 : le numéro de LIGNE du rapport dans BI_Dashboard_Config (le `currentReportId` de js/main-session.js), pour que la cloche de GFS sache
+    // de quel fichier est un commentaire sans jamais lire le contenu des rapports. Une colonne entière AJOUTÉE aux documents qui existent (jamais une table recréée) ; les
+    // commentaires d'avant gardent la valeur par défaut de Grist (0 = sans rapport, GFS les ignore) : on n'y touche pas. Jamais écrite avant d'exister (`_commentsHaveReportId`).
+    { id: 'ReportId', type: 'Int' }
   ];
+  // La table de commentaires du document porte-t-elle ReportId ? Posé par loadOrCreateComments, une fois par session. Faux tant que la colonne n'existe pas (ou n'a pas pu être
+  // ajoutée : droits de structure refusés) : `addComment` n'écrit alors pas ReportId, car une seule colonne absente fait échouer tout l'AddRecord et plus aucun commentaire ne partirait.
+  let _commentsHaveReportId = false;
   // Table-sonde dédiée à UNE SEULE formule Grist (ROADMAP.md, "Identité de l'utilisateur courant",
   // pattern porté de publipostageGrist:getCurrentUserEmail()) — SEULE exception du projet à la règle
   // "jamais de langage de formule Grist" (voir CLAUDE.md §8) : il n'existe aucun autre moyen pour du
@@ -824,13 +831,18 @@
     if (!missingColumns.length) return;
     await grist.docApi.applyUserActions(missingColumns.map((c) => ['AddColumn', tableId, c.id, { type: c.type }]));
     const rows = GristBI.data.tableToRows(table, await mergedDateColumnIds(tableId, columns));
-    const actions = rows.map((row, i) => {
+    const actions = [];
+    rows.forEach((row, i) => {
       const derived = deriveMissingColumns(row);
       const fields = {};
-      for (const missingColumn of missingColumns) fields[missingColumn.id] = derived[missingColumn.id];
-      return ['UpdateRecord', tableId, table.id[i], fields];
+      for (const missingColumn of missingColumns) {
+        if (derived[missingColumn.id] !== undefined) fields[missingColumn.id] = derived[missingColumn.id];
+      }
+      // Rien à calculer pour cette ligne (BI_Dashboard_Comments : `() => ({})`) : on ne l'écrit pas. Grist donne déjà leur valeur par défaut aux lignes qui existent ;
+      // un UpdateRecord sans valeur par ligne ne servirait qu'à toucher des commentaires que personne n'a modifiés (consigne GFS 031 : « tu n'y touches pas »).
+      if (Object.keys(fields).length) actions.push(['UpdateRecord', tableId, table.id[i], fields]);
     });
-    await applyActionsInChunks('migrate', actions, onProgress);
+    if (actions.length) await applyActionsInChunks('migrate', actions, onProgress);
   }
 
   // Se connecte à une table interne cachée (`BI_Dashboard_Config`/`BI_Dashboard_Comments`, voir leurs
@@ -859,7 +871,9 @@
   // projet, voir HYPOTHESES.md — un orphelin visible et inoffensif est préférable à un verbe de
   // suppression jamais éprouvé dans le chemin de code le plus critique du widget côté sécurité des
   // données).
-  async function loadOrCreateTable(tableId, columns, buildRows, deriveMissingColumns, onProgress) {
+  // `opts.tolerateSchemaFailure` : si AJOUTER les colonnes manquantes à une table qui existe est refusé (une personne qui n'a pas le droit de modifier la structure du document),
+  // la table est lue telle quelle au lieu de tout faire échouer ; `columns` (rendu avec les lignes) dit alors lesquelles elle porte vraiment.
+  async function loadOrCreateTable(tableId, columns, buildRows, deriveMissingColumns, onProgress, opts) {
     let alreadyExists = await tableExistsConfirmed(tableId);
     if (!alreadyExists) {
       const result = await grist.docApi.applyUserActions([['AddTable', tableId, columns]]);
@@ -895,10 +909,15 @@
       }
     }
     if (alreadyExists) {
-      await ensureColumnsUpToDate(tableId, columns, deriveMissingColumns, onProgress);
+      try {
+        await ensureColumnsUpToDate(tableId, columns, deriveMissingColumns, onProgress);
+      } catch (e) {
+        if (!(opts && opts.tolerateSchemaFailure)) throw e;
+        console.warn(`[GristBI] colonnes de "${tableId}" non mises à jour (structure du document refusée ?) : la table est lue telle quelle`, e);
+      }
     }
     const table = await grist.docApi.fetchTable(tableId);
-    return { tableId, rows: GristBI.data.tableToRows(table, await mergedDateColumnIds(tableId, columns)), created: !alreadyExists };
+    return { tableId, rows: GristBI.data.tableToRows(table, await mergedDateColumnIds(tableId, columns)), created: !alreadyExists, columns: Object.keys(table || {}).filter((k) => k !== 'id') };
   }
 
   // Même mécanisme idempotent que loadOrCreateTable (garde-fous anti-duplication inclus), mais SANS
@@ -908,7 +927,8 @@
   // table de données elle-même, voir CLAUDE.md §1/§7) : elle ne porte que les commentaires, jamais
   // les données de travail de l'utilisateur.
   async function loadOrCreateComments(onProgress) {
-    const result = await loadOrCreateTable(COMMENTS_TABLE, COMMENTS_COLUMNS, () => [], () => ({}), onProgress);
+    const result = await loadOrCreateTable(COMMENTS_TABLE, COMMENTS_COLUMNS, () => [], () => ({}), onProgress, { tolerateSchemaFailure: true });
+    _commentsHaveReportId = result.columns.indexOf('ReportId') !== -1;
     // Appelée UNE fois par session, au démarrage, qu'on vienne de créer la table ou non : c'est ce qui range aussi les pages d'un document
     // que l'alpha a déjà rempli de tables internes (Config, Comments, UserProbe), sans attendre qu'on en recrée une.
     organizeInternalPages();
@@ -1026,11 +1046,24 @@
   // lot, un commentaire est toujours un geste utilisateur unique, pas un remplissage en masse.
   // Renvoie la ligne complète (avec son id Grist réel) pour un ajout optimiste côté store
   // (js/state.js:addCommentLocal), sans re-fetch de toute la table à chaque commentaire.
-  async function addComment(tableId, tileId, author, text) {
+  // `reportId` (consigne GFS 031, point 2) : le numéro de ligne du rapport dans BI_Dashboard_Config, écrit dans ReportId SEULEMENT si c'est un entier positif ET que la colonne
+  // existe dans ce document (`_commentsHaveReportId`) : un rapport sans ligne (jamais enregistré) ou une colonne absente donnent un commentaire sans ReportId, jamais un AddRecord refusé.
+  async function addComment(tableId, tileId, author, text, reportId) {
     const fields = { TableId: tableId, TileId: tileId, Author: author, Text: text, CreatedAt: new Date().toISOString() };
+    if (_commentsHaveReportId && Number.isInteger(reportId) && reportId > 0) fields.ReportId = reportId;
     const result = await grist.docApi.applyUserActions([['AddRecord', COMMENTS_TABLE, null, fields]]);
     return Object.assign({ id: result.retValues[0] }, fields);
   }
+
+  // La ligne de BI_Dashboard_Config que ce widget lit et écrit pour cette table de travail quand aucun rapport précis n'a été ouvert (le comportement historique : « la première
+  // ligne qui porte ce TableId », voir loadConfig/saveConfig) ; `null` tant que le rapport n'a jamais été enregistré. C'est le numéro que GFS attend dans ReportId (consigne 031).
+  function reportRowId(tableId) {
+    const id = _configRowIdByTable[tableId];
+    return Number.isInteger(id) && id > 0 ? id : null;
+  }
+
+  // Ce document porte-t-il la colonne ReportId ? Sert à ne parler d'un rapport sans ligne que là où cela compte (main-dialogs.js).
+  function commentsCarryReportId() { return _commentsHaveReportId; }
 
   // Toutes les tables du document, tables internes de ce widget exclues (jamais une donnée à
   // visualiser, ni une table de travail valide pour la connexion automatique du démarrage — voir
@@ -1329,7 +1362,7 @@
   GristBI.api = {
     configNamesStatus, mergeConfigNames, refreshConfigNames, isNameError: CN.isNameError, namesPort, afterNamesUpdate, readDocumentSchema, documentOwnerProof,
     init, loadConfig, saveConfig, loadConfigById, blankConfig, latestReportTableId, readLinkSchema,
-    listAvailableTables, loadTable, loadOrCreateComments, addComment, refColumnsForTable,
+    listAvailableTables, loadTable, loadOrCreateComments, addComment, reportRowId, commentsCarryReportId, refColumnsForTable,
     getCurrentUserEmail, createTableFromRows, readColumnFormats, organizeInternalPages,
     readViewDefault, currentViewDefault, onViewDefaultChange, writeViewDefault,
     checkAttachmentAccess, getAttachmentBytes, fetchRawTable, addTextColumn, writeColumnValues, safeAttachmentBase

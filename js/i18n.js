@@ -564,6 +564,9 @@
     'comments.text.placeholder': { fr: 'Écrire un commentaire…', en: 'Write a comment…' },
     'comments.submit': { fr: 'Ajouter', en: 'Add' },
     'comments.count': { fr: '{n} {n|commentaire|commentaires}', en: '{n} {n|comment|comments}' },
+    'comments.noReport': { fr: "Le commentaire est écrit, mais ce rapport n'est pas encore enregistré dans le document : il n'est rattaché à aucun rapport. Faites une modification (le tableau de bord s'enregistre tout seul) pour que les prochains le soient.", en: "The comment is written, but this report isn't saved in the document yet, so it isn't attached to any report. Make a change (the dashboard saves itself) so that the next ones are." },
+    'comments.tag.title': { fr: 'Taguer une personne', en: 'Tag a person' },
+    'comments.tag.noAddress': { fr: "Cette personne n'a pas d'adresse connue : elle ne peut pas être taguée, rien n'a été écrit.", en: "This person has no known address, so they can't be tagged. Nothing was written." },
     'comments.addFailed': { fr: "Échec de l'ajout du commentaire — voir la console (F12).", en: 'Failed to add the comment — see the console (F12).' },
 
     // --- Import de la mise en page d'un fichier Power BI (.pbix/.pbit) ---
