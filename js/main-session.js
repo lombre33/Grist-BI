@@ -128,7 +128,8 @@
   // en anglais, ou neuf) : on ne charge même pas le kit. Sinon `NamesUpdate.run` décide : propriétaire prouvé -> la fenêtre (bloquante, un seul lot), tous les autres cas -> le widget
   // continue sur les noms que le document a (`js/config-names.js` les lit tous), sans rien montrer ni rien renommer. Jamais lancée une seconde fois dans la session, jamais
   // bloquante pour le tableau de bord : tout échec (kit absent, schéma illisible…) est attrapé et le widget démarre quand même, sur les noms du document.
-  // La preuve du propriétaire : dans GFS, `contexte.role.proprietaire` si le lien l'expose (le kit 0.29.1 ne garde pas encore `role` : alors `null`, donc « non », aucune fenêtre dans GFS) ;
+  // La preuve du propriétaire : dans GFS, `contexte.role.proprietaire` que le lien du kit expose depuis la 0.32.0 (consigne GFS 032 ; la 0.29.1 ne gardait pas `role`, la fenêtre ne s'ouvrait jamais
+  // dans GFS) : `true` ou `false` quand GFS l'a prouvé, `null` sinon (GFS d'avant, preuve en cours), et `null` vaut « non » ;
   // seul, la preuve du moteur de partage (`GET /webhooks`, `GristBI.api.documentOwnerProof`).
   let namesUpdateRan = false;
   async function runNamesUpdate(link) {

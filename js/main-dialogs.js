@@ -122,7 +122,8 @@
   }
 
   // Taguer une personne (consigne GFS 031, point 3) : un « @ » tapé en début de mot ouvre le choix d'une personne de GFS (`GfsLink.choosePerson`, du kit) et se
-  // remplace par `@[Nom](adresse)`. Hors de GFS, ou tant que le kit ne sait pas `choosePerson`, le « @ » reste du texte : rien ne s'ouvre, rien ne se perd.
+  // remplace par `@[Nom](adresse)`. Hors de GFS, ou avec un kit d'avant la 0.32.0 qui ne sait pas `choosePerson`, le « @ » reste du texte : rien ne s'ouvre, rien ne se perd.
+  // Le kit rend la MÊME promesse à deux appels identiques pendant un choix : sans `personPickInFlight`, deux « @ » tapés vite poseraient deux fois la même personne.
   // Annulé, refusé ou sans adresse : le « @ » reste du texte ; une personne sans adresse est DITE (jamais un tag sans adresse). Un seul choix à la fois.
   let personPickInFlight = false;
   function canTagPeople() {

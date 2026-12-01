@@ -101,7 +101,7 @@
       opening = linkedGfs.opening();
     }
 
-    // Consigne GFS 030 : la fenêtre commune de mise à jour des noms (kit 0.29.1) passe AVANT toute lecture de BI_Dashboard_Config. Un document aux noms d'avant, propriétaire
+    // Consigne GFS 030 : la fenêtre commune de mise à jour des noms (kit 0.29.1 ; le rôle du propriétaire dans GFS vient du kit 0.32.0) passe AVANT toute lecture de BI_Dashboard_Config. Un document aux noms d'avant, propriétaire
     // prouvé : la fenêtre. Tout autre cas (autre personne, lecture seule, rien à faire, kit absent) : on continue tout de suite, le widget lit les deux jeux de noms.
     // Puis, si le document porte LES DEUX jeux, « Réunir » avec confirmation.
     await runNamesUpdate(linkedGfs);
