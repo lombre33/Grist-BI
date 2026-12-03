@@ -69,6 +69,15 @@
     // comportement d'avant ces consignes.
     S.gfsLinkReady = GristBI.loader.module('kit-gfs-link').then(({ GfsLink }) => {
       S.gfsLink = GfsLink;
+      // Apparence (Réglages, js/appearance.js) : les choix personnels de thème et de couleurs passent par le stockage du lien (chez GFS quand il héberge le widget : le contexte de GFS les rend
+      // avec `ready`, jusque-là le cadre isolé n'a rien à lire ; le navigateur sinon, où c'est le même stockage qu'au démarrage). Les radios sont relus ensuite.
+      if (GristBI.appearance && GristBI.appearance.ctl) {
+        const appearancePort = { get: (key) => GfsLink.storageGet(key), set: (key, value) => GfsLink.storageSet(key, value) };
+        GfsLink.ready.then(() => {
+          GristBI.appearance.ctl.usePort(appearancePort);
+          if (typeof parts.refreshAppearanceOptions === 'function') parts.refreshAppearanceOptions();
+        });
+      }
       GfsLink.onClose(async () => {
         await flushPendingSave();
         return true;

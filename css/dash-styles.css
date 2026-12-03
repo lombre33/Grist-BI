@@ -384,6 +384,18 @@
   .settings-footer { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2.4fr); gap: 0 28px; align-items: start; }
   .settings-footer .settings-subsection + .settings-subsection { margin-top: 0; padding-top: 0; border-top: 0; }
 }
+/* Apparence de l'interface (Thème, Couleurs ; js/appearance.js) : deux choix personnels côte à côte quand il y a la place, l'un sous l'autre sinon. Un choix grisé (« Grist » sous GFS ou sous un style de
+   tableau de bord) garde le texte lisible : couleur du texte discret, jamais une opacité qui le ferait passer sous 4,5:1. */
+.settings-appearance-grid .settings-subsection + .settings-subsection { margin-top: 14px; }
+@media (min-width: 600px) {
+  .settings-appearance-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 28px; align-items: start; }
+  .settings-appearance-grid .settings-subsection + .settings-subsection { margin-top: 0; }
+}
+.settings-appearance .style-extra-title { margin-bottom: 6px; }
+.settings-appearance-grid .settings-hint { margin: 8px 0 0; }
+#settings-appearance-unsaved { margin: 10px 0 0; }
+.settings-radio-row label.is-disabled { color: var(--text-muted); cursor: default; }
+.settings-radio-row label.is-disabled input[type="radio"] { cursor: default; }
 .style-check { display: flex; align-items: flex-start; gap: 8px; cursor: pointer; }
 .style-check input[type="checkbox"] { margin: 2px 0 0; accent-color: var(--accent); flex-shrink: 0; }
 .style-check-text { display: flex; flex-direction: column; gap: 1px; min-width: 0; }

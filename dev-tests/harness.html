@@ -4,6 +4,7 @@
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
 <title>Grist BI Dashboard (POC) — Harness local</title>
+<script src="../js/appearance.js"></script>
 <!-- Remplace grist-plugin-api.js par le mock : mêmes fichiers applicatifs que index.html. -->
 <script>
   // Simule un document Grist qui a DÉJÀ une table utilisateur ("Ventes") au moment où le widget
@@ -284,6 +285,32 @@
             </span>
           </label>
         </div>
+      </div>
+      
+      <div class="settings-section settings-appearance" id="settings-appearance-section">
+        <h4 id="settings-appearance-title" data-i18n="appearance.title">Apparence de l’interface</h4>
+        <p class="settings-hint" data-i18n="appearance.hint">Votre choix, pour ce navigateur : il n’est pas enregistré avec le tableau de bord. Les graphiques gardent la palette du tableau de bord.</p>
+        <div class="settings-appearance-grid">
+          <div class="settings-subsection">
+            <p class="style-extra-title" id="settings-theme-title" data-i18n="appearance.theme.title">Thème</p>
+            <div class="settings-radio-row" role="radiogroup" aria-labelledby="settings-theme-title">
+              <label><input type="radio" name="settings-theme" value="system"><span data-i18n="appearance.theme.system">Automatique</span></label>
+              <label><input type="radio" name="settings-theme" value="light"><span data-i18n="appearance.theme.light">Clair</span></label>
+              <label><input type="radio" name="settings-theme" value="dark"><span data-i18n="appearance.theme.dark">Sombre</span></label>
+            </div>
+            <p class="settings-hint" data-i18n="appearance.theme.hint">« Automatique » reprend le thème de Grist, à défaut celui de votre système.</p>
+          </div>
+          <div class="settings-subsection">
+            <p class="style-extra-title" id="settings-palette-title" data-i18n="appearance.palette.title">Couleurs</p>
+            <div class="settings-radio-row" role="radiogroup" aria-labelledby="settings-palette-title">
+              <label><input type="radio" name="settings-palette" value="factory"><span data-i18n="appearance.palette.factory">Grist Factory</span></label>
+              <label><input type="radio" name="settings-palette" value="grist"><span data-i18n="appearance.palette.grist">Grist</span></label>
+            </div>
+            <p class="settings-hint" data-i18n="appearance.palette.hint">« Grist Factory » garde nos couleurs. « Grist » suit votre instance de Grist au plus près : ses gris, son vert, l’angle de ses boutons et sa police.</p>
+            <p class="settings-hint" id="settings-palette-lock" role="status" hidden></p>
+          </div>
+        </div>
+        <p class="settings-hint" id="settings-appearance-unsaved" role="status" data-i18n="appearance.unsaved" hidden>Ce choix s’applique, mais votre navigateur n’a pas pu le garder : il ne survivra pas au rechargement.</p>
       </div>
       
       <div class="settings-section settings-footer">

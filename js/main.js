@@ -22,7 +22,7 @@
     styleOptionsEl, updateFormFieldsForType
   } = parts;
   Object.assign(parts, {
-    refreshLayoutOptions, refreshOpeningOptions, refreshStyleOptions
+    refreshAppearanceOptions, refreshLayoutOptions, refreshOpeningOptions, refreshStyleOptions
   });
  // cartes de choix du style des tuiles, voir renderStyleOptions
   // Réglages › « Ouverture de cette vue » (voir plus bas) : déclarés ICI, avant le premier `render()` ci-dessous, qui appelle `refreshOpeningOptions`.
@@ -38,6 +38,12 @@
     unsupported: 'opening.error.unsupported', 'no-section': 'opening.error.noSection', 'too-many': 'opening.error.tooMany',
     'no-match': 'opening.error.noMatch', denied: 'opening.error.denied', invalid: 'opening.error.invalid'
   };
+
+  // Réglages › « Apparence de l'interface » (js/appearance.js, voir plus bas) : déclarés ICI, avant le premier `render()`, qui appelle `refreshAppearanceOptions`.
+  const appearanceThemeRadios = Array.from(document.querySelectorAll('input[name="settings-theme"]'));
+  const appearancePaletteRadios = Array.from(document.querySelectorAll('input[name="settings-palette"]'));
+  const paletteLockEl = document.getElementById('settings-palette-lock');
+  const appearanceUnsavedEl = document.getElementById('settings-appearance-unsaved');
 
   const styleExtraInputs = { hideBorders: document.getElementById('settings-opt-hideBorders'), uniform: document.getElementById('settings-opt-uniform') };
 
@@ -213,7 +219,7 @@
       if (mq.addEventListener) mq.addEventListener('change', check); else if (mq.addListener) mq.addListener(check);
     } catch (e) { /* pas de matchMedia (hors navigateur) : seul l'observateur ci-dessous reste */ }
     try {
-      new MutationObserver(check).observe(document.documentElement, { attributes: true, attributeFilter: ['style', 'class', 'data-theme', 'data-grist-appearance'] });
+      new MutationObserver(check).observe(document.documentElement, { attributes: true, attributeFilter: ['style', 'class', 'data-theme', 'data-grist-appearance', 'data-palette'] });
     } catch (e) { /* idem */ }
   })();
 
@@ -226,6 +232,49 @@
   GristBI.i18n.onChange((lang) => { if (S.gfsLink && S.gfsLink.hosted) S.gfsLink.storageSet('gristbi_lang', lang); });
 
   refreshLangRadios();
+
+  // Apparence de l'interface (Réglages, js/appearance.js) : le THÈME (Automatique / Clair / Sombre : `data-theme` sur <html>, que css/style.css lit avant Grist et le système) et les COULEURS
+  // (Grist Factory / Grist : `data-palette`). Un choix PERSONNEL, jamais enregistré avec le tableau de bord (contrairement au style des tuiles) : le contrôleur le garde dans le stockage du lien avec GFS
+  // (chez GFS quand il héberge le widget, le navigateur sinon : js/main-core.js). Les radios suivent le contrôleur ; « Grist » est grisé sous GFS et sous un style de tableau de bord autre que Standard,
+  // la phrase dessous dit pourquoi. `render()` rappelle `refreshAppearanceOptions` : le verrou suit le style choisi, la phrase suit la langue.
+  function refreshAppearanceOptions() {
+    const ctl = GristBI.appearance && GristBI.appearance.ctl;
+    if (!ctl) return;
+    ctl.apply();
+    const theme = ctl.theme();
+    const palette = ctl.palette();
+    appearanceThemeRadios.forEach((r) => { const on = r.value === theme; if (r.checked !== on) r.checked = on; });
+    appearancePaletteRadios.forEach((r) => { const on = r.value === palette; if (r.checked !== on) r.checked = on; });
+    const lock = ctl.lock();
+    const locked = lock !== '';
+    appearancePaletteRadios.forEach((r) => {
+      if (r.disabled !== locked) r.disabled = locked;
+      if (locked) r.setAttribute('aria-describedby', 'settings-palette-lock'); else r.removeAttribute('aria-describedby');
+      if (r.parentElement) r.parentElement.classList.toggle('is-disabled', locked);
+    });
+    if (paletteLockEl) {
+      let text = '';
+      if (lock === 'gfs') text = t('appearance.palette.lockGfs');
+      else if (lock === 'style') {
+        const id = ctl.lockingStyle();
+        const key = `style.${id}.name`;
+        text = t('appearance.palette.lockStyle', { style: GristBI.i18n.STRINGS[key] ? t(key) : id });
+      }
+      if (paletteLockEl.textContent !== text) paletteLockEl.textContent = text;
+      paletteLockEl.hidden = text === '';
+    }
+  }
+
+  // Le choix s'applique tout de suite ; si le stockage le refuse (navigation privée, GFS pas encore prêt), la phrase le dit : il ne survivra pas au rechargement.
+  function chooseAppearance(setter, value) {
+    const ctl = GristBI.appearance && GristBI.appearance.ctl;
+    if (!ctl) return;
+    const kept = ctl[setter](value);
+    if (appearanceUnsavedEl) appearanceUnsavedEl.hidden = kept;
+    refreshAppearanceOptions();
+  }
+  appearanceThemeRadios.forEach((radio) => radio.addEventListener('change', () => { if (radio.checked) chooseAppearance('setTheme', radio.value); }));
+  appearancePaletteRadios.forEach((radio) => radio.addEventListener('change', () => { if (radio.checked) chooseAppearance('setPalette', radio.value); }));
 
   // Style global des tuiles (js/styles.js, css/dash-styles.css) : une carte par style dans le menu Réglages, construites d'après
   // le registre pour qu'un style ajouté y apparaisse sans toucher au HTML. Le texte vient de `data-i18n` (résolu par

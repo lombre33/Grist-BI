@@ -224,6 +224,7 @@ function startServer() {
         const query = new URL(req.url, 'http://x').searchParams;
         const role = query.get('role');
         const context = { contrat: 0, hote: 'GFS', instance: 'http://127.0.0.1', document: 'stub', page: 1, section: 1, adresseWidget: 'http://127.0.0.1/', culture: 'fr-FR', lectureSeule: false, acces: 'full', langue: 'fr', stockage: {} };
+        try { const seed = JSON.parse(query.get('storage') || '{}'); if (seed && typeof seed === 'object') context.stockage = seed; } catch (e) { /* `storage=` mal formé : espace vide */ }
         if (role === 'true' || role === 'false') context.role = { proprietaire: role === 'true', responsableDe: [] };
         res.writeHead(200, Object.assign({ 'content-type': TYPES['.html'] }, headers));
         res.end('<!doctype html><meta charset="utf-8"><body style="margin:0"><script>var CONTEXT = ' + JSON.stringify(context) + '; window.__calls = []; window.__personAnswers = [];'
@@ -2724,6 +2725,47 @@ async function gfsPersonScenario(browser, origin) {
 }
 
 
+// Le contraste (4,5:1) de chaque texte visible de la page, lu sur le style CALCULÉ (fond cumulé des ancêtres translucides compris ; `color-mix` rendu en `color(srgb …)`). Passée à `frame.evaluate`.
+function auditContrastInPage() {
+  const parse = (c) => {
+    let m = c.match(/rgba?\(([^)]+)\)/);
+    if (m) { const p = m[1].split(/[ ,/]+/).filter(Boolean).map(Number); return { r: p[0], g: p[1], b: p[2], a: p.length > 3 ? p[3] : 1 }; }
+    m = c.match(/color\(srgb ([^)]+)\)/);
+    if (m) { const p = m[1].split(/[ /]+/).filter(Boolean).map(Number); return { r: p[0] * 255, g: p[1] * 255, b: p[2] * 255, a: p.length > 3 ? p[3] : 1 }; }
+    return null;
+  };
+  const over = (t, b) => ({ r: t.r * t.a + b.r * (1 - t.a), g: t.g * t.a + b.g * (1 - t.a), b: t.b * t.a + b.b * (1 - t.a), a: 1 });
+  const lum = (c) => { const f = (v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); }; return 0.2126 * f(c.r) + 0.7152 * f(c.g) + 0.0722 * f(c.b); };
+  const ratio = (a, b) => { const x = lum(a), y = lum(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); };
+  const bgOf = (el) => {
+    const layers = [];
+    for (let e = el; e; e = e.parentElement) { const c = parse(getComputedStyle(e).backgroundColor); if (c && c.a > 0) { layers.push(c); if (c.a >= 1) break; } }
+    let acc = { r: 255, g: 255, b: 255, a: 1 };
+    const root = parse(getComputedStyle(document.documentElement).backgroundColor);
+    if (root && root.a > 0) acc = over(root, acc);
+    for (let i = layers.length - 1; i >= 0; i--) acc = over(layers[i], acc);
+    return acc;
+  };
+  const out = { total: 0, low: [] };
+  const w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+  const seen = new Set();
+  while (w.nextNode()) {
+    const txt = (w.currentNode.textContent || '').trim(); if (!txt) continue;
+    const el = w.currentNode.parentElement; if (!el || seen.has(el)) continue; seen.add(el);
+    const cs = getComputedStyle(el);
+    const r = el.getBoundingClientRect();
+    if (cs.visibility === 'hidden' || parseFloat(cs.opacity) === 0 || r.width < 1 || r.height < 1) continue;
+    let hidden = false; for (let e = el; e; e = e.parentElement) { if (e.hidden || getComputedStyle(e).display === 'none') { hidden = true; break; } }
+    if (hidden) continue;
+    const fg = parse(cs.color); if (!fg) continue;
+    const bg = bgOf(el);
+    const cr = ratio(fg.a < 1 ? over(fg, bg) : fg, bg);
+    out.total++;
+    if (cr < 4.5) out.low.push(cr.toFixed(2) + ' « ' + txt.slice(0, 40) + ' »');
+  }
+  return out;
+}
+
 /**
  * UN SEUL mode de couleur (consigne GFS 035, 03/12/2026) : le choix de la personne (`data-theme` sur <html>), puis le mode de Grist
  * (`data-grist-appearance`, posé par le script d'API de Grist), puis le système (`prefers-color-scheme`). Avant, la feuille de style et le
@@ -2818,45 +2860,7 @@ async function modeScenario(browser, origin, { framed }) {
     else verified.push('graphique redessiné quand Grist change de mode (axes ' + before + ' -> ' + after + ')');
 
     // 3. Contraste (4,5:1) de chaque texte du panneau « Ajouter une visualisation » et des Réglages, Grist et système en désaccord, avec et sans ambiance.
-    const audit = () => frame.evaluate(() => {
-      const parse = (c) => {
-        let m = c.match(/rgba?\(([^)]+)\)/);
-        if (m) { const p = m[1].split(/[ ,/]+/).filter(Boolean).map(Number); return { r: p[0], g: p[1], b: p[2], a: p.length > 3 ? p[3] : 1 }; }
-        m = c.match(/color\(srgb ([^)]+)\)/);
-        if (m) { const p = m[1].split(/[ /]+/).filter(Boolean).map(Number); return { r: p[0] * 255, g: p[1] * 255, b: p[2] * 255, a: p.length > 3 ? p[3] : 1 }; }
-        return null;
-      };
-      const over = (t, b) => ({ r: t.r * t.a + b.r * (1 - t.a), g: t.g * t.a + b.g * (1 - t.a), b: t.b * t.a + b.b * (1 - t.a), a: 1 });
-      const lum = (c) => { const f = (v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); }; return 0.2126 * f(c.r) + 0.7152 * f(c.g) + 0.0722 * f(c.b); };
-      const ratio = (a, b) => { const x = lum(a), y = lum(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); };
-      const bgOf = (el) => {
-        const layers = [];
-        for (let e = el; e; e = e.parentElement) { const c = parse(getComputedStyle(e).backgroundColor); if (c && c.a > 0) { layers.push(c); if (c.a >= 1) break; } }
-        let acc = { r: 255, g: 255, b: 255, a: 1 };
-        const root = parse(getComputedStyle(document.documentElement).backgroundColor);
-        if (root && root.a > 0) acc = over(root, acc);
-        for (let i = layers.length - 1; i >= 0; i--) acc = over(layers[i], acc);
-        return acc;
-      };
-      const out = { total: 0, low: [] };
-      const w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
-      const seen = new Set();
-      while (w.nextNode()) {
-        const txt = (w.currentNode.textContent || '').trim(); if (!txt) continue;
-        const el = w.currentNode.parentElement; if (!el || seen.has(el)) continue; seen.add(el);
-        const cs = getComputedStyle(el);
-        const r = el.getBoundingClientRect();
-        if (cs.visibility === 'hidden' || parseFloat(cs.opacity) === 0 || r.width < 1 || r.height < 1) continue;
-        let hidden = false; for (let e = el; e; e = e.parentElement) { if (e.hidden || getComputedStyle(e).display === 'none') { hidden = true; break; } }
-        if (hidden) continue;
-        const fg = parse(cs.color); if (!fg) continue;
-        const bg = bgOf(el);
-        const cr = ratio(fg.a < 1 ? over(fg, bg) : fg, bg);
-        out.total++;
-        if (cr < 4.5) out.low.push(cr.toFixed(2) + ' « ' + txt.slice(0, 40) + ' »');
-      }
-      return out;
-    });
+    const audit = () => frame.evaluate(auditContrastInPage);
     const paint = (tokens) => frame.evaluate((t) => {
       const root = document.documentElement;
       for (const k of Object.keys(t)) root.style.setProperty(k, t[k]);
@@ -2992,6 +2996,434 @@ async function shapeScenario(browser, origin, { framed }) {
   return { problems, verified };
 }
 
+/**
+ * Thème et couleurs (lot 3 de « Aligner l'habillage sur GFS », 03/12/2026) : les deux choix PERSONNELS de Réglages (Automatique / Clair / Sombre ; Grist Factory / Grist),
+ * rejoués avec de vrais clics sur les vrais radios, puis la MATRICE des priorités face aux trois thèmes de Grist (`dev-tests/fixtures/grist-themes.json`, relevés dans
+ * grist-static 0.1.6 ; ce que grist-plugin-api.js pose sur <html> est posé À LA MAIN comme il le fait : le faux Grist du dépôt ne le fait pas), et le contraste (4,5:1)
+ * de chaque texte du panneau « Ajouter une visualisation », des Réglages, de l'écran principal et d'une fenêtre du kit dans chacun des thèmes.
+ * Hébergé par GFS (`hosted`), les couleurs « Grist » sont grisées et ne posent rien ; le thème, lui, vaut, et passe par le stockage de GFS.
+ */
+const GRIST_THEMES = JSON.parse(fs.readFileSync(path.join(__dirname, 'fixtures', 'grist-themes.json'), 'utf8'));
+const GRIST_THEME_NAMES = Object.keys(GRIST_THEMES).filter((key) => !key.startsWith('_'));
+const hexRgb = (text) => { const h = String(text).trim().replace('#', ''); return [0, 2, 4].map((i) => parseInt(h.slice(i, i + 2), 16)); };
+// Le navigateur rend `rgb(r, g, b)` pour une couleur simple et `color(srgb r g b)` (0 à 1) pour le résultat d'un `color-mix`.
+const rgbOfText = (text) => {
+  const m = String(text).match(/rgba?\(([\d.]+),\s*([\d.]+),\s*([\d.]+)/);
+  if (m) return [+m[1], +m[2], +m[3]];
+  const c = String(text).match(/color\(srgb\s+([\d.]+)\s+([\d.]+)\s+([\d.]+)/);
+  return c ? [+c[1] * 255, +c[2] * 255, +c[3] * 255] : null;
+};
+const mixRgb = (a, b, pa) => a.map((v, i) => v * pa / 100 + b[i] * (100 - pa) / 100);
+const sameRgb = (a, b, tol = 2) => !!a && !!b && a.every((v, i) => Math.abs(v - b[i]) <= tol);
+// La valeur d'une variable de Grist, ses renvois `var(--grist-theme-x)` suivis.
+const gristVar = (name, key, depth = 0) => {
+  const raw = GRIST_THEMES[name].vars[key];
+  const ref = /^var\(--grist-theme-([a-z0-9-]+)\)$/.exec(String(raw).trim());
+  return ref && depth < 10 ? gristVar(name, ref[1], depth + 1) : String(raw).trim();
+};
+// Les valeurs de l'app dans chaque mode (css/style.css) pour les jetons que le thème « Grist » remplace.
+const OURS_NEUTRALS = {
+  light: { '--bg': '#f4f6fa', '--surface': '#ffffff', '--surface-sunken': '#eef1f6', '--border': '#dde2ea', '--border-strong': '#c3cad6', '--text': '#1b2430', '--text-secondary': '#4f5b6f', '--text-muted': '#5f6b7e' },
+  dark: { '--bg': '#171b23', '--surface': '#1e2430', '--surface-sunken': '#262e3c', '--border': '#323b4b', '--border-strong': '#465166', '--text': '#e7ecf5', '--text-secondary': '#b0bacb', '--text-muted': '#9aa6bb' },
+};
+const NEUTRAL_TOKENS = Object.keys(OURS_NEUTRALS.light);
+const ACCENT_TOKENS = ['--accent', '--accent-solid', '--accent-solid-hover', '--accent-ink', '--accent-soft', '--accent-soft-border'];
+// Le vert de Grist en dur, quand Grist ne dit rien (hors de Grist, ou son mode n'est pas celui qu'on affiche).
+const GRIST_GREEN = {
+  light: ['#007548', '#007548', '#005c39', '#007548', '#dcf4eb', '#aee4d0'],
+  dark: ['#13d78d', '#157a54', '#106243', '#13d78d', '#2f4748', '#276656'],
+};
+const toLinear = (v) => { const s = v / 255; return s <= 0.04045 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4; };
+const toSrgb = (l) => 255 * (l <= 0.0031308 ? l * 12.92 : 1.055 * l ** (1 / 2.4) - 0.055);
+// Le bouton principal de l'instance, dont la luminance relative est plafonnée (teinte gardée ; une couleur déjà plus sombre ne bouge pas) : 0,18 pour le bouton plein, 0,15 pour l'encre.
+const capped = (rgb, cap) => { const lin = rgb.map(toLinear); const y = 0.2126 * lin[0] + 0.7152 * lin[1] + 0.0722 * lin[2]; const k = Math.min(1, cap / y); return lin.map((l) => toSrgb(l * k)); };
+const neutralsFromGrist = (name) => {
+  const surface = hexRgb(gristVar(name, 'bg-default'));
+  const body = hexRgb(gristVar(name, 'body'));
+  return {
+    '--bg': hexRgb(gristVar(name, 'page-bg')), '--surface': surface, '--surface-sunken': mixRgb(hexRgb(gristVar(name, 'control-secondary-hover-bg')), surface, 40),
+    '--border': hexRgb(gristVar(name, 'decoration-secondary')), '--border-strong': hexRgb(gristVar(name, 'decoration')), '--text': body,
+    '--text-secondary': mixRgb(body, surface, 85), '--text-muted': mixRgb(body, surface, 75),
+  };
+};
+const accentFromGrist = (name) => {
+  const dark = GRIST_THEMES[name].appearance === 'dark';
+  const black = [0, 0, 0];
+  const native = hexRgb(gristVar(name, 'control-primary-bg'));
+  const fill = capped(native, 0.18);
+  const ink = capped(native, 0.15);
+  const emphasis = hexRgb(gristVar(name, 'primary-emphasis'));
+  const primary = hexRgb(gristVar(name, 'primary'));
+  const surface = hexRgb(gristVar(name, 'bg-default'));
+  const soft = hexRgb(gristVar(name, 'token-selection-opaque'));
+  return dark
+    ? { '--accent': emphasis, '--accent-solid': fill, '--accent-solid-hover': mixRgb(fill, black, 80), '--accent-ink': emphasis, '--accent-soft': soft, '--accent-soft-border': mixRgb(primary, surface, 40) }
+    : { '--accent': ink, '--accent-solid': fill, '--accent-solid-hover': mixRgb(fill, black, 80), '--accent-ink': ink, '--accent-soft': soft, '--accent-soft-border': mixRgb(primary, surface, 35) };
+};
+const toRgbMap = (tokens, list) => Object.fromEntries(tokens.map((k, i) => [k, hexRgb(list[i])]));
+const showRgb = (values) => Object.fromEntries(Object.entries(values).map(([k, v]) => [k, v && v.map((x) => Math.round(x)).join(',')]));
+
+// Ouvre l'app (page directe, cadre isolé du faux Grist, ou faux GFS) avec la table de démonstration et le contexte réseau du faux hôte.
+async function openAppearancePage(browser, origin, { url, framed, withLog, problems }) {
+  const context = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+  await context.addInitScript((fixture) => { window.__gristStubPreseed = fixture; }, joinFixture());
+  if (withLog) {
+    // Quand chaque attribut d'apparence est posé, et si le <body> existait déjà (faux : posé par le script de l'en-tête, avant tout dessin).
+    await context.addInitScript(() => {
+      window.__attrLog = [];
+      try {
+        new MutationObserver((records) => {
+          for (const r of records) window.__attrLog.push({ name: r.attributeName, value: r.target.getAttribute(r.attributeName), body: !!document.body });
+        }).observe(document, { subtree: true, attributes: true, attributeFilter: ['data-theme', 'data-palette'] });
+      } catch (e) { /* sans observateur : le contrôle de l'ordre est sauté */ }
+    });
+  }
+  await context.route((u) => u.hostname !== '127.0.0.1', (route) => {
+    const u = new URL(route.request().url());
+    if (u.hostname === 'docs.getgrist.com' && u.pathname === '/grist-plugin-api.js') route.fulfill({ status: 200, contentType: 'text/javascript', body: gristApiBody() });
+    else route.abort();
+  });
+  const page = await context.newPage();
+  page.on('console', (m) => { if (m.type() === 'error') problems.push('console : ' + m.text().slice(0, 240)); });
+  page.on('pageerror', (e) => problems.push('exception de page : ' + String(e.message || e).slice(0, 240)));
+  await page.goto(origin + url, { waitUntil: 'load' });
+  let frame = page.mainFrame();
+  if (framed) { await page.waitForSelector('#app'); frame = await (await page.$('#app')).contentFrame(); }
+  await frame.waitForFunction(() => window.GristBI && GristBI.store && GristBI.store.getState().rows.length > 0, null, { timeout: 25000 });
+  return { context, page, frame };
+}
+
+async function appearanceScenario(browser, origin, { framed }) {
+  const problems = [];
+  const verified = [];
+  let app;
+  try {
+    app = await openAppearancePage(browser, origin, { url: framed ? '/__frame.html' : '/index.html', framed, withLog: !framed, problems });
+    const { page, frame } = app;
+    const attrs = () => frame.evaluate(() => ({ theme: document.documentElement.getAttribute('data-theme'), palette: document.documentElement.getAttribute('data-palette') }));
+    const stored = () => frame.evaluate(() => { try { return { theme: localStorage.getItem('gristbi_theme'), palette: localStorage.getItem('gristbi_palette') }; } catch (e) { return null; } });
+    const checkedValues = () => frame.evaluate(() => ({
+      theme: (document.querySelector('input[name="settings-theme"]:checked') || {}).value || null,
+      palette: (document.querySelector('input[name="settings-palette"]:checked') || {}).value || null,
+    }));
+    const readColors = (tokens) => frame.evaluate((names) => {
+      const probe = document.createElement('div');
+      probe.style.cssText = 'position:absolute;visibility:hidden';
+      document.body.append(probe);
+      const out = {};
+      for (const name of names) { probe.style.color = ''; probe.style.color = 'var(' + name + ')'; out[name] = getComputedStyle(probe).color; }
+      probe.remove();
+      return out;
+    }, tokens);
+    const readTokens = (names) => frame.evaluate((list) => { const cs = getComputedStyle(document.documentElement); return Object.fromEntries(list.map((k) => [k, cs.getPropertyValue(k).trim()])); }, names);
+    const axisColor = () => frame.evaluate(() => {
+      const canvas = document.querySelector('.tile canvas');
+      if (!canvas) return null;
+      let holder = canvas.parentElement;
+      let inst = null;
+      for (let i = 0; i < 4 && holder && !inst; i++, holder = holder.parentElement) inst = echarts.getInstanceByDom(holder);
+      if (!inst) return null;
+      const o = inst.getOption();
+      const x = Array.isArray(o.xAxis) ? o.xAxis[0] : o.xAxis;
+      return x && x.axisLabel && x.axisLabel.color;
+    });
+    const clickLabel = (name, value) => frame.click('label:has(input[name="' + name + '"][value="' + value + '"])');
+    const unsavedShown = () => frame.evaluate(() => { const el = document.getElementById('settings-appearance-unsaved'); return !!el && !el.hidden; });
+
+    // Une tuile pour voir les graphiques suivre, puis le mode Édition (le panneau « Ajouter » en a besoin).
+    await frame.evaluate(async () => {
+      GristBI.store.addTile({ id: 't-bar', type: 'bar', title: 'Montant par Region', dimension: 'Region', measure: 'Montant', aggFn: 'sum' });
+      GristBI.store.addTile({ id: 't-kpi', type: 'kpi', title: 'Total', measure: 'Montant', aggFn: 'sum' });
+      await new Promise((r) => setTimeout(r, 300));
+      await GristBI.charts.whenSettled();
+      if (document.body.dataset.mode !== 'edit') document.getElementById('mode-toggle').click();
+    });
+    await page.emulateMedia({ colorScheme: 'light' });
+
+    // 1. Au départ : Automatique, Grist Factory, rien de posé, rien de gardé.
+    let state = await attrs();
+    if (state.theme !== null || state.palette !== null) problems.push('au départ, des attributs sont posés : ' + JSON.stringify(state));
+    await frame.click('#open-settings');
+    await frame.waitForSelector('#settings-modal .settings-modal-content', { state: 'visible' });
+    const section = await frame.evaluate(() => {
+      const el = document.getElementById('settings-appearance-section');
+      if (!el) return null;
+      const r = el.getBoundingClientRect();
+      return { shown: r.width > 0 && r.height > 0, title: (document.getElementById('settings-appearance-title') || {}).textContent, radios: el.querySelectorAll('input[type="radio"]').length };
+    });
+    if (!section || !section.shown || section.radios !== 5) problems.push('la section d\'apparence n\'est pas affichée avec ses 5 radios : ' + JSON.stringify(section));
+    let checked = await checkedValues();
+    if (checked.theme !== 'system' || checked.palette !== 'factory') problems.push('au départ, les radios cochés sont ' + JSON.stringify(checked) + ' au lieu d\'Automatique / Grist Factory');
+    if (await unsavedShown()) problems.push('au départ, la phrase « ne survivra pas au rechargement » est affichée');
+    verified.push('Réglages : section affichée, 5 radios, Automatique et Grist Factory cochés, rien de posé');
+
+    // 2. Un vrai clic sur « Sombre » : l'attribut, le mode, les graphiques, le stockage.
+    await page.emulateMedia({ colorScheme: 'light' });
+    const before = await axisColor();
+    const lightSurface = (await readColors(['--surface']))['--surface'];
+    await clickLabel('settings-theme', 'dark');
+    await frame.waitForTimeout(900);
+    state = await attrs();
+    if (state.theme !== 'dark') problems.push('clic sur « Sombre » : data-theme = ' + JSON.stringify(state.theme));
+    const darkSurface = (await readColors(['--surface']))['--surface'];
+    if (!sameRgb(rgbOfText(darkSurface), hexRgb('#1e2430'))) problems.push('clic sur « Sombre » : --surface = ' + darkSurface + ' au lieu de #1e2430 (sur un système clair)');
+    if (lightSurface === darkSurface) problems.push('clic sur « Sombre » : --surface ne change pas');
+    const after = await axisColor();
+    if (before === null || after === null) problems.push('graphique : instance ECharts introuvable pour lire sa couleur d\'axe');
+    else if (before === after) problems.push('clic sur « Sombre » : les graphiques n\'ont pas été redessinés (axes « ' + before + ' » avant et après)');
+    const keptTheme = await stored();
+    if (framed) {
+      if (keptTheme !== null) problems.push('cadre isolé : le stockage du navigateur devrait être fermé, lu ' + JSON.stringify(keptTheme));
+      if (!(await unsavedShown())) problems.push('cadre isolé : le stockage est fermé mais la phrase « ne survivra pas » n\'est pas affichée');
+    } else {
+      if (!keptTheme || keptTheme.theme !== 'dark') problems.push('clic sur « Sombre » : gristbi_theme = ' + JSON.stringify(keptTheme));
+      if (await unsavedShown()) problems.push('clic sur « Sombre » : la phrase « ne survivra pas » est affichée alors que le choix est gardé');
+    }
+    checked = await checkedValues();
+    if (checked.theme !== 'dark') problems.push('clic sur « Sombre » : radio coché = ' + checked.theme);
+
+    // 3. Un vrai clic sur « Grist » : `data-palette`, le vert en dur de Grist (aucun Grist ici), l'accent change.
+    const factoryAccent = (await readColors(['--accent-solid']))['--accent-solid'];
+    await clickLabel('settings-palette', 'grist');
+    await frame.waitForTimeout(400);
+    state = await attrs();
+    if (state.palette !== 'grist') problems.push('clic sur « Grist » : data-palette = ' + JSON.stringify(state.palette));
+    const gristAccent = await readColors(ACCENT_TOKENS);
+    ACCENT_TOKENS.forEach((k, i) => { if (!sameRgb(rgbOfText(gristAccent[k]), hexRgb(GRIST_GREEN.dark[i]))) problems.push('« Grist », sombre, sans Grist : ' + k + ' = ' + gristAccent[k] + ' au lieu de ' + GRIST_GREEN.dark[i]); });
+    if (rgbOfText(factoryAccent) && sameRgb(rgbOfText(factoryAccent), rgbOfText(gristAccent['--accent-solid']), 4)) problems.push('« Grist » : le bouton plein garde la couleur de Grist Factory (' + factoryAccent + ')');
+    if (!framed) {
+      const kept = await stored();
+      if (!kept || kept.palette !== 'grist') problems.push('clic sur « Grist » : gristbi_palette = ' + JSON.stringify(kept));
+    }
+    verified.push('vrais clics sur « Sombre » puis « Grist » : attributs, jetons (surface #1e2430, vert de Grist), graphiques redessinés, ' + (framed ? 'stockage fermé dit' : 'choix gardés'));
+
+    // 4. Le rechargement relit les choix ET les pose avant le premier dessin (page directe seulement : le cadre isolé n'a pas de stockage).
+    if (!framed) {
+      await frame.click('#settings-close');
+      await page.reload({ waitUntil: 'load' });
+      await frame.waitForFunction(() => window.GristBI && GristBI.store && GristBI.store.getState().rows.length > 0, null, { timeout: 25000 });
+      state = await attrs();
+      if (state.theme !== 'dark' || state.palette !== 'grist') problems.push('après le rechargement : ' + JSON.stringify(state));
+      const log = await frame.evaluate(() => window.__attrLog || []);
+      const first = (name) => log.find((entry) => entry.name === name && entry.value);
+      ['data-theme', 'data-palette'].forEach((name) => {
+        const entry = first(name);
+        if (!entry) problems.push('rechargement : aucun relevé de ' + name + ' (observateur absent ?)');
+        else if (entry.body) problems.push('rechargement : ' + name + ' n\'est posé qu\'après la création du <body> (le premier dessin se ferait dans l\'autre apparence)');
+      });
+      await frame.click('#open-settings');
+      await frame.waitForSelector('#settings-modal .settings-modal-content', { state: 'visible' });
+      checked = await checkedValues();
+      if (checked.theme !== 'dark' || checked.palette !== 'grist') problems.push('après le rechargement, les radios cochés sont ' + JSON.stringify(checked));
+      verified.push('rechargement : les deux choix sont relus et posés par le script de l\'en-tête, avant le <body>');
+    }
+
+    // 5. Automatique et Grist Factory retirent les attributs ET les clés.
+    await clickLabel('settings-theme', 'system');
+    await clickLabel('settings-palette', 'factory');
+    await frame.waitForTimeout(300);
+    state = await attrs();
+    if (state.theme !== null || state.palette !== null) problems.push('Automatique + Grist Factory : attributs restants ' + JSON.stringify(state));
+    if (!framed) {
+      const kept = await stored();
+      if (!kept || kept.theme !== null || kept.palette !== null) problems.push('Automatique + Grist Factory : clés restantes ' + JSON.stringify(kept));
+    }
+    verified.push('Automatique et Grist Factory retirent les attributs' + (framed ? '' : ' et les clés du navigateur'));
+
+    // 6. La matrice : (choix de la personne) x (thème de Grist) x (système) x (couleurs), jetons lus comme le navigateur les peint.
+    const setGrist = (theme, withSheet) => frame.evaluate(({ theme, withSheet }) => {
+      const root = document.documentElement;
+      let style = document.getElementById('grist-theme');
+      if (!theme) { if (style) style.remove(); root.removeAttribute('data-grist-appearance'); root.removeAttribute('data-grist-theme'); root.style.removeProperty('color-scheme'); return; }
+      if (!style) { style = document.createElement('style'); style.id = 'grist-theme'; document.head.append(style); }
+      style.textContent = withSheet ? '@layer grist-theme {\n  :root {\n' + Object.entries(theme.vars).map(([k, v]) => '--grist-theme-' + k + ': ' + v + ';').join('\n') + '\n  }\n}\n' : '';
+      root.setAttribute('data-grist-theme', theme.name);
+      root.setAttribute('data-grist-appearance', theme.appearance);
+      root.style.setProperty('color-scheme', theme.appearance);
+    }, { theme, withSheet });
+    const choose = (theme, palette) => frame.evaluate(({ theme, palette }) => { GristBI.appearance.ctl.setTheme(theme || 'system'); GristBI.appearance.ctl.setPalette(palette); }, { theme, palette });
+    await frame.click('#settings-close');
+    let cases = 0;
+    const factoryByMode = {};
+    for (const system of ['light', 'dark']) {
+      await page.emulateMedia({ colorScheme: system });
+      // « Grist Factory » sans Grist : le point de repère de chaque mode.
+      for (const mode of ['light', 'dark']) {
+        await setGrist(null);
+        await choose(mode, 'factory');
+        const got = await readColors(NEUTRAL_TOKENS.concat(ACCENT_TOKENS));
+        factoryByMode[mode] = got;
+        NEUTRAL_TOKENS.forEach((k) => { if (!sameRgb(rgbOfText(got[k]), hexRgb(OURS_NEUTRALS[mode][k]))) problems.push('Grist Factory, ' + mode + ' : ' + k + ' = ' + got[k] + ' au lieu de ' + OURS_NEUTRALS[mode][k]); });
+      }
+      const scenarios = [{ label: 'sans Grist', theme: null }]
+        .concat(GRIST_THEME_NAMES.map((name) => ({ label: name, theme: Object.assign({ name }, GRIST_THEMES[name]), name })))
+        .concat(['GristLight', 'GristDark'].map((name) => ({ label: name + ' sans feuille de variables', theme: Object.assign({ name }, GRIST_THEMES[name]), name, withSheet: false })));
+      for (const sc of scenarios) {
+        for (const choice of [null, 'light', 'dark']) {
+          for (const palette of ['factory', 'grist']) {
+            await setGrist(sc.theme, sc.withSheet !== false);
+            await choose(choice, palette);
+            const gristMode = sc.theme ? sc.theme.appearance : null;
+            const mode = choice || gristMode || system;
+            const label = 'système ' + system + ', ' + sc.label + ', choix ' + (choice || 'aucun') + ', couleurs ' + palette;
+            const got = await readColors(NEUTRAL_TOKENS.concat(ACCENT_TOKENS));
+            let wantNeutrals;
+            let wantAccent;
+            if (palette === 'factory') {
+              wantNeutrals = toRgbMap(NEUTRAL_TOKENS, NEUTRAL_TOKENS.map((k) => OURS_NEUTRALS[mode][k]));
+              wantAccent = Object.fromEntries(ACCENT_TOKENS.map((k) => [k, rgbOfText(factoryByMode[mode][k])]));
+            } else if (sc.theme && sc.withSheet !== false && gristMode === mode) {
+              wantNeutrals = neutralsFromGrist(sc.name);
+              wantAccent = accentFromGrist(sc.name);
+            } else {
+              wantNeutrals = toRgbMap(NEUTRAL_TOKENS, NEUTRAL_TOKENS.map((k) => OURS_NEUTRALS[mode][k]));
+              wantAccent = toRgbMap(ACCENT_TOKENS, GRIST_GREEN[mode]);
+            }
+            const bad = [];
+            NEUTRAL_TOKENS.forEach((k) => { if (!sameRgb(rgbOfText(got[k]), wantNeutrals[k])) bad.push(k + ' ' + got[k] + ' (attendu ' + wantNeutrals[k].map(Math.round).join(',') + ')'); });
+            ACCENT_TOKENS.forEach((k) => { if (!sameRgb(rgbOfText(got[k]), wantAccent[k], 3)) bad.push(k + ' ' + got[k] + ' (attendu ' + wantAccent[k].map(Math.round).join(',') + ')'); });
+            if (bad.length) problems.push(label + ' : ' + bad.slice(0, 4).join(' ; ') + (bad.length > 4 ? ' … (' + bad.length + ' écarts)' : ''));
+            cases++;
+          }
+        }
+      }
+    }
+    verified.push(cases + ' cas de la matrice (choix x Grist x système x couleurs) : « Grist Factory » garde ses couleurs, « Grist » lit Grist seulement quand son mode est affiché');
+
+    // 7. L'angle des boutons et la police : ceux de Grist sous « Grist », rien sous « Grist Factory ».
+    await page.emulateMedia({ colorScheme: 'light' });
+    const gl = Object.assign({ name: 'GristLight' }, GRIST_THEMES.GristLight);
+    await setGrist(gl, true);
+    await choose(null, 'grist');
+    let shape = await readTokens(['--radius-btn', '--radius-input', '--font-ui']);
+    const wantRadius = gristVar('GristLight', 'control-border-radius');
+    const wantFont = gristVar('GristLight', 'font-family');
+    if (shape['--radius-btn'] !== wantRadius || shape['--radius-input'] !== wantRadius) problems.push('« Grist » : angles ' + shape['--radius-btn'] + ' / ' + shape['--radius-input'] + ' au lieu de ' + wantRadius);
+    if (shape['--font-ui'] !== wantFont) problems.push('« Grist » : police « ' + shape['--font-ui'].slice(0, 50) + ' » au lieu de celle de Grist');
+    const bodyFont = await frame.evaluate(() => getComputedStyle(document.body).fontFamily);
+    if (!bodyFont.includes(wantFont.split(',')[0].replace(/['"]/g, '').trim())) problems.push('« Grist » : la police de la page est « ' + bodyFont.slice(0, 50) + ' »');
+    await choose(null, 'factory');
+    shape = await readTokens(['--radius-btn', '--font-ui']);
+    if (shape['--radius-btn'] !== '' || !shape['--font-ui'].startsWith('system-ui')) problems.push('« Grist Factory » : angles/police changés ' + JSON.stringify(shape));
+    verified.push('« Grist » : angle des boutons (' + wantRadius + ') et police de Grist ; « Grist Factory » : rien ne change');
+
+    // 8. Le contraste (4,5:1) de chaque texte : panneau, Réglages, écran principal et fenêtre du kit, dans chaque thème de Grist, dans son mode et dans l'autre.
+    const surfaces = {
+      'écran principal': { min: 8, open: async () => { await frame.evaluate(async () => { await GristBI.charts.whenSettled(); }); await frame.waitForTimeout(500); }, close: async () => {} },
+      'panneau « Ajouter une visualisation »': { min: 20, open: async () => { await frame.evaluate(() => { GristBI.openTilePanel({ step: 'choose' }); }); await frame.waitForTimeout(1000); }, close: async () => { await frame.evaluate(() => { GristBI.closeTilePanel(false); }); await frame.waitForTimeout(150); } },
+      'Réglages': { min: 20, open: async () => { await frame.click('#open-settings'); await frame.waitForSelector('#settings-modal .settings-modal-content', { state: 'visible' }); await frame.waitForTimeout(400); }, close: async () => { await frame.click('#settings-close'); await frame.waitForTimeout(150); } },
+      'fenêtre du kit': { min: 3, open: async () => { await frame.evaluate(() => { GristBI.dialogs.confirm({ title: 'Supprimer cette vue ?', message: 'Cette action est définitive.', confirmLabel: 'Supprimer' }); }); await frame.waitForSelector('.pp-modal-box', { state: 'visible', timeout: 8000 }); await frame.waitForTimeout(300); }, close: async () => { await frame.click('.pp-modal-actions button:not(.pp-modal-primary)'); await frame.waitForTimeout(250); } },
+    };
+    const contrastCases = [];
+    const everyTheme = !framed; // le cadre isolé n'a pas une autre feuille de style : un échantillon suffit
+    for (const name of GRIST_THEME_NAMES) {
+      if (!everyTheme && name !== 'GristDark' && name !== 'GristLight') continue;
+      const own = GRIST_THEMES[name].appearance;
+      const other = own === 'dark' ? 'light' : 'dark';
+      for (const palette of ['grist', 'factory']) {
+        contrastCases.push({ name, palette, choice: null, system: other, label: 'mode de Grist (' + own + '), système ' + other });
+        if (everyTheme || palette === 'grist') contrastCases.push({ name, palette, choice: other, system: own, label: 'choix ' + other + ' contre Grist (' + own + ')' });
+      }
+    }
+    for (const c of contrastCases) {
+      await page.emulateMedia({ colorScheme: c.system });
+      await setGrist(Object.assign({ name: c.name }, GRIST_THEMES[c.name]), true);
+      await choose(c.choice, c.palette);
+      await frame.waitForTimeout(500);
+      for (const [where, surface] of Object.entries(surfaces)) {
+        let res;
+        try { await surface.open(); res = await frame.evaluate(auditContrastInPage); await surface.close(); } catch (e) { problems.push(where + ' (' + c.name + ', ' + c.palette + ', ' + c.label + ') : ' + String(e && e.message || e).split('\n')[0]); continue; }
+        if (res.total < surface.min) problems.push(where + ' (' + c.name + ', ' + c.palette + ', ' + c.label + ') : ' + res.total + ' textes seulement, la mesure ne voit rien');
+        if (res.low.length) problems.push(where + ' (' + c.name + ', ' + c.palette + ', ' + c.label + ') : ' + res.low.length + ' texte(s) sous 4,5:1 : ' + res.low.slice(0, 3).join(' ; '));
+      }
+    }
+    verified.push(contrastCases.length + ' combinaisons (thème de Grist x couleurs x mode), écran, panneau, Réglages et fenêtre du kit à 4,5:1 minimum');
+
+    // 9. Un style de tableau de bord verrouille les couleurs « Grist » : le choix est gardé, rien n'est posé, la phrase dit lequel.
+    await setGrist(null);
+    await page.emulateMedia({ colorScheme: 'light' });
+    await choose(null, 'grist');
+    await frame.evaluate(() => { GristBI.store.setDashStyle('editorial'); });
+    await frame.waitForTimeout(500);
+    await frame.click('#open-settings');
+    await frame.waitForSelector('#settings-modal .settings-modal-content', { state: 'visible' });
+    const locked = await frame.evaluate(() => ({
+      palette: document.documentElement.getAttribute('data-palette'),
+      disabled: Array.from(document.querySelectorAll('input[name="settings-palette"]')).map((r) => r.disabled),
+      checked: (document.querySelector('input[name="settings-palette"]:checked') || {}).value || null,
+      note: (() => { const el = document.getElementById('settings-palette-lock'); return el && !el.hidden ? el.textContent : null; })(),
+      kept: GristBI.appearance.ctl.palette(),
+    }));
+    if (locked.palette !== null) problems.push('sous le style Éditorial, data-palette est posé (« ' + locked.palette + ' »)');
+    if (!locked.disabled.every(Boolean) || locked.disabled.length !== 2) problems.push('sous le style Éditorial, les radios des couleurs ne sont pas grisés : ' + JSON.stringify(locked.disabled));
+    if (locked.checked !== 'grist' || locked.kept !== 'grist') problems.push('sous un style, le choix « Grist » n\'est plus gardé : ' + JSON.stringify(locked));
+    if (!locked.note || !/ditorial/i.test(locked.note)) problems.push('la phrase du verrou ne dit pas quel style : ' + JSON.stringify(locked.note));
+    await frame.evaluate(() => { GristBI.store.setDashStyle('standard'); });
+    await frame.waitForTimeout(500);
+    const unlocked = await frame.evaluate(() => ({
+      palette: document.documentElement.getAttribute('data-palette'),
+      disabled: Array.from(document.querySelectorAll('input[name="settings-palette"]')).map((r) => r.disabled),
+      note: (() => { const el = document.getElementById('settings-palette-lock'); return el && !el.hidden ? el.textContent : null; })(),
+    }));
+    if (unlocked.palette !== 'grist' || unlocked.disabled.some(Boolean) || unlocked.note) problems.push('style retiré (Standard) : les couleurs « Grist » ne reviennent pas : ' + JSON.stringify(unlocked));
+    verified.push('un style de tableau de bord grise « Grist » (choix gardé, phrase qui nomme le style) ; le retrait du style le rend');
+    await frame.click('#settings-close');
+  } catch (e) {
+    problems.push('exception du scénario : ' + String(e && e.message || e).split('\n')[0]);
+  } finally {
+    if (app) await app.context.close();
+  }
+  return { problems, verified };
+}
+
+// Hébergé par un faux GFS qui donne un espace de stockage (`stockage: {}` du contexte) : les couleurs « Grist » sont grisées et ne posent rien, le thème vaut et passe par `stockage.ecrire`.
+async function appearanceHostedScenario(browser, origin) {
+  const problems = [];
+  const verified = [];
+  let app;
+  try {
+    const seed = JSON.stringify({ gristbi_theme: 'dark', gristbi_palette: 'grist' });
+    app = await openAppearancePage(browser, origin, { url: '/__gfs.html?storage=' + encodeURIComponent(seed), framed: true, withLog: false, problems });
+    const { page, frame } = app;
+    // Le contexte de GFS rend le stockage : les choix gardés chez lui sont relus (thème sombre posé ; couleurs « Grist » choisies mais sans effet).
+    await frame.waitForFunction(() => document.documentElement.getAttribute('data-theme') === 'dark', null, { timeout: 15000 }).catch(() => {});
+    const state = await frame.evaluate(() => ({ theme: document.documentElement.getAttribute('data-theme'), palette: document.documentElement.getAttribute('data-palette'), kept: GristBI.appearance.ctl.palette(), lock: GristBI.appearance.ctl.lock() }));
+    if (state.theme !== 'dark') problems.push('hébergé : le thème gardé chez GFS n\'est pas relu (data-theme = ' + JSON.stringify(state.theme) + ')');
+    if (state.palette !== null) problems.push('hébergé : data-palette est posé alors que GFS pose l\'ambiance (« ' + state.palette + ' »)');
+    if (state.kept !== 'grist' || state.lock !== 'gfs') problems.push('hébergé : choix « Grist » non gardé ou verrou absent : ' + JSON.stringify(state));
+    await frame.click('#open-settings');
+    await frame.waitForSelector('#settings-modal .settings-modal-content', { state: 'visible' });
+    const ui = await frame.evaluate(() => ({
+      disabled: Array.from(document.querySelectorAll('input[name="settings-palette"]')).map((r) => r.disabled),
+      note: (() => { const el = document.getElementById('settings-palette-lock'); return el && !el.hidden ? el.textContent : null; })(),
+      theme: (document.querySelector('input[name="settings-theme"]:checked') || {}).value || null,
+      unsaved: (() => { const el = document.getElementById('settings-appearance-unsaved'); return !!el && !el.hidden; })(),
+    }));
+    if (!ui.disabled.every(Boolean) || ui.disabled.length !== 2) problems.push('hébergé : les radios des couleurs ne sont pas grisés : ' + JSON.stringify(ui.disabled));
+    if (!ui.note || !/GFS/.test(ui.note)) problems.push('hébergé : la phrase du verrou ne nomme pas GFS : ' + JSON.stringify(ui.note));
+    if (ui.theme !== 'dark') problems.push('hébergé : le radio du thème n\'est pas sur « Sombre » : ' + ui.theme);
+    // Le thème, lui, vaut : « Clair » part chez GFS (`stockage.ecrire`), « Automatique » retire la clé (valeur null).
+    await frame.click('label:has(input[name="settings-theme"][value="light"])');
+    await frame.waitForTimeout(300);
+    await frame.click('label:has(input[name="settings-theme"][value="system"])');
+    await frame.waitForTimeout(300);
+    const calls = await page.evaluate(() => window.__calls.filter((c) => c.nom === 'stockage.ecrire'));
+    const writes = calls.map((c) => c.args);
+    if (!writes.some((w) => w && w.cle === 'gristbi_theme' && w.valeur === 'light')) problems.push('hébergé : « Clair » n\'est pas écrit chez GFS : ' + JSON.stringify(writes));
+    if (!writes.some((w) => w && w.cle === 'gristbi_theme' && w.valeur === null)) problems.push('hébergé : « Automatique » ne retire pas la clé chez GFS : ' + JSON.stringify(writes));
+    if (writes.some((w) => w && w.cle === 'gristbi_palette')) problems.push('hébergé : une écriture des couleurs est partie sans que la personne les ait choisies : ' + JSON.stringify(writes));
+    const attrAfter = await frame.evaluate(() => document.documentElement.getAttribute('data-theme'));
+    if (attrAfter !== null) problems.push('hébergé : « Automatique » laisse data-theme = ' + attrAfter);
+    if (await frame.evaluate(() => { const el = document.getElementById('settings-appearance-unsaved'); return !!el && !el.hidden; })) problems.push('hébergé : la phrase « ne survivra pas » est affichée alors que GFS garde le choix');
+    verified.push('hébergé par un faux GFS : thème relu de son espace, « Grist » grisé avec la phrase (GFS), choix gardé sans effet, « Clair » puis « Automatique » écrits par `stockage.ecrire` (valeur null pour la clé retirée)');
+  } catch (e) {
+    problems.push('exception du scénario : ' + String(e && e.message || e).split('\n')[0]);
+  } finally {
+    if (app) await app.context.close();
+  }
+  return { problems, verified };
+}
+
 (async () => {
   const server = await startServer();
   const origin = 'http://127.0.0.1:' + server.address().port;
@@ -3034,6 +3466,13 @@ async function shapeScenario(browser, origin, { framed }) {
     if (process.env.TEST_BROWSER_ONLY === 'windows') {
       report('formes d\'ambiance des fenêtres et du panneau (page directe)', await shapeScenario(browser, origin, { framed: false }), { violations: 'aucune erreur de console' });
       report('formes d\'ambiance des fenêtres et du panneau (cadre isolé)', await shapeScenario(browser, origin, { framed: true }), { violations: 'aucune erreur de console' });
+      await browser.close(); server.close(); process.exit(failed ? 1 : 0);
+    }
+    // `TEST_BROWSER_ONLY=appearance` : seulement Réglages > Thème et couleurs (lot 3 de l'habillage GFS). Jamais pour fusionner.
+    if (process.env.TEST_BROWSER_ONLY === 'appearance') {
+      report('thème et couleurs (page directe)', await appearanceScenario(browser, origin, { framed: false }), { violations: 'aucune erreur de console' });
+      report('thème et couleurs (cadre isolé)', await appearanceScenario(browser, origin, { framed: true }), { violations: 'aucune erreur de console' });
+      report('thème et couleurs, hébergé par un faux GFS', await appearanceHostedScenario(browser, origin), { violations: 'aucune erreur de console' });
       await browser.close(); server.close(); process.exit(failed ? 1 : 0);
     }
     // `TEST_BROWSER_ONLY=suggest` : seulement les scénarios des suggestions sur tout le document, pour travailler leur étape. Jamais pour fusionner.
@@ -3079,6 +3518,10 @@ async function shapeScenario(browser, origin, { framed }) {
     // Les formes d'une ambiance de GFS sur les fenêtres (Réglages, kit) et le panneau latéral (Lot 2 de « Aligner l'habillage sur GFS », 03/12/2026).
     report('formes d\'ambiance des fenêtres et du panneau (page directe)', await shapeScenario(browser, origin, { framed: false }), { violations: 'aucune erreur de console' });
     report('formes d\'ambiance des fenêtres et du panneau (cadre isolé)', await shapeScenario(browser, origin, { framed: true }), { violations: 'aucune erreur de console' });
+    // Réglages > Thème et couleurs (lot 3 de « Aligner l'habillage sur GFS », 03/12/2026) : vrais clics, matrice des priorités face aux thèmes de Grist, contrastes, verrous.
+    report('thème et couleurs (page directe) : vrais clics, rechargement, matrice des priorités, contrastes, verrou par un style', await appearanceScenario(browser, origin, { framed: false }), { violations: 'aucune erreur de console' });
+    report('thème et couleurs (cadre isolé) : stockage fermé dit, mêmes jetons et contrastes', await appearanceScenario(browser, origin, { framed: true }), { violations: 'aucune erreur de console' });
+    report('thème et couleurs, hébergé par un faux GFS : « Grist » grisé, thème écrit chez GFS', await appearanceHostedScenario(browser, origin), { violations: 'aucune erreur de console' });
     // `TEST_BROWSER_QUICK=1` : seulement les deux scénarios ci-dessus (page directe, cadre isolé), pour travailler une étape sans rejouer le reste. Jamais pour fusionner.
     if (process.env.TEST_BROWSER_QUICK) { await browser.close(); server.close(); process.exit(failed ? 1 : 0); }
 

@@ -25,6 +25,7 @@
   const refreshLayoutOptions = (...args) => parts.refreshLayoutOptions(...args);
   const refreshOpeningOptions = (...args) => parts.refreshOpeningOptions(...args);
   const refreshStyleOptions = (...args) => parts.refreshStyleOptions(...args);
+  const refreshAppearanceOptions = (...args) => parts.refreshAppearanceOptions(...args);
   const scheduleSave = (...args) => parts.scheduleSave(...args);
   const ensureTileTables = (...args) => parts.ensureTileTables(...args);
   const ensureAllTileTables = (...args) => parts.ensureAllTileTables(...args);
@@ -209,6 +210,8 @@
     GristBI.styles.apply(state.dashStyle);
     GristBI.styles.applyOptions(state.dashStyleOptions);
     refreshStyleOptions(state.dashStyle, state.dashStyleOptions);
+    // Les couleurs « Grist » ne valent pas sous un style de tableau de bord (js/appearance.js) : la pose et le verrou suivent le style qui vient d'être posé.
+    refreshAppearanceOptions();
     // Balaie tout le document pour les attributs data-i18n-* (voir js/i18n.js) à CHAQUE rendu, pas
     // seulement au changement de langue : les boutons d'en-tête de tuile (buildTileElement) sont mis
     // en cache et jamais reconstruits tant que la tuile existe (voir juste en dessous), donc un
