@@ -136,6 +136,39 @@
     'settings.language.title': { fr: 'Langue', en: 'Language' },
     'settings.language.fr': { fr: 'Français', en: 'French' },
     'settings.language.en': { fr: 'Anglais', en: 'English' },
+    // --- Apparence de l'interface (js/appearance.js) : Thème et Couleurs, un choix personnel (même réglage que Publipostage+) ---
+    'appearance.title': { fr: 'Apparence de l’interface', en: 'Interface appearance' },
+    'appearance.hint': {
+      fr: 'Votre choix, pour ce navigateur : il n’est pas enregistré avec le tableau de bord. Les graphiques gardent la palette du tableau de bord.',
+      en: 'Your choice, for this browser: it is not saved with the dashboard. Charts keep the dashboard’s palette.'
+    },
+    'appearance.theme.title': { fr: 'Thème', en: 'Theme' },
+    'appearance.theme.system': { fr: 'Automatique', en: 'Automatic' },
+    'appearance.theme.light': { fr: 'Clair', en: 'Light' },
+    'appearance.theme.dark': { fr: 'Sombre', en: 'Dark' },
+    'appearance.theme.hint': {
+      fr: '« Automatique » reprend le thème de Grist, à défaut celui de votre système.',
+      en: '“Automatic” follows Grist’s theme, or your system’s when Grist doesn’t say.'
+    },
+    'appearance.palette.title': { fr: 'Couleurs', en: 'Colours' },
+    'appearance.palette.factory': { fr: 'Grist Factory', en: 'Grist Factory' },
+    'appearance.palette.grist': { fr: 'Grist', en: 'Grist' },
+    'appearance.palette.hint': {
+      fr: '« Grist Factory » garde nos couleurs. « Grist » suit votre instance de Grist au plus près : ses gris, son vert, l’angle de ses boutons et sa police.',
+      en: '“Grist Factory” keeps our colours. “Grist” follows your Grist instance as closely as possible: its greys, its green, its button corners and its font.'
+    },
+    'appearance.palette.lockGfs': {
+      fr: 'Dans Grist Factory Suite, les couleurs sont celles de l’ambiance choisie dans GFS : ce choix ne change rien tant qu’elle est posée.',
+      en: 'Inside Grist Factory Suite the colours are those of the ambiance chosen in GFS: this choice changes nothing while one is applied.'
+    },
+    'appearance.palette.lockStyle': {
+      fr: 'Le style « {style} » des tuiles pose ses propres couleurs : ce choix ne change rien tant qu’il est actif. Repassez au style Standard pour suivre Grist.',
+      en: 'The “{style}” tile style sets its own colours: this choice changes nothing while it is active. Go back to the Standard style to follow Grist.'
+    },
+    'appearance.unsaved': {
+      fr: 'Ce choix s’applique, mais votre navigateur n’a pas pu le garder : il ne survivra pas au rechargement.',
+      en: 'This choice applies, but your browser could not keep it: it will not survive a reload.'
+    },
     // --- Style global des tuiles (js/styles.js, css/dash-styles.css) ---
     'style.title': { fr: 'Style des tuiles', en: 'Tile style' },
     'style.hint': {

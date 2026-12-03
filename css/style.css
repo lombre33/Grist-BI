@@ -1580,6 +1580,130 @@ td.pivot-cell:not(.pivot-cell-empty):not(.pivot-total-cell):hover { background: 
   }
 }
 
+/* Les deux thèmes de couleurs (Réglages > Apparence de l'interface > Couleurs, `gristbi_palette`, js/appearance.js ; `data-palette="grist"` sur <html> quand « Grist » est choisi, rien pour « Grist Factory » ;
+   même réglage que Publipostage+ : css/style.css de ce widget frère) :
+   - « Grist Factory », au départ, garde NOS couleurs (les jetons plus haut) ; seul son MODE clair ou sombre suit Grist, ou le choix de la personne (blocs plus haut) ;
+   - « Grist » suit l'instance de Grist au plus près : les jetons lisent le thème que Grist envoie au widget (`--grist-theme-*`, `data-grist-appearance`, posés sur <html> par grist-plugin-api.js, que Grist remplit
+     avant d'afficher le cadre) - plan de travail, surfaces, bordures, texte, l'accent vert -, avec en repli la valeur de Grist relevée (hors Grist, ou si une variable manque) ; l'angle des boutons et des champs et la
+     police de l'interface sont aussi les siens. Les graphiques gardent la palette du tableau de bord, les états (succès, erreur, avertissement) leurs couleurs.
+   Seulement SANS style de tableau de bord (`:where(:not([data-dash-style]))`, comme les valeurs exactes de la charte plus haut) : un style pose ses propres couleurs, et js/appearance.js ne pose pas `data-palette` sous un style
+   ni sous GFS (l'ambiance choisie chez GFS pose ses jetons en ligne sur <html> et passe devant) ; cette garde est la deuxième sécurité (ceinture et bretelles).
+   Un jeton ne prend de Grist que ce qui garde 4,5:1 avec tout ce qu'on pose dessus (dev-tests/test-browser.js, scénario « apparence », le mesure dans les trois thèmes de Grist : GristLight, GristDark, HighContrastLight) :
+   - le texte discret n'est JAMAIS le `secondary` de Grist (3,09:1 sur son blanc) : 75 % du texte de Grist fondu dans le fond de la surface ; le texte secondaire en prend 85 % ;
+   - le fond creusé n'est qu'à 40 % du survol de Grist (`control-secondary-hover-bg`), fondu dans sa surface ;
+   - l'accent n'est PAS le vert `primary` de Grist (2,71:1 sous du texte blanc) mais la couleur du bouton principal de l'instance (`control-primary-bg`) ramenée à 4,56:1 sous du blanc (5,25:1 pour l'encre) SI ELLE Y TENAIT MOINS (le bloc
+     `@supports` plus bas), sinon son `primary-dim` ; en sombre `primary-emphasis` pour le texte et les icônes d'accent.
+   Ces jetons ne s'appliquent que lorsque le mode AFFICHÉ est celui de Grist ; sinon (choix explicite de l'autre thème) l'app prend les valeurs de Grist relevées dans ce mode : le vert ci-dessous est posé en dur pour chaque
+   mode, puis lu chez Grist quand Grist a dit le même mode. `--bi-grist-*` : un mélange (`color-mix`) dont une variable de Grist manque est invalide, et `var(--bi-grist-muted, <valeur de l'app>)` retombe alors sur la valeur de l'app.
+   Les blocs sombres de la requête média ont leur jumeau (mêmes valeurs) pour le choix de la personne et le mode de Grist, comme plus haut (dev-tests/test-styles.js). */
+:root[data-palette="grist"][data-grist-appearance="light"]:not([data-theme="dark"]):where(:not([data-dash-style])) {
+  --bg: var(--grist-theme-page-bg, #f4f6fa);
+  --surface: var(--grist-theme-bg-default, #ffffff);
+  --bi-grist-sunken: color-mix(in srgb, var(--grist-theme-control-secondary-hover-bg) 40%, var(--grist-theme-bg-default));
+  --surface-sunken: var(--bi-grist-sunken, #eef1f6);
+  --border: var(--grist-theme-decoration-secondary, #dde2ea);
+  --border-strong: var(--grist-theme-decoration, #c3cad6);
+  --text: var(--grist-theme-body, #1b2430);
+  --bi-grist-secondary: color-mix(in srgb, var(--grist-theme-body) 85%, var(--grist-theme-bg-default));
+  --text-secondary: var(--bi-grist-secondary, #4f5b6f);
+  --bi-grist-muted: color-mix(in srgb, var(--grist-theme-body) 75%, var(--grist-theme-bg-default));
+  --text-muted: var(--bi-grist-muted, #5f6b7e);
+}
+:root[data-palette="grist"][data-grist-appearance="dark"]:not([data-theme="light"]):where(:not([data-dash-style])) {
+  --bg: var(--grist-theme-page-bg, #171b23);
+  --surface: var(--grist-theme-bg-default, #1e2430);
+  --bi-grist-sunken: color-mix(in srgb, var(--grist-theme-control-secondary-hover-bg) 40%, var(--grist-theme-bg-default));
+  --surface-sunken: var(--bi-grist-sunken, #262e3c);
+  --border: var(--grist-theme-decoration-secondary, #323b4b);
+  --border-strong: var(--grist-theme-decoration, #465166);
+  --text: var(--grist-theme-body, #e7ecf5);
+  --bi-grist-secondary: color-mix(in srgb, var(--grist-theme-body) 85%, var(--grist-theme-bg-default));
+  --text-secondary: var(--bi-grist-secondary, #b0bacb);
+  --bi-grist-muted: color-mix(in srgb, var(--grist-theme-body) 75%, var(--grist-theme-bg-default));
+  --text-muted: var(--bi-grist-muted, #9aa6bb);
+}
+
+/* « Grist » : l'accent vert. Clair d'abord (les valeurs de GristLight), puis le mode sombre sous ses trois entrées (le choix de la personne, Grist, le système : jumeaux), puis ce que Grist dit lui-même quand son mode est celui qu'on
+   affiche. Contrastes : texte blanc sur `--accent-solid` 5,77:1 (clair) et 5,32:1 (sombre), survol plus foncé donc plus contrasté ; `--accent` et `--accent-ink` 4,5:1 au moins sur la surface, le plan de travail, le fond creusé et
+   `--accent-soft`. `--on-accent` reste celui du rendu Standard (#ffffff dans les deux modes : blocs « Standard » plus haut). */
+:root[data-palette="grist"]:where(:not([data-dash-style])) {
+  /* Les cases, les boutons radio et les curseurs natifs prennent le vert aussi. */
+  accent-color: var(--accent);
+  --accent: #007548;
+  --accent-solid: #007548;
+  --accent-solid-hover: #005c39;
+  --accent-ink: #007548;
+  --accent-soft: #dcf4eb;
+  --accent-soft-border: #aee4d0;
+}
+:root[data-palette="grist"]:where([data-theme="dark"], [data-grist-appearance="dark"]:not([data-theme="light"])):where(:not([data-dash-style])) {
+  --accent: #13d78d;
+  --accent-solid: #157a54;
+  --accent-solid-hover: #106243;
+  --accent-ink: #13d78d;
+  --accent-soft: #2f4748;
+  --accent-soft-border: #276656;
+}
+@media (prefers-color-scheme: dark) {
+  :root[data-palette="grist"]:where(:not([data-theme]):not([data-grist-appearance])):where(:not([data-dash-style])) {
+    --accent: #13d78d;
+    --accent-solid: #157a54;
+    --accent-solid-hover: #106243;
+    --accent-ink: #13d78d;
+    --accent-soft: #2f4748;
+    --accent-soft-border: #276656;
+  }
+}
+:root[data-palette="grist"][data-grist-appearance="light"]:not([data-theme="dark"]):where(:not([data-dash-style])) {
+  --bi-grist-solid-hover: color-mix(in srgb, var(--grist-theme-primary-dim) 80%, #000);
+  --bi-grist-accent-border: color-mix(in srgb, var(--grist-theme-primary) 35%, var(--grist-theme-bg-default));
+  --accent: var(--grist-theme-primary-dim, #007548);
+  --accent-solid: var(--grist-theme-primary-dim, #007548);
+  --accent-solid-hover: var(--bi-grist-solid-hover, #005c39);
+  --accent-ink: var(--grist-theme-primary-dim, #007548);
+  --accent-soft: var(--grist-theme-token-selection-opaque, #dcf4eb);
+  --accent-soft-border: var(--bi-grist-accent-border, #aee4d0);
+}
+:root[data-palette="grist"][data-grist-appearance="dark"]:not([data-theme="light"]):where(:not([data-dash-style])) {
+  --bi-grist-solid-hover: color-mix(in srgb, var(--grist-theme-primary-dim) 80%, #000);
+  --bi-grist-accent-border: color-mix(in srgb, var(--grist-theme-primary) 40%, var(--grist-theme-bg-default));
+  --accent: var(--grist-theme-primary-emphasis, #13d78d);
+  --accent-solid: var(--grist-theme-primary-dim, #157a54);
+  --accent-solid-hover: var(--bi-grist-solid-hover, #106243);
+  --accent-ink: var(--grist-theme-primary-emphasis, #13d78d);
+  --accent-soft: var(--grist-theme-token-selection-opaque, #2f4748);
+  --accent-soft-border: var(--bi-grist-accent-border, #276656);
+}
+/* « Grist » : la couleur du bouton principal de l'instance (`--grist-theme-control-primary-bg`, celle que Grist applique à son propre bouton « Ajouter » : app/client/ui/AddNewButton.ts), LUE TELLE QUELLE sauf si elle ne tient pas
+   le contraste : deux plafonds de luminance relative (`y` en XYZ), la teinte gardée, une couleur déjà plus sombre ne bouge pas (exactement la même) :
+   - le bouton plein (`--accent-solid`, texte blanc dessus) : 0,18, soit 4,56:1 sous du blanc, le plus clair que permette 4,5:1 ;
+   - l'encre et l'icône d'accent (`--accent`, `--accent-ink`) : 0,15 (5,25:1 sous du blanc), qui laisse aussi 4,5:1 sur le fond teinté (`--accent-soft`) et le fond creusé.
+   Les survols sont leur couleur à 80 % de noir. En sombre l'encre reste `primary-emphasis`. Valeurs en dur : seulement en repli, si la variable manque (hors de Grist) ; un navigateur qui ne lit pas `color(from ...)` (Firefox avant 128)
+   garde les blocs ci-dessus (`primary-dim`). */
+@supports (color: color(from red xyz-d65 x y z)) {
+  :root[data-palette="grist"][data-grist-appearance="light"]:not([data-theme="dark"]):where(:not([data-dash-style])) {
+    --bi-grist-fill: color(from color(from var(--grist-theme-control-primary-bg) xyz-d65 calc(x * min(1, 0.18 / y)) calc(y * min(1, 0.18 / y)) calc(z * min(1, 0.18 / y))) srgb r g b);
+    --bi-grist-fill-hover: color-mix(in srgb, var(--bi-grist-fill) 80%, #000);
+    --bi-grist-ink: color(from color(from var(--grist-theme-control-primary-bg) xyz-d65 calc(x * min(1, 0.15 / y)) calc(y * min(1, 0.15 / y)) calc(z * min(1, 0.15 / y))) srgb r g b);
+    --accent: var(--bi-grist-ink, var(--grist-theme-primary-dim, #007548));
+    --accent-solid: var(--bi-grist-fill, var(--grist-theme-primary-dim, #007548));
+    --accent-solid-hover: var(--bi-grist-fill-hover, var(--bi-grist-solid-hover, #005c39));
+    --accent-ink: var(--bi-grist-ink, var(--grist-theme-primary-dim, #007548));
+  }
+  :root[data-palette="grist"][data-grist-appearance="dark"]:not([data-theme="light"]):where(:not([data-dash-style])) {
+    --bi-grist-fill: color(from color(from var(--grist-theme-control-primary-bg) xyz-d65 calc(x * min(1, 0.18 / y)) calc(y * min(1, 0.18 / y)) calc(z * min(1, 0.18 / y))) srgb r g b);
+    --bi-grist-fill-hover: color-mix(in srgb, var(--bi-grist-fill) 80%, #000);
+    --accent-solid: var(--bi-grist-fill, var(--grist-theme-primary-dim, #157a54));
+    --accent-solid-hover: var(--bi-grist-fill-hover, var(--bi-grist-solid-hover, #106243));
+  }
+}
+/* « Grist » : l'angle des boutons et des champs (`control-border-radius`, 4 px) et la police de l'interface (`font-family`) sont ceux de Grist, nos valeurs en repli ; sans Grist, rien ne change. */
+:root[data-palette="grist"][data-grist-appearance]:where(:not([data-dash-style])) {
+  --radius-btn: var(--grist-theme-control-border-radius, var(--radius-sm));
+  --radius-input: var(--grist-theme-control-border-radius, var(--radius-sm));
+  --font-ui: var(--grist-theme-font-family, system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif);
+}
+
 /* ==========================================================================================
    Panneau « Ajouter / Modifier une visualisation » (audit UI/UX du 18/11/2026, lot 2)
    ------------------------------------------------------------------------------------------

@@ -5,7 +5,7 @@
 # (NODE_PATH est pris sur `npm root -g` s'il n'est pas déjà posé) ; leur absence est un ÉCHEC, jamais un essai « sauté ».
 set -e
 cd "$(dirname "$0")/.."
-for t in test-data test-styles test-layouts test-safe-html test-loader test-csp test-audit test-internal-pages test-config-names test-config-birth test-start-table test-view-default test-table-graph test-boot-reads test-linked-columns test-tile-tables test-advice test-advice-names test-advice-insights test-advice-types test-advice-types-time-grid test-advice-complete test-advice-column test-advice-join test-advice-tables test-welcome-tables test-column-tables test-advice-pages test-advice-quality test-graphique test-graphique-dessin test-comments test-comment-tags; do
+for t in test-data test-styles test-layouts test-safe-html test-loader test-csp test-audit test-internal-pages test-config-names test-config-birth test-start-table test-view-default test-table-graph test-boot-reads test-linked-columns test-tile-tables test-advice test-advice-names test-advice-insights test-advice-types test-advice-types-time-grid test-advice-complete test-advice-column test-advice-join test-advice-tables test-welcome-tables test-column-tables test-advice-pages test-advice-quality test-graphique test-graphique-dessin test-comments test-comment-tags test-appearance; do
   echo "== $t"
   node "dev-tests/$t.js"
 done

@@ -13,6 +13,9 @@
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-eval' 'wasm-unsafe-eval' 'sha256-32b09qgfkzdc6GLAfiouEFY+XmfAMUxoerF0iSh3O/w=' https:; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https: blob: data:; object-src 'none'; base-uri 'none'; form-action 'none'" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
 <title>Grist BI Dashboard (POC)</title>
+<!-- Apparence (js/appearance.js) : le thème et les couleurs CHOISIS par la personne (Réglages > Apparence de l'interface) sont posés sur <html> (`data-theme`, `data-palette`) AVANT le premier dessin, sinon la
+     page s'afficherait dans l'autre apparence puis basculerait. Aucune dépendance : seul fichier chargé ici. -->
+<script src="js/appearance.js"></script>
 <script src="https://docs.getgrist.com/grist-plugin-api.js"></script>
 <!-- ECharts embarqué localement (js/vendor/echarts/, Apache-2.0) plutôt que chargé depuis un CDN
      externe : un réseau qui filtre/bloque cdnjs.cloudflare.com sert une page HTML à la place du
@@ -322,6 +325,34 @@
             </span>
           </label>
         </div>
+      </div>
+      <!-- Apparence de l'interface (js/appearance.js) : Thème et Couleurs, un choix PERSONNEL de la personne (jamais enregistré avec le tableau de bord, contrairement au style des tuiles) :
+           retenu dans son navigateur, ou chez GFS quand il héberge le widget. Les radios sont câblées par js/main.js (refreshAppearanceOptions) ; « Grist » est grisé sous GFS et sous un
+           style de tableau de bord autre que Standard (la phrase dessous dit pourquoi). Même réglage que Publipostage+ (clés `gristbi_theme`/`gristbi_palette`). -->
+      <div class="settings-section settings-appearance" id="settings-appearance-section">
+        <h4 id="settings-appearance-title" data-i18n="appearance.title">Apparence de l’interface</h4>
+        <p class="settings-hint" data-i18n="appearance.hint">Votre choix, pour ce navigateur : il n’est pas enregistré avec le tableau de bord. Les graphiques gardent la palette du tableau de bord.</p>
+        <div class="settings-appearance-grid">
+          <div class="settings-subsection">
+            <p class="style-extra-title" id="settings-theme-title" data-i18n="appearance.theme.title">Thème</p>
+            <div class="settings-radio-row" role="radiogroup" aria-labelledby="settings-theme-title">
+              <label><input type="radio" name="settings-theme" value="system"><span data-i18n="appearance.theme.system">Automatique</span></label>
+              <label><input type="radio" name="settings-theme" value="light"><span data-i18n="appearance.theme.light">Clair</span></label>
+              <label><input type="radio" name="settings-theme" value="dark"><span data-i18n="appearance.theme.dark">Sombre</span></label>
+            </div>
+            <p class="settings-hint" data-i18n="appearance.theme.hint">« Automatique » reprend le thème de Grist, à défaut celui de votre système.</p>
+          </div>
+          <div class="settings-subsection">
+            <p class="style-extra-title" id="settings-palette-title" data-i18n="appearance.palette.title">Couleurs</p>
+            <div class="settings-radio-row" role="radiogroup" aria-labelledby="settings-palette-title">
+              <label><input type="radio" name="settings-palette" value="factory"><span data-i18n="appearance.palette.factory">Grist Factory</span></label>
+              <label><input type="radio" name="settings-palette" value="grist"><span data-i18n="appearance.palette.grist">Grist</span></label>
+            </div>
+            <p class="settings-hint" data-i18n="appearance.palette.hint">« Grist Factory » garde nos couleurs. « Grist » suit votre instance de Grist au plus près : ses gris, son vert, l’angle de ses boutons et sa police.</p>
+            <p class="settings-hint" id="settings-palette-lock" role="status" hidden></p>
+          </div>
+        </div>
+        <p class="settings-hint" id="settings-appearance-unsaved" role="status" data-i18n="appearance.unsaved" hidden>Ce choix s’applique, mais votre navigateur n’a pas pu le garder : il ne survivra pas au rechargement.</p>
       </div>
       <!-- Bas de la fenêtre : Langue (choix personnel) et Crédits côte à côte quand la fenêtre est large (le menu est horizontal,
            retour d'Antoine du 18/11/2026 : « super étroit, plutôt un rectangle à l'horizontale »), l'un sous l'autre sinon. -->
