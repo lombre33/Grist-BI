@@ -30,7 +30,7 @@
   --border: #dde2ea;
   --border-strong: #c3cad6;
   --text: #1b2430;
-  --text-secondary: #434d5e;
+  --text-secondary: #4f5b6f;
   /* #5f6b7e (5,4:1 sur --surface, 4,8:1 sur --surface-sunken) : le gris de texte de la charte GFS. Texte d'aide, libellés
      et compteurs sont lus en 12 px ou moins, sous le seuil AA de 4,5:1 (audit UI/UX du 18/11/2026). */
   --text-muted: #5f6b7e;
@@ -1486,7 +1486,7 @@ td.pivot-cell:not(.pivot-cell-empty):not(.pivot-total-cell):hover { background: 
   --border: #323b4b;
   --border-strong: #465166;
   --text: #e7ecf5;
-  --text-secondary: #c0c9d8;
+  --text-secondary: #b0bacb;
   --text-muted: #9aa6bb;
   --accent: #5b91f5;
   --on-accent: #0b0d12;
@@ -1521,7 +1521,7 @@ td.pivot-cell:not(.pivot-cell-empty):not(.pivot-total-cell):hover { background: 
     --border: #323b4b;
     --border-strong: #465166;
     --text: #e7ecf5;
-    --text-secondary: #c0c9d8;
+    --text-secondary: #b0bacb;
     --text-muted: #9aa6bb;
     --accent: #5b91f5;
     --on-accent: #0b0d12;

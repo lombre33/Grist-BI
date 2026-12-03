@@ -224,7 +224,8 @@ async function parite(page, tuiles, titre, echecs) {
         const base = `/tmp/parite-${nom.replace(/\W+/g, '_')}`;
         fs.writeFileSync(`${base}-bi.png`, Buffer.from(c.urlBI.split(',')[1], 'base64'));
         fs.writeFileSync(`${base}-module.png`, Buffer.from(c.urlModule.split(',')[1], 'base64'));
-        console.error(JSON.stringify(r.optionBI).slice(0, 500), '\n', JSON.stringify(r.optionModule).slice(0, 500));
+        const bigint = (_k, v) => (typeof v === 'bigint' ? Number(v) : v); // DuckDB rend des BigInt : sans cela le compte rendu d'un échec lève lui-même
+        console.error(JSON.stringify(r.optionBI, bigint).slice(0, 500), '\n', JSON.stringify(r.optionModule, bigint).slice(0, 500));
       }
     }
   }
