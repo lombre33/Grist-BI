@@ -294,7 +294,7 @@
       // Table lue par la tuile (lot 2 de « colonnes de toutes les tables ») : un badge dans l'en-tête seulement quand ce n'est pas la table de
       // travail du rapport ; `⚠` et une infobulle quand elle n'a pas pu être lue (la tuile n'a alors aucune ligne). Relu à chaque rendu : la
       // table se lit à la demande (`ensureTileTables`) et le badge suit son état.
-      const tableEl = el.querySelector('.tile-table');
+      const tableEl = el.querySelector('.tile-source-table');
       if (tableEl) {
         const table = GristBI.data.tileTable(tile, state);
         const status = GristBI.data.tableRowsStatus(state, table);
@@ -633,7 +633,7 @@
     // langue seul ne repasserait jamais ici — c'est GristBI.i18n.applyTranslations(), appelé à
     // chaque render(), qui retrouve ces boutons par leurs attributs et les corrige sans
     // reconstruction (voir le commentaire en tête de render()).
-    const header = `<div class="tile-header"><span class="tile-title" title="${escapeHtml(GristBI.i18n.tileTitle(tile))}">${escapeHtml(GristBI.i18n.tileTitle(tile))}</span><span class="tile-table" hidden></span>
+    const header = `<div class="tile-header"><span class="tile-title" title="${escapeHtml(GristBI.i18n.tileTitle(tile))}">${escapeHtml(GristBI.i18n.tileTitle(tile))}</span><span class="tile-source-table" hidden></span>
         ${preview ? '' : `<span class="tile-actions">
           <button class="tile-move-left edit-only" type="button" data-i18n-aria="tile.moveLeft" data-i18n-title="tile.moveLeft" aria-label="${escapeHtml(t('tile.moveLeft'))}" title="${escapeHtml(t('tile.moveLeft'))}">${icon('chevronLeft')}</button>
           <button class="tile-move-right edit-only" type="button" data-i18n-aria="tile.moveRight" data-i18n-title="tile.moveRight" aria-label="${escapeHtml(t('tile.moveRight'))}" title="${escapeHtml(t('tile.moveRight'))}">${icon('chevronRight')}</button>

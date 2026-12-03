@@ -353,7 +353,13 @@ async function scenario(browser, origin, { name, url, framed }) {
       tiles: document.querySelectorAll('.tile').length,
       canvases: document.querySelectorAll('.tile canvas').length,
       tableRows: document.querySelectorAll('.tile table tr').length,
+      // Bug réel n°68 : la tuile Table plate portait `tile-table`, la classe du badge de table (pilule de 156 px, `border-radius: 999px`).
+      tableTile: (() => {
+        const el = document.querySelector('.tile[data-tile-id="t-table"]'); const bar = document.querySelector('.tile[data-tile-id="t-bar"]');
+        return el && bar ? { width: el.getBoundingClientRect().width, barWidth: bar.getBoundingClientRect().width, radius: getComputedStyle(el).borderRadius } : null;
+      })(),
     }));
+    if (!drawn.tableTile || drawn.tableTile.width < drawn.tableTile.barWidth * 0.9 || /999px/.test(drawn.tableTile.radius)) problems.push('tuile Table plate déformée (largeur/rayon) : ' + JSON.stringify(drawn.tableTile));
     if (drawn.tiles < 4) problems.push('tuiles posées : ' + drawn.tiles + ' au lieu de 4');
     if (drawn.canvases < 2) problems.push('graphiques dessinés : ' + drawn.canvases + ' au lieu de 2 (barres et camembert)');
     if (drawn.tableRows < 2) problems.push('table plate sans ligne');
@@ -1036,13 +1042,13 @@ async function scenario(browser, origin, { name, url, framed }) {
         await GristBI.charts.whenSettled();
         const tile = GristBI.store.getState().tiles.find((tl) => tl.table === 'Clients');
         const el = document.querySelector('.tile[data-tile-id="' + tile.id + '"]');
-        const badge = el.querySelector('.tile-table');
+        const badge = el.querySelector('.tile-source-table');
         const chartEl = el.querySelector('.tile-chart');
         const inst = chartEl && window.echarts ? echarts.getInstanceByDom(chartEl) : null;
         const opt = inst ? inst.getOption() : null;
         const names = opt ? [].concat((opt.xAxis && opt.xAxis[0] && opt.xAxis[0].data) || []).map(String).sort() : null;
         const values = opt && opt.series && opt.series[0] ? opt.series[0].data.map((d) => (d && typeof d === 'object' ? d.value : d)) : null;
-        const other = document.querySelector('.tile[data-tile-id="v1"] .tile-table');
+        const other = document.querySelector('.tile[data-tile-id="v1"] .tile-source-table');
         return { id: tile.id, badge: badge && !badge.hidden ? badge.textContent : '', otherBadge: other ? !other.hidden : null, names, values, formTable: GristBI.mainParts.S.formTable, panel: document.getElementById('tile-panel').hidden };
       });
       if (clientsTile.badge !== 'Clients') problems.push('une tuile, sa table : le badge de la tuile vaut « ' + clientsTile.badge + ' » au lieu de « Clients »');
@@ -1130,7 +1136,7 @@ async function scenario(browser, origin, { name, url, framed }) {
     const bad = await frame.evaluate(async () => {
       await GristBI.charts.whenSettled();
       const st = GristBI.store.getState();
-      const badge = document.querySelector('.tile[data-tile-id="c1"] .tile-table');
+      const badge = document.querySelector('.tile[data-tile-id="c1"] .tile-source-table');
       const dialog = document.getElementById('pp-dialog-modal');
       return {
         status: GristBI.data.tableRowsStatus(st, 'Clients'),
@@ -1812,7 +1818,7 @@ async function suggestScenario(browser, origin, { framed }) {
         const added = st.tiles.filter((tl) => tl.table === 'Activite');
         const active = document.activeElement;
         const el = added[0] ? document.querySelector('.tile[data-tile-id="' + added[0].id + '"]') : null;
-        const badge = el && el.querySelector('.tile-table');
+        const badge = el && el.querySelector('.tile-source-table');
         return {
           tiles: st.tiles.length, added: added.length, read: Array.isArray(st.tableRows.Activite), loads: (window.__gristStubFetches || {}).Activite || 0,
           badge: badge && !badge.hidden ? badge.textContent : '', rows: added[0] ? GristBI.data.rowsForTile(added[0], st).length : -1,
@@ -1957,7 +1963,7 @@ async function welcomeScenario(browser, origin, { framed }) {
       const after = await frame.evaluate(() => {
         const st = GristBI.store.getState();
         const el = st.tiles[0] ? document.querySelector('.tile[data-tile-id="' + st.tiles[0].id + '"]') : null;
-        const badge = el && el.querySelector('.tile-table');
+        const badge = el && el.querySelector('.tile-source-table');
         return {
           tiles: st.tiles.length, table: st.tiles[0] ? st.tiles[0].table : null, read: Array.isArray(st.tableRows.Activite),
           rows: st.tiles[0] ? GristBI.data.rowsForTile(st.tiles[0], st).length : -1,
@@ -2145,7 +2151,7 @@ async function columnTableScenario(browser, origin, { framed }) {
         const added = st.tiles.filter((tl) => tl.table === 'Activite');
         const active = document.activeElement;
         const el = added[0] ? document.querySelector('.tile[data-tile-id="' + added[0].id + '"]') : null;
-        const badge = el && el.querySelector('.tile-table');
+        const badge = el && el.querySelector('.tile-source-table');
         return {
           tiles: st.tiles.length, added: added.length, reads: added[0] ? JSON.stringify(added[0]).indexOf('Equipe') !== -1 : false,
           rows: added[0] ? GristBI.data.rowsForTile(added[0], st).length : -1, loads: (window.__gristStubFetches || {}).Activite || 0,
