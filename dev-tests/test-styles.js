@@ -439,6 +439,11 @@ const ALL = ['standard'].concat(NEW_STYLES);
   // --- 4. CSS : jetons clair/sombre complets, contrastes, accord avec le kit et avec le rendu standard -------------------------
   const dashRules = parseCssRules(read('css', 'dash-styles.css'));
   const DARK = '@media (prefers-color-scheme: dark)';
+  // Le mode sombre est UN seul mode (consigne GFS 035) : le choix de la personne (`data-theme`), puis Grist (`data-grist-appearance`), puis le système.
+  // Le bloc de la requête média ne vaut que sans choix ni mode de Grist ; un bloc jumeau (mêmes valeurs) vaut pour le choix et pour Grist.
+  const NO_CHOICE = ':not([data-theme]):not([data-grist-appearance])';
+  const SYSTEM_ROOT = `:root:where(${NO_CHOICE})`;
+  const EXPLICIT = '[data-theme="dark"], [data-grist-appearance="dark"]:not([data-theme="light"])';
   const tokenBlock = (id, dark) => dashRules.find((r) => (dark ? r.media === DARK : r.media === null)
     && r.selector.includes(`.style-swatch[data-dash-style="${id}"]`));
   const COLOR_TOKENS = ['--bg', '--surface', '--surface-sunken', '--border', '--border-strong', '--text', '--text-secondary', '--text-muted', '--accent'];
@@ -480,10 +485,49 @@ const ALL = ['standard'].concat(NEW_STYLES);
   }
   assert.ok(/--dash-bw:\s*2px 0 0 0/.test(tokenBlock('editorial', false).decls['--dash-bw'] ? `--dash-bw: ${tokenBlock('editorial', false).decls['--dash-bw']}` : ''), 'editorial : un filet en tête de carte seulement');
 
+  // UN SEUL mode (consigne GFS 035) : aucune règle ne lit la requête média sans écarter le choix de la personne et le mode de Grist, et chaque bloc
+  // sombre de la requête média a un jumeau, mêmes valeurs, pour `data-theme="dark"` et `data-grist-appearance="dark"`. Sans cela, un Grist en sombre sur
+  // un système en clair (ou l'inverse) mêle les jetons d'une ambiance de GFS (posés d'après le mode de Grist) et ceux de cette feuille (d'après le système).
+  {
+    const sheets = { 'style.css': parseCssRules(read('css', 'style.css')), 'dash-styles.css': dashRules, 'layouts.css': parseCssRules(read('css', 'layouts.css')) };
+    // Liste de sélecteurs séparés par des virgules, SANS couper celles qu'une parenthèse enveloppe (`:where(a, b)`).
+    const splitSel = (sel) => {
+      const out = []; let depth = 0; let cur = '';
+      for (const ch of sel) {
+        if (ch === '(') depth++; else if (ch === ')') depth--;
+        if (ch === ',' && depth === 0) { out.push(cur.trim()); cur = ''; } else cur += ch;
+      }
+      out.push(cur.trim());
+      return out;
+    };
+    let pairs = 0;
+    for (const [file, rules] of Object.entries(sheets)) {
+      for (const r of rules.filter((x) => x.ctx.some((c) => /prefers-color-scheme/.test(c)))) {
+        assert.strictEqual(r.ctx.length, 1, `${file} : ${r.selector} — requête média imbriquée`);
+        assert.strictEqual(r.ctx[0], DARK, `${file} : ${r.selector} — seule la requête sombre est lue`);
+        for (const sel of splitSel(r.selector)) {
+          assert.ok(sel.includes(NO_CHOICE), `${file} : « ${sel} » lit le système SANS écarter le choix de la personne et le mode de Grist`);
+          const twin = sel.replace(NO_CHOICE, EXPLICIT);
+          const found = rules.find((x) => x.media === null && splitSel(x.selector).includes(twin));
+          assert.ok(found, `${file} : « ${sel} » n'a pas de jumeau pour le choix de la personne et le mode de Grist`);
+          const squash = (d) => Object.fromEntries(Object.entries(d).map(([k, v]) => [k, String(v).replace(/\s+/g, ' ').trim()])); // l'indentation d'une valeur sur plusieurs lignes ne compte pas
+          assert.deepStrictEqual(squash(found.decls), squash(r.decls), `${file} : « ${sel} » et son jumeau portent les mêmes valeurs`);
+          pairs++;
+        }
+      }
+    }
+    assert.ok(pairs >= 11, `jumeaux sombres vérifiés (${pairs})`);
+    // `:where()` garde la spécificité d'avant (celle de `:root`) : un style de tableau de bord (`:root[data-dash-style]`) l'emporte toujours sur les jetons de style.css.
+    assert.ok(!/:root:where\([^)]*\)\[/.test(read('css', 'style.css')), 'style.css : le mode se pose par :where(), jamais par un sélecteur plus spécifique');
+    // Et la page relit son thème quand Grist le change.
+    assert.ok(/attributeFilter: \[[^\]]*'data-grist-appearance'/.test(read('js', 'main.js')), 'js/main.js : le rendu est repris quand data-grist-appearance change');
+    console.log(`OK styles — UN seul mode : ${pairs} blocs sombres de la requête média, chacun avec son jumeau (choix de la personne, mode de Grist)`);
+  }
+
   // Console, toujours sombre : reprend les jetons que css/style.css ne définit que SOUS `prefers-color-scheme: dark`, avec les mêmes valeurs.
   {
     const base = parseCssRules(read('css', 'style.css'));
-    const baseDark = base.find((r) => r.media === DARK && r.selector === ':root');
+    const baseDark = base.find((r) => r.media === DARK && r.selector === SYSTEM_ROOT);
     const cons = tokenBlock('console', false);
     for (const t of ['--accent-soft', '--good-ink', '--critical', '--pp-scrim', '--danger-ink', '--danger-soft', '--warning-bg', '--warning-text', '--warning-border']) {
       assert.ok(baseDark.decls[t] !== undefined, `style.css sombre pose ${t}`);
@@ -542,7 +586,7 @@ const ALL = ['standard'].concat(NEW_STYLES);
     const swatchLight = tokenBlock('standard', false);
     for (const t of ['--bg', '--surface', '--text', '--text-muted']) assert.strictEqual(swatchLight.decls[t], rootLight.decls[t], `pastille Standard ${t}`);
     assert.strictEqual(swatchLight.decls['--border'], rootLight.decls['--border']);
-    const baseDark = base.find((r) => r.media === DARK && r.selector === ':root');
+    const baseDark = base.find((r) => r.media === DARK && r.selector === SYSTEM_ROOT);
     const swatchDark = tokenBlock('standard', true);
     for (const t of ['--bg', '--surface', '--text', '--text-muted']) assert.strictEqual(swatchDark.decls[t], baseDark.decls[t], `pastille Standard sombre ${t}`);
     // Et le Standard n'a AUCUNE règle sur la page : tout ce qui touche <html> passe par `[data-dash-style]`, que `standard` ne pose pas —
@@ -552,7 +596,7 @@ const ALL = ['standard'].concat(NEW_STYLES);
       return /^:root/.test(sel) && !sel.startsWith(':root[data-dash-style') && !/^:root\[data-dash-(borders|uniform)/.test(sel) && !sel.includes('.style-swatch');
     }));
     assert.deepStrictEqual(onPage.map((r) => r.selector), [], 'aucune règle de dash-styles.css hors `:root[data-dash-style…]` ni options');
-    assert.ok(!dashRules.some((r) => r.selector.includes('data-dash-style="standard"') && r.selector.includes(':root')), 'pas de règle :root pour standard');
+    assert.ok(!dashRules.some((r) => r.selector.split(',').some((sel) => /^:root[^ ]*\[data-dash-style="standard"\]/.test(sel.trim()))), 'pas de règle :root pour standard');
   }
   // Options : tuiles sans bordure (le trait devient transparent, la tuile garde sa taille) et tableau de bord uni (traits partagés).
   {

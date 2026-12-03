@@ -2717,6 +2717,177 @@ async function gfsPersonScenario(browser, origin) {
   return { problems, verified };
 }
 
+
+/**
+ * UN SEUL mode de couleur (consigne GFS 035, 03/12/2026) : le choix de la personne (`data-theme` sur <html>), puis le mode de Grist
+ * (`data-grist-appearance`, posé par le script d'API de Grist), puis le système (`prefers-color-scheme`). Avant, la feuille de style et le
+ * rendu des graphiques ne lisaient que le système : avec une ambiance de GFS, dont les jetons suivent le mode de Grist, un Grist en sombre
+ * sur un système en clair (ou l'inverse) mêlait les deux — 25 textes sur 74 sous 4,5:1 dans le panneau « Ajouter une visualisation ».
+ * Ce scénario rejoue les douze cas (Grist x système x choix), dans les deux sens, avec et sans les jetons d'une ambiance (ceux de Pop, que
+ * GFS pose sur <html> d'après le mode de Grist), et mesure le contraste de chaque texte du panneau et des Réglages.
+ */
+const POP = {
+  clair: { '--bg': '#ece8ff', '--surface': '#ffffff', '--surface-sunken': '#f4f3fe', '--border': '#e0dcf4', '--border-strong': '#c9c1ec', '--text': '#221b38', '--text-muted': '#645e80', '--accent': '#7549d2', '--accent-hover': '#5f37af', '--accent-solid': '#7549d2', '--accent-solid-hover': '#6239b4', '--on-accent': '#ffffff', '--accent-ink': '#653fb7', '--accent-soft': '#f0edff', '--accent-soft-border': '#dad2ff' },
+  sombre: { '--bg': '#181427', '--surface': '#241f35', '--surface-sunken': '#2d2842', '--border': '#3e3758', '--border-strong': '#574d7a', '--text': '#eeedf7', '--text-muted': '#ada7c8', '--accent': '#9e80f6', '--accent-hover': '#ab96f5', '--accent-solid': '#7549d2', '--accent-solid-hover': '#6239b4', '--on-accent': '#ffffff', '--accent-ink': '#ab96f5', '--accent-soft': '#352a55', '--accent-soft-border': '#554684' },
+};
+async function modeScenario(browser, origin, { framed }) {
+  const problems = [];
+  const verified = [];
+  const context = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+  await context.addInitScript((fixture) => { window.__gristStubPreseed = fixture; }, joinFixture());
+  await context.route((u) => u.hostname !== '127.0.0.1', (route) => {
+    const u = new URL(route.request().url());
+    if (u.hostname === 'docs.getgrist.com' && u.pathname === '/grist-plugin-api.js') route.fulfill({ status: 200, contentType: 'text/javascript', body: gristApiBody() });
+    else route.abort();
+  });
+  const page = await context.newPage();
+  page.on('console', (m) => { if (m.type() === 'error') problems.push('console : ' + m.text().slice(0, 240)); });
+  page.on('pageerror', (e) => problems.push('exception de page : ' + String(e.message || e).slice(0, 240)));
+  try {
+    await page.goto(origin + (framed ? '/__frame.html' : '/index.html'), { waitUntil: 'load' });
+    let frame = page.mainFrame();
+    if (framed) { await page.waitForSelector('#app'); frame = await (await page.$('#app')).contentFrame(); }
+    await frame.waitForFunction(() => window.GristBI && GristBI.store && GristBI.store.getState().rows.length > 0, null, { timeout: 25000 });
+    await frame.evaluate(async () => {
+      GristBI.store.setDashStyle('fluid');
+      GristBI.store.addTile({ id: 't-bar', type: 'bar', title: 't-bar', dimension: 'Region', measure: 'Montant', aggFn: 'sum' });
+      await new Promise((r) => setTimeout(r, 300));
+      await GristBI.charts.whenSettled();
+    });
+    const setMode = (attrs) => frame.evaluate((a) => {
+      const root = document.documentElement;
+      for (const k of ['data-theme', 'data-grist-appearance']) { if (a[k]) root.setAttribute(k, a[k]); else root.removeAttribute(k); }
+    }, attrs);
+    const read = () => frame.evaluate(() => {
+      const cs = getComputedStyle(document.documentElement);
+      const sw = document.querySelector('.style-swatch[data-dash-style="fluid"]');
+      return { bg: cs.getPropertyValue('--bg').trim(), surface: cs.getPropertyValue('--surface').trim(), scheme: cs.colorScheme, swatch: sw ? getComputedStyle(sw).getPropertyValue('--surface').trim() : null };
+    });
+    // 1. Les douze cas : Grist (rien, clair, sombre) x système (clair, sombre) x choix de la personne (rien, clair, sombre) = 18, jamais deux réponses pour un même mode.
+    await page.emulateMedia({ colorScheme: 'light' });
+    await setMode({ 'data-grist-appearance': 'light' });
+    const light = await read();
+    await setMode({ 'data-grist-appearance': 'dark' });
+    const dark = await read();
+    if (light.bg === dark.bg || light.surface === dark.surface) problems.push('les modes clair et sombre ont les mêmes jetons : ' + JSON.stringify({ light, dark }));
+    if (light.scheme !== 'light' || dark.scheme !== 'dark') problems.push('color-scheme : clair « ' + light.scheme + ' », sombre « ' + dark.scheme + ' »');
+    let cases = 0;
+    for (const system of ['light', 'dark']) {
+      await page.emulateMedia({ colorScheme: system });
+      for (const grist of [null, 'light', 'dark']) {
+        for (const theme of [null, 'light', 'dark']) {
+          await setMode({ 'data-theme': theme, 'data-grist-appearance': grist });
+          const expectDark = (theme || grist || system) === 'dark';
+          const got = await read();
+          const want = expectDark ? dark : light;
+          const label = `système ${system}, Grist ${grist || 'muet'}, choix ${theme || 'aucun'}`;
+          if (got.bg !== want.bg || got.surface !== want.surface || got.scheme !== want.scheme || got.swatch !== (expectDark ? dark.swatch : light.swatch)) {
+            problems.push(label + ' : attendu le mode ' + (expectDark ? 'sombre' : 'clair') + ', lu ' + JSON.stringify(got));
+          }
+          cases++;
+        }
+      }
+    }
+    verified.push(cases + ' cas (choix, puis Grist, puis système), jetons et pastilles d\'un style');
+
+    // 2. Les graphiques relisent leur thème quand le mode de Grist change (l'observateur de js/main.js), sans que le système bouge.
+    await page.emulateMedia({ colorScheme: 'light' });
+    await setMode({ 'data-grist-appearance': 'light' });
+    await frame.waitForTimeout(500);
+    const axisColor = () => frame.evaluate(() => {
+      const holder = document.querySelector('.tile canvas').parentElement.parentElement;
+      const inst = echarts.getInstanceByDom(holder) || echarts.getInstanceByDom(holder.parentElement) || echarts.getInstanceByDom(holder.querySelector('div'));
+      if (!inst) return null;
+      const o = inst.getOption();
+      const x = Array.isArray(o.xAxis) ? o.xAxis[0] : o.xAxis;
+      return x && x.axisLabel && x.axisLabel.color;
+    });
+    const before = await axisColor();
+    await setMode({ 'data-grist-appearance': 'dark' });
+    await frame.waitForFunction(() => true);
+    await frame.waitForTimeout(900);
+    const after = await axisColor();
+    if (before === null || after === null) problems.push('graphique : instance ECharts introuvable pour lire sa couleur d\'axe');
+    else if (before === after) problems.push('graphique : la couleur des axes ne change pas quand Grist passe en sombre (« ' + before + ' »)');
+    else verified.push('graphique redessiné quand Grist change de mode (axes ' + before + ' -> ' + after + ')');
+
+    // 3. Contraste (4,5:1) de chaque texte du panneau « Ajouter une visualisation » et des Réglages, Grist et système en désaccord, avec et sans ambiance.
+    const audit = () => frame.evaluate(() => {
+      const parse = (c) => {
+        let m = c.match(/rgba?\(([^)]+)\)/);
+        if (m) { const p = m[1].split(/[ ,/]+/).filter(Boolean).map(Number); return { r: p[0], g: p[1], b: p[2], a: p.length > 3 ? p[3] : 1 }; }
+        m = c.match(/color\(srgb ([^)]+)\)/);
+        if (m) { const p = m[1].split(/[ /]+/).filter(Boolean).map(Number); return { r: p[0] * 255, g: p[1] * 255, b: p[2] * 255, a: p.length > 3 ? p[3] : 1 }; }
+        return null;
+      };
+      const over = (t, b) => ({ r: t.r * t.a + b.r * (1 - t.a), g: t.g * t.a + b.g * (1 - t.a), b: t.b * t.a + b.b * (1 - t.a), a: 1 });
+      const lum = (c) => { const f = (v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); }; return 0.2126 * f(c.r) + 0.7152 * f(c.g) + 0.0722 * f(c.b); };
+      const ratio = (a, b) => { const x = lum(a), y = lum(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); };
+      const bgOf = (el) => {
+        const layers = [];
+        for (let e = el; e; e = e.parentElement) { const c = parse(getComputedStyle(e).backgroundColor); if (c && c.a > 0) { layers.push(c); if (c.a >= 1) break; } }
+        let acc = { r: 255, g: 255, b: 255, a: 1 };
+        const root = parse(getComputedStyle(document.documentElement).backgroundColor);
+        if (root && root.a > 0) acc = over(root, acc);
+        for (let i = layers.length - 1; i >= 0; i--) acc = over(layers[i], acc);
+        return acc;
+      };
+      const out = { total: 0, low: [] };
+      const w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+      const seen = new Set();
+      while (w.nextNode()) {
+        const txt = (w.currentNode.textContent || '').trim(); if (!txt) continue;
+        const el = w.currentNode.parentElement; if (!el || seen.has(el)) continue; seen.add(el);
+        const cs = getComputedStyle(el);
+        const r = el.getBoundingClientRect();
+        if (cs.visibility === 'hidden' || parseFloat(cs.opacity) === 0 || r.width < 1 || r.height < 1) continue;
+        let hidden = false; for (let e = el; e; e = e.parentElement) { if (e.hidden || getComputedStyle(e).display === 'none') { hidden = true; break; } }
+        if (hidden) continue;
+        const fg = parse(cs.color); if (!fg) continue;
+        const bg = bgOf(el);
+        const cr = ratio(fg.a < 1 ? over(fg, bg) : fg, bg);
+        out.total++;
+        if (cr < 4.5) out.low.push(cr.toFixed(2) + ' « ' + txt.slice(0, 40) + ' »');
+      }
+      return out;
+    });
+    const paint = (tokens) => frame.evaluate((t) => {
+      const root = document.documentElement;
+      for (const k of Object.keys(t)) root.style.setProperty(k, t[k]);
+    }, tokens);
+    const clear = () => frame.evaluate((names) => { names.forEach((k) => document.documentElement.style.removeProperty(k)); }, Object.keys(POP.clair));
+    await frame.evaluate(() => {
+      GristBI.store.setDashStyle('standard');
+      if (document.body.dataset.mode !== 'edit') document.getElementById('mode-toggle').click();
+    });
+    for (const [ambiance, grist, system] of [['sans ambiance', 'dark', 'light'], ['sans ambiance', 'light', 'dark'], ['Pop', 'dark', 'light'], ['Pop', 'light', 'dark']]) {
+      await page.emulateMedia({ colorScheme: system });
+      await setMode({ 'data-grist-appearance': grist });
+      await clear();
+      if (ambiance === 'Pop') await paint(grist === 'dark' ? POP.sombre : POP.clair); // le kit pose les jetons du mode de Grist (`Theme.isDark()`)
+      await frame.evaluate(() => { GristBI.openTilePanel({ step: 'choose' }); });
+      await frame.waitForTimeout(1200);
+      const panel = await audit();
+      await frame.evaluate(() => { GristBI.closeTilePanel(false); });
+      await frame.click('#open-settings');
+      await frame.waitForTimeout(700);
+      const settings = await audit();
+      await frame.click('#settings-close');
+      await frame.waitForTimeout(300);
+      for (const [where, res] of [['panneau « Ajouter une visualisation »', panel], ['Réglages', settings]]) {
+        if (res.total < 20) problems.push(`${where} (${ambiance}, Grist ${grist}, système ${system}) : ${res.total} textes seulement, la mesure ne voit rien`);
+        if (res.low.length) problems.push(`${where} (${ambiance}, Grist ${grist}, système ${system}) : ${res.low.length} texte(s) sous 4,5:1 : ${res.low.slice(0, 3).join(' ; ')}`);
+      }
+    }
+    verified.push('panneau et Réglages à 4,5:1 minimum, Grist et système en désaccord dans les deux sens, avec et sans les jetons de Pop');
+  } catch (e) {
+    problems.push('exception du scénario : ' + String(e && e.message || e).split('\n')[0]);
+  } finally {
+    await context.close();
+  }
+  return { problems, verified };
+}
+
 (async () => {
   const server = await startServer();
   const origin = 'http://127.0.0.1:' + server.address().port;
@@ -2749,6 +2920,12 @@ async function gfsPersonScenario(browser, origin) {
   if (mauvais.length) { failed = true; console.error('ÉCHEC : tri des requêtes échouées : ' + JSON.stringify(mauvais)); }
   else console.log('OK : tri des requêtes échouées : seule une annulation par la page, réponse reçue, est tolérée (' + tri.length + ' cas)');
   try {
+    // `TEST_BROWSER_ONLY=mode` : seulement le mode de couleur unique (consigne GFS 035), pour travailler son étape. Jamais pour fusionner.
+    if (process.env.TEST_BROWSER_ONLY === 'mode') {
+      report('un seul mode de couleur (page directe)', await modeScenario(browser, origin, { framed: false }), { violations: 'aucune erreur de console' });
+      report('un seul mode de couleur (cadre isolé)', await modeScenario(browser, origin, { framed: true }), { violations: 'aucune erreur de console' });
+      await browser.close(); server.close(); process.exit(failed ? 1 : 0);
+    }
     // `TEST_BROWSER_ONLY=suggest` : seulement les scénarios des suggestions sur tout le document, pour travailler leur étape. Jamais pour fusionner.
     if (process.env.TEST_BROWSER_ONLY === 'suggest') {
       report('suggestions sur tout le document (page directe)', await suggestScenario(browser, origin, { framed: false }), { violations: 'aucune erreur de console' });
@@ -2786,6 +2963,9 @@ async function gfsPersonScenario(browser, origin) {
     }
     report('page directe', await scenario(browser, origin, { name: 'direct', url: '/index.html', framed: false }));
     report('cadre isolé (sandbox="allow-scripts allow-downloads")', await scenario(browser, origin, { name: 'cadre', url: '/__frame.html', framed: true }));
+    // Un seul mode de couleur (consigne GFS 035) : le choix de la personne, puis Grist, puis le système.
+    report('un seul mode de couleur (page directe)', await modeScenario(browser, origin, { framed: false }), { violations: 'aucune erreur de console' });
+    report('un seul mode de couleur (cadre isolé)', await modeScenario(browser, origin, { framed: true }), { violations: 'aucune erreur de console' });
     // `TEST_BROWSER_QUICK=1` : seulement les deux scénarios ci-dessus (page directe, cadre isolé), pour travailler une étape sans rejouer le reste. Jamais pour fusionner.
     if (process.env.TEST_BROWSER_QUICK) { await browser.close(); server.close(); process.exit(failed ? 1 : 0); }
 
