@@ -24,27 +24,27 @@
  */
 :root {
   color-scheme: light;
-  --bg: #f9f9f7;
-  --surface: #fcfcfb;
-  --surface-sunken: #f3f2ef;
-  --border: rgba(11, 11, 11, 0.10);
-  --border-strong: #e1e0d9;
-  --text: #0b0b0b;
-  --text-secondary: #52514e;
-  /* #6b6a64 (5,3:1 sur --surface) et non #898781 (3,5:1) : texte d'aide, libellés et compteurs sont
-     lus en 12 px ou moins, sous le seuil AA de 4,5:1 (audit UI/UX du 18/11/2026). */
-  --text-muted: #6b6a64;
-  --accent: #2a78d6;
+  --bg: #f4f6fa;
+  --surface: #ffffff;
+  --surface-sunken: #eef1f6;
+  --border: #dde2ea;
+  --border-strong: #c3cad6;
+  --text: #1b2430;
+  --text-secondary: #4f5b6f;
+  /* #5f6b7e (5,4:1 sur --surface, 4,8:1 sur --surface-sunken) : le gris de texte de la charte GFS. Texte d'aide, libellés
+     et compteurs sont lus en 12 px ou moins, sous le seuil AA de 4,5:1 (audit UI/UX du 18/11/2026). */
+  --text-muted: #5f6b7e;
+  --accent: #2f6fed;
   --on-accent: #ffffff;
   /* 8 % de `--text` dans l'accent : le blanc de `--on-accent` passe de 4,4:1 à 5,0:1 sur les
-     boutons pleins (AA). Reste dérivé de `--accent` comme avant, donc une ambiance GFS qui change
-     l'accent suit sans rien redire ; en sombre `--text` est clair, le fond s'éclaircit et le texte
-     sombre de `--on-accent` y gagne aussi. */
+     boutons pleins (AA). Reste dérivé de `--accent` comme avant, donc une ambiance GFS ou un style de
+     tableau de bord qui change l'accent suit sans rien redire ; en sombre `--text` est clair, le fond
+     s'éclaircit et le texte sombre de `--on-accent` y gagne aussi. Le rendu Standard, lui, prend les
+     valeurs exactes de la charte GFS : voir le bloc « Standard » plus bas. */
   --accent-solid: color-mix(in srgb, var(--accent) 92%, var(--text));
   /* Mélangé vers `--text` plutôt que vers le noir/blanc : `--text` est sombre en clair et clair en
-     sombre, donc cette seule formule fonce le survol en clair et l'éclaircit en sombre — exactement
-     ce que faisaient les deux valeurs #2569bf/#4a94ea codées en dur avant ce lot, sans dupliquer la
-     formule dans le bloc sombre plus bas. */
+     sombre, donc cette seule formule fonce le survol en clair et l'éclaircit en sombre, sans dupliquer
+     la formule dans le bloc sombre plus bas. */
   --accent-solid-hover: color-mix(in srgb, var(--accent-solid) 85%, var(--text));
   /* Texte et icônes de la couleur d'accent (onglet actif, liens, puces) : l'accent nu fait 4,3:1
      sur --surface et 3,9:1 sur son propre fond teinté ; 15 % de `--text` le ramène à 5,4 / 4,9. */
@@ -63,14 +63,20 @@
   --warning-text: #7a5b00;
   --warning-border: #f1d27a;
   --bw: 1px;
-  --radius-sm: 6px;
-  --radius-md: 10px;
+  /* Formes de la charte GFS : 7 px sur les contrôles (boutons, champs, lignes de liste), 8 px sur les cartes, les menus et le cadre
+     des fenêtres, 4 px sur les petites étiquettes, rond pour les pastilles. `--radius-btn`, `--radius-input`, `--radius-lg` ne
+     sont PAS définis ici : les feuilles les lisent avec leur repli (`var(--radius-btn, var(--radius-sm))`), comme Publipostage+,
+     et une ambiance de GFS les pose sur <html> (Pop : boutons ronds, Papier : angles à 2 px). */
+  --radius-xs: 4px;
+  --radius-sm: 7px;
+  --radius-md: 8px;
   --radius-pill: 999px;
-  --shadow-ctl: 0 1px 2px rgba(11, 11, 11, 0.04);
-  --shadow-panel: 0 1px 3px rgba(11, 11, 11, 0.05), 0 1px 1px rgba(11, 11, 11, 0.04);
-  --shadow-float: 0 6px 16px rgba(11, 11, 11, 0.07), 0 1px 3px rgba(11, 11, 11, 0.05);
+  --shadow-ctl: 0 1px 2px rgba(20, 28, 46, 0.05);
+  --shadow-panel: 0 1px 2px rgba(20, 28, 46, 0.05);
+  --shadow-float: 0 14px 32px -8px rgba(9, 16, 35, 0.35), 0 2px 8px rgba(9, 16, 35, 0.12);
   --ease: cubic-bezier(0.2, 0, 0, 1);
-  --font-ui: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  /* La police du système de la personne, comme les autres apps de GFS : rien n'est téléchargé. */
+  --font-ui: system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
   --font-head: var(--font-ui);
   --font-label: var(--font-ui);
   --fill: var(--accent-solid);
@@ -78,12 +84,25 @@
   /* Jetons lus par les fenêtres du kit (`kit/css/windows.css`, js/dialogs.js) mais absents de ce
      fichier : `kit/css/tokens.css`, qui les définit, n'est PAS chargé (il redéfinirait aussi les
      couleurs de ce widget). Rouge d'avertissement : texte `--danger-ink` (5,5:1 sur blanc). */
-  --pp-scrim: rgba(11, 11, 11, 0.45);
+  --pp-scrim: rgba(15, 23, 42, 0.45);
   --z-window: 2000;
   --z-dialog: 2100;
   --danger-ink: #c53030;
   --danger-soft: #fbe9e9;
   font-family: var(--font-ui);
+}
+
+/* Rendu STANDARD (aucun style de tableau de bord, `data-dash-style` absent) : les valeurs exactes du bouton plein et des fonds teintés de la
+   charte GFS (Publipostage+ : `--accent-solid`, `--accent-ink`, `--accent-soft`), au lieu des formules du bloc `:root`. Un style de tableau de
+   bord (`:root[data-dash-style]`) n'est PAS concerné : ses jetons et le texte qu'il pose sur son accent se déduisent de SON accent, comme avant.
+   Une ambiance de GFS pose ses jetons en ligne sur <html> et l'emporte sur ce bloc. `:where()` : même spécificité que `:root`, l'ordre fait foi,
+   donc ce bloc précède les blocs sombres plus bas, qui le recouvrent. */
+:root:where(:not([data-dash-style])) {
+  --accent-solid: #2f6fed;
+  --accent-solid-hover: #2558c4;
+  --accent-ink: #2558c4;
+  --accent-soft: #e8f0fe;
+  --accent-soft-border: #c7dbfd;
 }
 
 * { box-sizing: border-box; }
@@ -134,9 +153,9 @@ body[data-mode="edit"] .read-only { display: none !important; }
   z-index: 50;
   margin: 0 -16px 12px;
   padding: 0 16px;
-  background: var(--bg);
-  background-image: var(--wash, none);
-  background-size: var(--wash-size, auto);
+  /* Une SURFACE, comme la barre des autres apps de GFS (Publipostage+ : `#toolbar-top`), et non le fond de page : les
+     cartes (--surface) se détachent alors du fond (--bg) au lieu de se confondre avec la barre. */
+  background: var(--surface);
   border-bottom: var(--bw, 1px) solid var(--border);
 }
 
@@ -163,7 +182,7 @@ body[data-mode="edit"] .read-only { display: none !important; }
   max-width: 260px;
   padding: 0 10px;
   border: var(--bw, 1px) solid var(--border-strong);
-  border-radius: var(--radius-sm);
+  border-radius: var(--radius-btn, var(--radius-sm));
   background: var(--surface);
   color: var(--text);
   font-family: inherit;
@@ -187,7 +206,7 @@ body[data-mode="edit"] .read-only { display: none !important; }
   height: 32px;
   padding: 0 10px;
   border: var(--bw, 1px) solid transparent;
-  border-radius: var(--radius-sm);
+  border-radius: var(--radius-btn, var(--radius-sm));
   background: none;
   color: var(--text);
   font-family: inherit;
@@ -245,7 +264,7 @@ body[data-mode="edit"] .bar-btn-mode .icon-mode-done { display: inline-block; }
   background: var(--surface-sunken);
   color: var(--text-secondary);
   border: 1px solid var(--border);
-  border-radius: var(--radius-sm);
+  border-radius: var(--radius-xs, 4px);
   padding: 2px 6px;
 }
 
@@ -371,7 +390,7 @@ body[data-mode="edit"] .bar-btn-mode .icon-mode-done { display: inline-block; }
 .popover .combobox-input.combobox-input, .popover select { width: 100%; min-width: 0; }
 .popover select {
   border: var(--bw, 1px) solid var(--border-strong);
-  border-radius: var(--radius-sm);
+  border-radius: var(--radius-input, var(--radius-sm));
   padding: 6px 9px;
   font-size: 12.5px;
   font-family: inherit;
@@ -384,7 +403,7 @@ body[data-mode="edit"] .bar-btn-mode .icon-mode-done { display: inline-block; }
   width: 100%;
   padding: 8px 10px;
   border: none;
-  border-radius: var(--radius-sm);
+  border-radius: var(--radius-btn, var(--radius-sm));
   background: none;
   color: var(--text);
   font-family: inherit;
@@ -415,7 +434,7 @@ body[data-mode="edit"] .bar-btn-mode .icon-mode-done { display: inline-block; }
   font-size: 12.5px;
   padding: 6px 9px;
   border: var(--bw, 1px) solid var(--border-strong);
-  border-radius: var(--radius-sm);
+  border-radius: var(--radius-input, var(--radius-sm));
   background: var(--surface);
   color: var(--text);
 }
@@ -487,7 +506,7 @@ body[data-mode="edit"] .bar-btn-mode .icon-mode-done { display: inline-block; }
   min-width: 30px;
   box-sizing: border-box;
   padding: 1px 5px;
-  border-radius: var(--radius-sm);
+  border-radius: var(--radius-xs, 4px);
   background: var(--surface-sunken);
   color: var(--text-muted);
   font-size: 10.5px;
@@ -556,7 +575,7 @@ body[data-mode="edit"] .bar-btn-mode .icon-mode-done { display: inline-block; }
   color: var(--text-muted);
   cursor: pointer;
   padding: 4px 5px;
-  border-radius: var(--radius-sm);
+  border-radius: var(--radius-btn, var(--radius-sm));
   transition: background 0.12s var(--ease), color 0.12s var(--ease);
 }
 .settings-btn:hover { background: var(--surface-sunken); color: var(--accent); }
@@ -569,13 +588,13 @@ body[data-mode="edit"] .bar-btn-mode .icon-mode-done { display: inline-block; }
    Publipostage+ (js/settings.js de ce widget frère). `[hidden]` redéclaré explicitement : une règle
    d'auteur `display:flex` bat toujours `[hidden]{display:none}` à spécificité égale, quel que soit
    l'ordre de chargement — piège déjà rencontré 3 fois sur ce dépôt (voir CLAUDE.md §7 piège n°10). */
-.settings-modal { position: fixed; inset: 0; background: rgba(11, 11, 11, 0.45); display: flex; align-items: center; justify-content: center; z-index: 1000; }
+.settings-modal { position: fixed; inset: 0; background: var(--pp-scrim); display: flex; align-items: center; justify-content: center; z-index: 1000; }
 .settings-modal[hidden] { display: none; }
 .settings-modal-content {
   width: 320px;
   max-width: calc(100vw - 32px);
   background: var(--surface);
-  border-radius: var(--radius-md);
+  border-radius: var(--radius-lg, var(--radius-md));
   box-shadow: var(--shadow-float);
   padding: 16px 18px;
 }
@@ -631,7 +650,7 @@ body[data-mode="edit"] .bar-btn-mode .icon-mode-done { display: inline-block; }
   font: inherit;
   padding: 6px 8px;
   border: var(--bw, 1px) solid var(--border);
-  border-radius: var(--radius-sm);
+  border-radius: var(--radius-input, var(--radius-sm));
   background: var(--surface);
   color: var(--text);
   resize: vertical;
@@ -760,7 +779,7 @@ body[data-mode="edit"] .bar-btn-mode .icon-mode-done { display: inline-block; }
 .filter-chip-remove .icon, .advanced-filter-chip-remove .icon { width: 11px; height: 11px; }
 
 .btn-primary, .btn-secondary {
-  border-radius: var(--radius-sm);
+  border-radius: var(--radius-btn, var(--radius-sm));
   border: var(--bw, 1px) solid transparent;
   padding: 7px 14px;
   font-size: 12.5px;
@@ -825,7 +844,7 @@ button:focus-visible, select:focus-visible, input:focus-visible {
 /* Plus d'onglets que de place : le bord droit s'estompe (posé par js/main.js:renderPageTabs) pour dire
    qu'il y en a d'autres, et l'onglet actif est amené dans la vue. */
 .page-tabs.overflows { -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent); mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent); }
-.page-tab-group { display: inline-flex; align-items: center; border-radius: var(--radius-sm); border: 1px solid transparent; }
+.page-tab-group { display: inline-flex; align-items: center; border-radius: var(--radius-btn, var(--radius-sm)); border: 1px solid transparent; }
 .page-tab-group.active { background: var(--surface); border-color: var(--border); box-shadow: var(--shadow-ctl); }
 .page-tab {
   display: inline-flex;
@@ -833,7 +852,7 @@ button:focus-visible, select:focus-visible, input:focus-visible {
   height: 30px;
   background: none;
   border: none;
-  border-radius: var(--radius-sm);
+  border-radius: var(--radius-btn, var(--radius-sm));
   color: var(--text-secondary);
   font-family: inherit;
   font-size: 12.5px;
@@ -893,7 +912,7 @@ button:focus-visible, select:focus-visible, input:focus-visible {
 }
 .field select, .field input[type="number"], .field input[type="date"], .field input[type="text"] {
   border: var(--bw, 1px) solid var(--border-strong);
-  border-radius: var(--radius-sm);
+  border-radius: var(--radius-input, var(--radius-sm));
   padding: 6px 9px;
   font-size: 12.5px;
   font-family: inherit;
@@ -921,7 +940,7 @@ button:focus-visible, select:focus-visible, input:focus-visible {
    d'ajout (`.field input[type="text"]`, plus spécifique donc prioritaire) étant stylés. */
 .combobox-input {
   border: var(--bw, 1px) solid var(--border-strong);
-  border-radius: var(--radius-sm);
+  border-radius: var(--radius-input, var(--radius-sm));
   padding: 6px 9px;
   font-size: 12.5px;
   font-family: inherit;
@@ -1077,15 +1096,15 @@ button:focus-visible, select:focus-visible, input:focus-visible {
 /* Table lue par la tuile, seulement quand ce n'est pas celle du rapport (lot 2 de « colonnes de toutes les tables »). Collée au titre
    (`margin-right: auto` renvoie les boutons à droite), tronquée avant le titre ; `[hidden]` explicite (piège n°10 : une règle d'auteur
    `display` bat l'attribut). `⚠` + couleur d'erreur quand la table est illisible : jamais la couleur seule. */
-.tile-table {
+.tile-source-table {
   flex: 0 1 auto; min-width: 0; max-width: 45%; margin-right: auto;
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
   font-size: 10.5px; font-weight: 500; line-height: 1.5;
   color: var(--text-muted); background: var(--surface-sunken); border: 1px solid var(--border);
   border-radius: 999px; padding: 0 7px;
 }
-.tile-table[hidden] { display: none; }
-.tile-table[data-state="failed"] { color: var(--danger-ink); background: var(--danger-soft); border-color: var(--danger-ink); }
+.tile-source-table[hidden] { display: none; }
+.tile-source-table[data-state="failed"] { color: var(--danger-ink); background: var(--danger-soft); border-color: var(--danger-ink); }
 
 .tile-actions { display: flex; align-items: center; gap: 1px; flex-shrink: 0; }
 /* Les boutons d'une tuile ne s'affichent qu'au survol ou au focus clavier (lecture : un titre propre) ;
@@ -1106,7 +1125,7 @@ body[data-mode="edit"] .tile-actions button:disabled { opacity: 0.3; }
   color: var(--text-muted);
   cursor: pointer;
   padding: 4px 5px;
-  border-radius: var(--radius-sm);
+  border-radius: var(--radius-btn, var(--radius-sm));
   transition: background 0.12s var(--ease), color 0.12s var(--ease);
 }
 .tile-move-left:hover:not(:disabled), .tile-move-right:hover:not(:disabled),
@@ -1385,7 +1404,7 @@ td.pivot-cell:not(.pivot-cell-empty):not(.pivot-total-cell):hover { background: 
 .tile-zoomed .tile-text-body { font-size: 16px; }
 .tile-panel .field textarea {
   width: 100%; box-sizing: border-box; min-height: 96px; resize: vertical;
-  border: var(--bw, 1px) solid var(--border-strong); border-radius: var(--radius-sm);
+  border: var(--bw, 1px) solid var(--border-strong); border-radius: var(--radius-input, var(--radius-sm));
   padding: 7px 9px; font: inherit; font-size: 12.5px; line-height: 1.45;
   background: var(--surface); color: var(--text);
 }
@@ -1461,22 +1480,18 @@ td.pivot-cell:not(.pivot-cell-empty):not(.pivot-total-cell):hover { background: 
    (0,1,0), comme l'ancien bloc : le thème d'un style de tableau de bord (`:root[data-dash-style]`, css/dash-styles.css) l'emporte toujours. */
 :root:where([data-theme="dark"], [data-grist-appearance="dark"]:not([data-theme="light"])) {
   color-scheme: dark;
-  --bg: #0d0d0d;
-  --surface: #1a1a19;
-  --surface-sunken: #222220;
-  --border: rgba(255, 255, 255, 0.10);
-  --border-strong: #2c2c2a;
-  --text: #ffffff;
-  --text-secondary: #c3c2b7;
-  --text-muted: #9b9992;
-  --accent: #3987e5;
+  --bg: #171b23;
+  --surface: #1e2430;
+  --surface-sunken: #262e3c;
+  --border: #323b4b;
+  --border-strong: #465166;
+  --text: #e7ecf5;
+  --text-secondary: #b0bacb;
+  --text-muted: #9aa6bb;
+  --accent: #5b91f5;
   --on-accent: #0b0d12;
-  /* `--accent-soft` garde une intensité par mode (14 % ici, 8 % en clair) comme avant ce lot ;
-     `--accent-solid`, `--accent-solid-hover`, `--accent-ink` et `--accent-soft-border` ne se
-     redéclarent PAS ici : ce sont des formules `color-mix()` posées une seule fois dans le bloc
-     `:root` plus haut, qui se résolvent contre la valeur de `--accent`/`--text` EN VIGUEUR sur cet
-     élément — déjà celles d'ici une fois ce bloc appliqué, jamais celles lues au moment où la
-     formule a été écrite. */
+  /* `--accent-soft` garde une intensité par mode (14 % ici, 8 % en clair) ; `--accent-solid`, `--accent-solid-hover`,
+     `--accent-ink` et `--accent-soft-border` se déduisent de `--accent` et de `--text` par les formules du bloc `:root`. */
   --accent-soft: color-mix(in srgb, var(--accent) 14%, transparent);
   --good: #0ca30c;
   --good-ink: #3fc16a;
@@ -1487,6 +1502,9 @@ td.pivot-cell:not(.pivot-cell-empty):not(.pivot-total-cell):hover { background: 
   --warning-bg: #3a2e00;
   --warning-text: #f1d27a;
   --warning-border: #5c4900;
+  --shadow-ctl: 0 1px 2px rgba(0, 0, 0, 0.45);
+  --shadow-panel: 0 1px 2px rgba(0, 0, 0, 0.45);
+  --shadow-float: 0 14px 32px -8px rgba(0, 0, 0, 0.65), 0 2px 8px rgba(0, 0, 0, 0.45);
 }
 /* `.warning-banner` est une bannière d'ERREUR (rouge), sans rapport avec les jetons
    `--warning-*` ci-dessus (ambre, non consommés par aucun sélecteur de ce fichier — dead code
@@ -1497,22 +1515,18 @@ td.pivot-cell:not(.pivot-cell-empty):not(.pivot-total-cell):hover { background: 
 @media (prefers-color-scheme: dark) {
   :root:where(:not([data-theme]):not([data-grist-appearance])) {
     color-scheme: dark;
-    --bg: #0d0d0d;
-    --surface: #1a1a19;
-    --surface-sunken: #222220;
-    --border: rgba(255, 255, 255, 0.10);
-    --border-strong: #2c2c2a;
-    --text: #ffffff;
-    --text-secondary: #c3c2b7;
-    --text-muted: #9b9992;
-    --accent: #3987e5;
+    --bg: #171b23;
+    --surface: #1e2430;
+    --surface-sunken: #262e3c;
+    --border: #323b4b;
+    --border-strong: #465166;
+    --text: #e7ecf5;
+    --text-secondary: #b0bacb;
+    --text-muted: #9aa6bb;
+    --accent: #5b91f5;
     --on-accent: #0b0d12;
-    /* `--accent-soft` garde une intensité par mode (14 % ici, 8 % en clair) comme avant ce lot ;
-       `--accent-solid`, `--accent-solid-hover`, `--accent-ink` et `--accent-soft-border` ne se
-       redéclarent PAS ici : ce sont des formules `color-mix()` posées une seule fois dans le bloc
-       `:root` plus haut, qui se résolvent contre la valeur de `--accent`/`--text` EN VIGUEUR sur cet
-       élément — déjà celles d'ici une fois ce bloc appliqué, jamais celles lues au moment où la
-       formule a été écrite. */
+    /* `--accent-soft` garde une intensité par mode (14 % ici, 8 % en clair) ; `--accent-solid`, `--accent-solid-hover`,
+       `--accent-ink` et `--accent-soft-border` se déduisent de `--accent` et de `--text` par les formules du bloc `:root`. */
     --accent-soft: color-mix(in srgb, var(--accent) 14%, transparent);
     --good: #0ca30c;
     --good-ink: #3fc16a;
@@ -1523,9 +1537,34 @@ td.pivot-cell:not(.pivot-cell-empty):not(.pivot-total-cell):hover { background: 
     --warning-bg: #3a2e00;
     --warning-text: #f1d27a;
     --warning-border: #5c4900;
+    --shadow-ctl: 0 1px 2px rgba(0, 0, 0, 0.45);
+    --shadow-panel: 0 1px 2px rgba(0, 0, 0, 0.45);
+    --shadow-float: 0 14px 32px -8px rgba(0, 0, 0, 0.65), 0 2px 8px rgba(0, 0, 0, 0.45);
   }
   :where(:root:where(:not([data-theme]):not([data-grist-appearance]))) .warning-banner { background: #3a1512; color: #f5b8b0; border-color: #6b241c; }
   :where(:root:where(:not([data-theme]):not([data-grist-appearance]))) .warning-banner code { background: rgba(255, 255, 255, 0.12); }
+}
+
+/* Standard, mode sombre : le bouton plein de la charte GFS garde le même bleu qu'en clair, texte blanc dessus (4,55:1) ; `--accent`, plus clair,
+   sert au texte et aux filets, `--accent-ink` au texte posé sur un fond teinté. Mêmes deux exemplaires que les blocs sombres ci-dessus (jumeaux
+   vérifiés par `dev-tests/test-styles.js`). Hors style de tableau de bord : ceux-ci gardent leurs formules (texte sombre sur un accent clair). */
+:root:where([data-theme="dark"], [data-grist-appearance="dark"]:not([data-theme="light"])):where(:not([data-dash-style])) {
+  --on-accent: #ffffff;
+  --accent-solid: #2f6fed;
+  --accent-solid-hover: #2558c4;
+  --accent-ink: #74a3f7;
+  --accent-soft: #24324b;
+  --accent-soft-border: #35507d;
+}
+@media (prefers-color-scheme: dark) {
+  :root:where(:not([data-theme]):not([data-grist-appearance])):where(:not([data-dash-style])) {
+    --on-accent: #ffffff;
+    --accent-solid: #2f6fed;
+    --accent-solid-hover: #2558c4;
+    --accent-ink: #74a3f7;
+    --accent-soft: #24324b;
+    --accent-soft-border: #35507d;
+  }
 }
 
 /* ==========================================================================================
@@ -1736,7 +1775,7 @@ td.pivot-cell:not(.pivot-cell-empty):not(.pivot-total-cell):hover { background: 
 .keywords-needs[hidden] { display: none; }
 #keywords-modal select, #keywords-modal input[type="number"] {
   width: 100%; min-width: 0; box-sizing: border-box; font: inherit; font-size: 12.5px; padding: 6px 8px;
-  border: var(--bw, 1px) solid var(--border-strong); border-radius: var(--radius-sm); background: var(--surface); color: var(--text);
+  border: var(--bw, 1px) solid var(--border-strong); border-radius: var(--radius-input, var(--radius-sm)); background: var(--surface); color: var(--text);
 }
 .keywords-row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 .keywords-plan, .keywords-status { margin: 0; font-size: 12.5px; line-height: 1.4; color: var(--text-secondary); white-space: pre-line; }

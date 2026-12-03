@@ -318,8 +318,16 @@ console.log(`OK tuile et table — ${seen} versions fautives vues par les vérif
   ok(/GristBI\.data\.stateForTile\(tile, state\)\.rows/.test(charts), 'la grille de l\'histogramme vient des lignes de SA table');
 
   // Badge et pastilles.
-  ok(/<span class="tile-table" hidden><\/span>/.test(render) && /\.tile-table\[hidden\] \{ display: none; \}/.test(css), 'le badge de table, masqué par une règle explicite (piège n°10)');
+  ok(/<span class="tile-source-table" hidden><\/span>/.test(render) && /\.tile-source-table\[hidden\] \{ display: none; \}/.test(css), 'le badge de table, masqué par une règle explicite (piège n°10)');
   ok(/'⚠ '/.test(render) && /dataset\.state/.test(render), 'une table illisible : le badge le dit (⚠ et état)');
+  // Bug réel n°68 : la tuile « Table plate » (`type: 'table'`) porte la classe `tile tile-table` (`el.className = \`tile tile-${tile.type}\``) ;
+  // le badge s'appelait lui aussi `.tile-table` et la tuile entière recevait ses règles (pilule de 156 px de large, `border-radius: 999px`).
+  // Le badge ne porte JAMAIS le nom de classe d'un type de tuile.
+  const typeIds = (panel.match(/const TYPE_CARDS = \[([^\]]*)\]/) || [, ''])[1].split(',').map((x) => x.replace(/['\s]/g, '')).filter(Boolean);
+  ok(typeIds.indexOf('table') !== -1 && typeIds.length >= 20, 'la liste des types de tuile est lue (dont « table »)');
+  const badgeClass = (render.match(/<span class="([a-z-]+)" hidden><\/span>/) || [])[1];
+  ok(badgeClass === 'tile-source-table' && typeIds.every((type) => badgeClass !== 'tile-' + type), 'le badge de table n\'a le nom de classe d\'aucun type de tuile (bug réel n°68)');
+  ok(typeIds.every((type) => !new RegExp('^\\.tile-' + type + '(?![-\\w])', 'm').test(css) || type !== 'table'), 'aucune règle de style.css ne vise « .tile-table » : ce serait celle de la tuile Table plate');
   ok(/store\.clearFilter\(column, table \|\| undefined\)|clearFilter\(/.test(render) && /chipTablePrefix/.test(render), 'les pastilles disent la table et retirent le filtre de CETTE table');
 
   // Formulaire.

@@ -35,18 +35,18 @@
 
 /* ---------- Jetons : standard (aperçu du menu Réglages seulement ; le rendu standard n'a aucune règle) ---------- */
 .style-swatch[data-dash-style="standard"] {
-  --bg: #f9f9f7; --surface: #fcfcfb; --border: rgba(11, 11, 11, 0.10); --text: #0b0b0b; --text-muted: #6b6a64;
-  --dash-radius: 10px; --dash-bw: 1px; --dash-border-color: var(--border);
-  --dash-shadow: 0 1px 3px rgba(11, 11, 11, 0.05), 0 1px 1px rgba(11, 11, 11, 0.04);
+  --bg: #f4f6fa; --surface: #ffffff; --border: #dde2ea; --text: #1b2430; --text-muted: #5f6b7e;
+  --dash-radius: 8px; --dash-bw: 1px; --dash-border-color: var(--border);
+  --dash-shadow: 0 1px 2px rgba(20, 28, 46, 0.05);
   --dash-bar: #2a78d6; --dash-bar-radius: 1px;
 }
 :where(:root:where([data-theme="dark"], [data-grist-appearance="dark"]:not([data-theme="light"]))) .style-swatch[data-dash-style="standard"] {
-  --bg: #0d0d0d; --surface: #1a1a19; --border: rgba(255, 255, 255, 0.10); --text: #ffffff; --text-muted: #9b9992;
+  --bg: #171b23; --surface: #1e2430; --border: #323b4b; --text: #e7ecf5; --text-muted: #9aa6bb;
   --dash-shadow: none;
 }
 @media (prefers-color-scheme: dark) {
   :where(:root:where(:not([data-theme]):not([data-grist-appearance]))) .style-swatch[data-dash-style="standard"] {
-    --bg: #0d0d0d; --surface: #1a1a19; --border: rgba(255, 255, 255, 0.10); --text: #ffffff; --text-muted: #9b9992;
+    --bg: #171b23; --surface: #1e2430; --border: #323b4b; --text: #e7ecf5; --text-muted: #9aa6bb;
     --dash-shadow: none;
   }
 }
@@ -277,7 +277,7 @@
    lumineux intérieur du verre, qui se lirait encore comme une bordure). */
 :root[data-dash-borders="none"] .tile,
 :root[data-dash-borders="none"] .tile.tile-zoomed { border-color: transparent; }
-:root[data-dash-borders="none"]:not([data-dash-style]) .tile { box-shadow: 0 1px 2px rgba(11, 11, 11, 0.06), 0 8px 20px -12px rgba(11, 11, 11, 0.22); }
+:root[data-dash-borders="none"]:not([data-dash-style]) .tile { box-shadow: 0 1px 2px rgba(20, 28, 46, 0.06), 0 8px 20px -12px rgba(20, 28, 46, 0.22); }
 :root[data-dash-borders="none"]:not([data-dash-style]) .tile:hover { box-shadow: var(--shadow-float); }
 :root[data-dash-borders="none"]:not([data-dash-style]):where([data-theme="dark"], [data-grist-appearance="dark"]:not([data-theme="light"])) .tile { box-shadow: none; }
 @media (prefers-color-scheme: dark) {

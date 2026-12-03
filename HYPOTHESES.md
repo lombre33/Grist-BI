@@ -4592,6 +4592,18 @@ Chaque appel DuckDB recopie TOUTES les colonnes des lignes en CSV sur le fil pri
 
 **Non vérifié** : un vrai Grist (qui pose `data-grist-appearance` par son script d'API) et le vrai GFS (qui relaie le message `theme` au cadre) ; je pose l'attribut à la main. Les trois autres ambiances (Papier, Brut, Comme Grist) sont mesurées par un script du dossier de travail, pas par un essai du dépôt (Pop seule y est). **Hypothèse à confirmer par GFS** : hébergée, l'app lit `data-grist-appearance` alors que Publipostage+ ne le lit pas hébergé (son code dit que le kit ne l'observait pas encore) ; le kit 0.32.0 l'observe (`ambiance-pose.js`, `MODE_ATTRIBUTES`).
 
+## Aligner l'habillage sur GFS — Lot 1 : palette, formes et barre du haut (03/12/2026)
+
+**Demande** (Antoine) : l'interface de Grist BI (forme, couleur, agencement) reste très différente des autres apps de GFS ; sans toucher à l'agencement du cœur du widget (les tuiles), faire correspondre les BORDS (barre du haut, barres d'outils, panneau latéral, menus, fenêtres, boutons, thèmes clair et sombre). Lot 0 = la consigne GFS 035 (un seul mode de couleur, PR #183) ; ce lot 1 reprend la palette, les rayons, les ombres, la police et la barre du haut de la charte (`lombre33/publipostageGrist`, `planning/identite-ui-ux-grist-factory.md`). Manrope reste exclue.
+
+**Fait** : jetons de `:root` (clair et sombre) ramenés à ceux de la charte ; rayons 7/8/4 px avec le schéma de Publipostage+ (`--radius-btn`/`--radius-input`/`--radius-lg` lus avec repli) ; ombres, échelle de fond de la fenêtre (`--pp-scrim`), police du système ; barre du haut sur `--surface` ; bouton plein et fonds teintés aux valeurs exactes de la charte pour le rendu Standard seulement (un style de tableau de bord garde ses formules) ; pastille Standard du menu Réglages et ombre « sans bordure » recalées sur la nouvelle palette. Ni la grille de tuiles, ni les dispositions, ni les palettes de graphiques n'ont changé.
+
+**Vérifié** (faux Grist du dépôt, Chromium) : `test-styles.js` (jumeaux clair/sombre, jetons, contrastes, pastilles), contraste de TOUS les textes de l'écran principal, du panneau « Ajouter une visualisation » et des Réglages, en clair et en sombre, avec et sans ambiance, y compris Grist et système en désaccord dans les deux sens (Pop, Papier, Brut, Grist) : 0 texte sous 4,5:1 sur 28 + 80 + 74 textes par cas ; captures avant/après clair et sombre dans `/mnt/project-files/ui-gfs-2026-12-03/`. Bug réel trouvé au passage et corrigé dans le même lot : la tuile Table plate déformée en pilule (classe `tile-table` partagée avec le badge de table), n°68 de `TEST_PROTOCOL.md`.
+
+**Écart connu, hérité** : la 7e couleur de la palette Standard (`#4a3aa7`) est à 1,82:1 du fond de carte sombre (2,04:1 avant) ; la palette n'est pas touchée par ce chantier.
+
+**Non vérifié** : un vrai Grist et le vrai GFS (rendu des ambiances par le kit réel, polices du système sur d'autres plates-formes). Les ambiances sont jouées avec leurs jetons posés à la main sur `<html>` (fichier `ambiances.json` du scratchpad, relevé sur le kit).
+
 ## Prochaines étapes suggérées
 
 1. ~~Installer ce widget dans un vrai document Grist de test~~ — fait ; ECharts vendorisé
