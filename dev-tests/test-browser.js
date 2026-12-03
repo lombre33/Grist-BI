@@ -2894,6 +2894,104 @@ async function modeScenario(browser, origin, { framed }) {
   return { problems, verified };
 }
 
+// Les formes d'une ambiance de GFS sur les fenêtres et le panneau (Lot 2 de « Aligner l'habillage sur GFS », 03/12/2026) : le filet (`--stripe`), la police
+// des titres, le bouton plein (`--fill`) et les arrondis (`--radius-lg`, `--radius-panel`, `--radius-btn`). Sans ambiance, rien ne change (les valeurs d'avant) ;
+// avec les jetons posés comme le fait le kit (en ligne sur <html>), les trois surfaces — Réglages (ce widget), fenêtre du kit (confirmation) et panneau
+// « Ajouter une visualisation » — les suivent. Ce que la feuille du kit (chargée APRÈS la nôtre) pourrait reprendre se lit ici sur le style CALCULÉ.
+const SHAPE = {
+  '--radius-lg': '18px', '--radius-panel': '16px', '--radius-btn': '999px',
+  '--stripe': 'linear-gradient(90deg, #7549d2, #e0409a)', '--stripe-h': '3px',
+  '--font-head': 'Georgia, serif', '--fw-head': '800', '--ls-head': '0.02em', '--tt-head': 'uppercase',
+  '--fill': 'linear-gradient(135deg, #7549d2, #c0267e)', '--fill-hover': 'linear-gradient(135deg, #5f37af, #a01c68)', '--fill-line': 'transparent',
+};
+async function shapeScenario(browser, origin, { framed }) {
+  const problems = [];
+  const verified = [];
+  const context = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+  await context.addInitScript((fixture) => { window.__gristStubPreseed = fixture; }, joinFixture());
+  await context.route((u) => u.hostname !== '127.0.0.1', (route) => {
+    const u = new URL(route.request().url());
+    if (u.hostname === 'docs.getgrist.com' && u.pathname === '/grist-plugin-api.js') route.fulfill({ status: 200, contentType: 'text/javascript', body: gristApiBody() });
+    else route.abort();
+  });
+  const page = await context.newPage();
+  page.on('console', (m) => { if (m.type() === 'error') problems.push('console : ' + m.text().slice(0, 240)); });
+  page.on('pageerror', (e) => problems.push('exception de page : ' + String(e.message || e).slice(0, 240)));
+  try {
+    await page.goto(origin + (framed ? '/__frame.html' : '/index.html'), { waitUntil: 'load' });
+    let frame = page.mainFrame();
+    if (framed) { await page.waitForSelector('#app'); frame = await (await page.$('#app')).contentFrame(); }
+    await frame.waitForFunction(() => window.GristBI && GristBI.store && GristBI.store.getState().rows.length > 0, null, { timeout: 25000 });
+    await frame.evaluate(() => { if (document.body.dataset.mode !== 'edit') document.getElementById('mode-toggle').click(); });
+    const paint = (tokens) => frame.evaluate((t) => { const root = document.documentElement; for (const k of Object.keys(t)) root.style.setProperty(k, t[k]); }, tokens);
+    const unpaint = () => frame.evaluate((names) => { names.forEach((k) => document.documentElement.style.removeProperty(k)); }, Object.keys(SHAPE));
+    // Ce que chaque surface montre, lu sur le style calculé.
+    const readStyles = (box, title, primary, secondary) => frame.evaluate(({ box, title, primary, secondary }) => {
+      const q = (sel) => (sel ? document.querySelector(sel) : null);
+      const cs = (el) => (el ? getComputedStyle(el) : null);
+      const b = cs(q(box)); const t = cs(q(title)); const p = cs(q(primary)); const sec = cs(q(secondary));
+      return {
+        box: b && { radius: b.borderTopLeftRadius, image: b.backgroundImage, size: b.backgroundSize, shown: !!q(box).getBoundingClientRect().width },
+        title: t && { family: t.fontFamily, weight: t.fontWeight, transform: t.textTransform, spacing: t.letterSpacing },
+        primary: p && { image: p.backgroundImage, radius: p.borderTopLeftRadius },
+        secondary: sec && { radius: sec.borderTopLeftRadius },
+      };
+    }, { box, title, primary, secondary });
+    const surfaces = {
+      'Réglages': { open: async () => { await frame.click('#open-settings'); await frame.waitForSelector('#settings-modal .settings-modal-content', { state: 'visible' }); }, close: async () => { await frame.click('#settings-close'); }, args: ['#settings-modal .settings-modal-content', '#settings-modal .settings-modal-header h3', null, null] },
+      'fenêtre du kit': {
+        open: async () => { await frame.evaluate(() => { GristBI.dialogs.confirm({ title: 'Supprimer cette vue ?', message: 'Définitif.', confirmLabel: 'Supprimer' }); }); await frame.waitForSelector('.pp-modal-box', { state: 'visible', timeout: 8000 }); await frame.waitForTimeout(250); },
+        close: async () => { await frame.click('.pp-modal-actions button:not(.pp-modal-primary)'); await frame.waitForTimeout(250); },
+        args: ['.pp-modal-box', '.pp-modal-header h3', '.pp-modal-actions button.pp-modal-primary', '.pp-modal-actions button:not(.pp-modal-primary)'],
+      },
+      'panneau « Ajouter une visualisation »': { open: async () => { await frame.evaluate(() => { GristBI.openTilePanel({ step: 'choose' }); }); await frame.waitForTimeout(700); }, close: async () => { await frame.evaluate(() => { GristBI.closeTilePanel(false); }); }, args: ['.tile-panel', '.tile-panel-header h2', null, null] },
+    };
+    const read = {};
+    for (const phase of ['sans ambiance', 'avec ambiance']) {
+      if (phase === 'avec ambiance') await paint(SHAPE); else await unpaint();
+      read[phase] = {};
+      for (const [name, surface] of Object.entries(surfaces)) {
+        try {
+          await surface.open();
+          read[phase][name] = await readStyles(...surface.args);
+          await surface.close();
+        } catch (e) { problems.push(`${name} (${phase}) : ${String(e && e.message || e).split('\n')[0]}`); }
+      }
+    }
+    const has = (v, what) => typeof v === 'string' && v.includes(what);
+    for (const name of Object.keys(surfaces)) {
+      const off = read['sans ambiance'][name]; const on = read['avec ambiance'][name];
+      if (!off || !on || !off.box || !on.box) { problems.push(`${name} : rien lu`); continue; }
+      // Sans ambiance : le filet n'existe pas (image « none »), le titre garde son poids d'origine, rien ne dépend des jetons d'ambiance.
+      if (off.box.image !== 'none') problems.push(`${name}, sans ambiance : un fond d'image « ${off.box.image.slice(0, 50)} » alors qu'aucun filet n'est posé`);
+      if (has(off.title.family, 'Georgia') || off.title.transform === 'uppercase') problems.push(`${name}, sans ambiance : le titre prend la police ou la casse d'une ambiance absente`);
+      if (off.box.radius === on.box.radius) problems.push(`${name} : l'arrondi ne suit pas l'ambiance (${off.box.radius} avec et sans)`);
+      // Avec ambiance : le filet, l'arrondi voulu, la police, le poids, la casse et l'espacement des titres.
+      // Le filet est celui des FENÊTRES (comme chez Publipostage+) : le panneau latéral, une surface de la page, n'en pose pas.
+      const isPanel = name.startsWith('panneau');
+      if (isPanel) { if (on.box.image !== 'none') problems.push(`${name}, avec ambiance : le panneau porte un filet de fenêtre (« ${on.box.image.slice(0, 40)} »)`); }
+      else if (!has(on.box.image, 'linear-gradient') || on.box.size !== '100% 3px') problems.push(`${name}, avec ambiance : filet absent (image « ${on.box.image.slice(0, 40)} », taille « ${on.box.size} »)`);
+      const wantRadius = isPanel ? '16px' : '18px';
+      if (on.box.radius !== wantRadius) problems.push(`${name}, avec ambiance : arrondi « ${on.box.radius} » au lieu de ${wantRadius}`);
+      if (!has(on.title.family, 'Georgia') || on.title.weight !== '800' || on.title.transform !== 'uppercase' || on.title.spacing === 'normal') problems.push(`${name}, avec ambiance : titre ${JSON.stringify(on.title)}`);
+    }
+    // Le bouton plein du kit prend le `--fill` de l'ambiance (un dégradé), les deux boutons les arrondis des boutons ; sans ambiance, plein et carré comme avant.
+    const kitOff = read['sans ambiance']['fenêtre du kit']; const kitOn = read['avec ambiance']['fenêtre du kit'];
+    if (kitOff && kitOn && kitOff.primary && kitOn.primary) {
+      if (has(kitOff.primary.image, 'gradient')) problems.push('fenêtre du kit, sans ambiance : le bouton plein est un dégradé');
+      if (!has(kitOn.primary.image, 'linear-gradient')) problems.push(`fenêtre du kit, avec ambiance : le bouton plein ne prend pas --fill (image « ${kitOn.primary.image.slice(0, 40)} »)`);
+      if (kitOn.primary.radius !== '999px' || kitOn.secondary.radius !== '999px') problems.push(`fenêtre du kit, avec ambiance : arrondis des boutons « ${kitOn.primary.radius} » / « ${kitOn.secondary.radius} » au lieu de 999px`);
+      if (kitOff.primary.radius === '999px') problems.push('fenêtre du kit, sans ambiance : boutons ronds sans ambiance');
+    }
+    if (!problems.length) verified.push('Réglages, fenêtre du kit et panneau : filet, arrondis, police et casse des titres suivent l\'ambiance ; bouton plein du kit = --fill ; sans ambiance, valeurs d\'avant');
+  } catch (e) {
+    problems.push('exception du scénario : ' + String(e && e.message || e).split('\n')[0]);
+  } finally {
+    await context.close();
+  }
+  return { problems, verified };
+}
+
 (async () => {
   const server = await startServer();
   const origin = 'http://127.0.0.1:' + server.address().port;
@@ -2930,6 +3028,12 @@ async function modeScenario(browser, origin, { framed }) {
     if (process.env.TEST_BROWSER_ONLY === 'mode') {
       report('un seul mode de couleur (page directe)', await modeScenario(browser, origin, { framed: false }), { violations: 'aucune erreur de console' });
       report('un seul mode de couleur (cadre isolé)', await modeScenario(browser, origin, { framed: true }), { violations: 'aucune erreur de console' });
+      await browser.close(); server.close(); process.exit(failed ? 1 : 0);
+    }
+    // `TEST_BROWSER_ONLY=windows` : seulement les formes d'ambiance des fenêtres et du panneau (Lot 2 de l'habillage GFS). Jamais pour fusionner.
+    if (process.env.TEST_BROWSER_ONLY === 'windows') {
+      report('formes d\'ambiance des fenêtres et du panneau (page directe)', await shapeScenario(browser, origin, { framed: false }), { violations: 'aucune erreur de console' });
+      report('formes d\'ambiance des fenêtres et du panneau (cadre isolé)', await shapeScenario(browser, origin, { framed: true }), { violations: 'aucune erreur de console' });
       await browser.close(); server.close(); process.exit(failed ? 1 : 0);
     }
     // `TEST_BROWSER_ONLY=suggest` : seulement les scénarios des suggestions sur tout le document, pour travailler leur étape. Jamais pour fusionner.
@@ -2972,6 +3076,9 @@ async function modeScenario(browser, origin, { framed }) {
     // Un seul mode de couleur (consigne GFS 035) : le choix de la personne, puis Grist, puis le système.
     report('un seul mode de couleur (page directe)', await modeScenario(browser, origin, { framed: false }), { violations: 'aucune erreur de console' });
     report('un seul mode de couleur (cadre isolé)', await modeScenario(browser, origin, { framed: true }), { violations: 'aucune erreur de console' });
+    // Les formes d'une ambiance de GFS sur les fenêtres (Réglages, kit) et le panneau latéral (Lot 2 de « Aligner l'habillage sur GFS », 03/12/2026).
+    report('formes d\'ambiance des fenêtres et du panneau (page directe)', await shapeScenario(browser, origin, { framed: false }), { violations: 'aucune erreur de console' });
+    report('formes d\'ambiance des fenêtres et du panneau (cadre isolé)', await shapeScenario(browser, origin, { framed: true }), { violations: 'aucune erreur de console' });
     // `TEST_BROWSER_QUICK=1` : seulement les deux scénarios ci-dessus (page directe, cadre isolé), pour travailler une étape sans rejouer le reste. Jamais pour fusionner.
     if (process.env.TEST_BROWSER_QUICK) { await browser.close(); server.close(); process.exit(failed ? 1 : 0); }
 
