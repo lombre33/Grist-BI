@@ -4604,6 +4604,18 @@ Chaque appel DuckDB recopie TOUTES les colonnes des lignes en CSV sur le fil pri
 
 **Non vérifié** : un vrai Grist et le vrai GFS (rendu des ambiances par le kit réel, polices du système sur d'autres plates-formes). Les ambiances sont jouées avec leurs jetons posés à la main sur `<html>` (fichier `ambiances.json` du scratchpad, relevé sur le kit).
 
+## Aligner l'habillage sur GFS — Lot 2 : fenêtres, panneau latéral et Réglages (03/12/2026)
+
+Demande d'Antoine (03/12/2026) : « sur les bordures, là où tu as ton UI, matcher le reste et les thèmes », sans toucher à l'agencement du cœur du widget. Le lot 1 (PR #184) a aligné la palette, les formes, les ombres, la police et la barre du haut ; ce lot s'occupe des surfaces flottantes et du panneau.
+
+**Ce qui change** : (1) les fenêtres de ce widget (Réglages, commentaires, mots-clés, import, détail d'une tuile : `.settings-modal-content`) et celles du kit (confirmation, saisie, message, mise à jour des noms : `.pp-modal-box`) prennent le **filet** d'une ambiance (`--stripe`, `--stripe-h`), la **police, le poids, la casse et l'espacement des titres** (`--font-head`, `--fw-head`, `--tt-head`, `--ls-head`) et l'arrondi des fenêtres (`--radius-lg`) ; (2) le bouton plein d'une fenêtre du kit prend `--fill` (dégradé de Pop) et `--fill-line`, ses boutons `--radius-btn` (ronds chez Pop) ; (3) le panneau « Ajouter une visualisation » prend `--radius-panel` et la police des titres, sans filet. Sans ambiance, chaque `var()` retombe sur la valeur d'avant : 8 px, titres à 700 (fenêtres) ou 600 (panneau), aucun filet, bouton plein uni.
+
+**Choix** : le filet est une image de fond (pas un `::before` comme chez Publipostage+, dont la fenêtre n'a pas de remplissage) ; les règles lisent les jetons sans condition (notre kit ne pose pas `data-gfs-forme`) ; les règles du kit portent le préfixe `:root` parce que sa feuille est liée après la nôtre (CLAUDE.md §7 piège n°62).
+
+**Mesuré** : `TEST_BROWSER_ONLY=windows node dev-tests/test-browser.js` (page directe ET cadre isolé) échoue sur `5f884f3` (11 écarts : filet absent, arrondis à 8 px, titres sans poids ni casse, bouton plein uni et carré) et passe ; `node dev-tests/test-styles.js` garde le texte des feuilles (préfixe `:root`, ordre des deux feuilles, valeurs de repli) ; contraste texte par texte (écran, panneau « Ajouter », Réglages, fenêtre du kit) à 4,5:1, avec Pop, Papier, Brut, Grist et sans ambiance, Grist et système en désaccord dans les deux sens : 0 texte en dessous.
+
+**Pas vérifié** : un vrai Grist et le vrai GFS (les ambiances sont jouées avec leurs jetons posés à la main sur `<html>`) ; aucune retouche du sous-module `kit/` (rien n'a été demandé à GFS).
+
 ## Prochaines étapes suggérées
 
 1. ~~Installer ce widget dans un vrai document Grist de test~~ — fait ; ECharts vendorisé

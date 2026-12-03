@@ -890,5 +890,40 @@ const ALL = ['standard'].concat(NEW_STYLES);
     console.log('OK styles — câblage : index.html et harnais (feuille, script, section Édition), render/chargement/sauvegarde, finalizeOption');
   }
 
+  // Lot 2 de « Aligner l'habillage sur GFS » (03/12/2026) : les fenêtres et le panneau suivent les formes d'une ambiance (filet, police des titres, bouton plein, arrondis).
+  // Le comportement se joue dans Chromium (`shapeScenario` de dev-tests/test-browser.js) ; ici, ce que le texte des feuilles doit garder.
+  {
+    const css = read('css', 'style.css');
+    for (const [file, prefix] of [['index.html', ''], [path.join('dev-tests', 'harness.html'), '../']]) {
+      const html = read(file);
+      const own = html.indexOf(`${prefix}css/style.css`);
+      const kit = html.indexOf(`${prefix}kit/css/windows.css`);
+      assert.ok(own !== -1 && kit !== -1 && kit > own, `${file} : la feuille du kit est liée APRÈS style.css (d'où le préfixe :root des règles qui la devancent)`);
+    }
+    const all = parseCssRules(css);
+    // Chaque règle posée sur une fenêtre du kit porte le préfixe `:root` : sans lui, elle serait battue par la feuille du kit, chargée plus tard.
+    const kitRules = all.filter((r) => /\.pp-modal/.test(r.selector));
+    assert.ok(kitRules.length >= 5, 'les règles des fenêtres du kit sont dans style.css');
+    for (const r of kitRules) assert.ok(/^:root\s/.test(r.selector), `règle de fenêtre du kit sans préfixe :root : ${r.selector}`);
+    const decl = (selector, prop) => { const r = all.find((x) => x.selector === selector); return r ? (r.decls[prop] || '') : ''; };
+    assert.strictEqual(decl(':root .pp-modal-box', 'background-image'), 'var(--stripe, none)', 'la fenêtre du kit pose le filet de l\'ambiance');
+    assert.strictEqual(decl(':root .pp-modal-box', 'background-size'), '100% var(--stripe-h, 0px)', 'et le filet a 0 de haut sans ambiance');
+    assert.strictEqual(decl(':root .pp-modal-box', 'border-radius'), 'var(--radius-lg, 8px)', 'la fenêtre du kit prend --radius-lg (8 px sans ambiance, comme le kit)');
+    assert.strictEqual(decl(':root .pp-modal-header h3', 'font-family'), 'var(--font-head, var(--font-ui))', 'le titre d\'une fenêtre du kit prend la police d\'ambiance');
+    assert.strictEqual(decl(':root .pp-modal-header h3', 'font-weight'), 'var(--fw-head, 700)', 'et son poids, 700 sans ambiance');
+    assert.ok(/^var\(--fill\)/.test(decl(':root .pp-modal-actions button.pp-modal-primary', 'background')), 'le bouton plein du kit prend --fill');
+    assert.strictEqual(decl(':root .pp-modal-actions button', 'border-radius'), 'var(--radius-btn, var(--radius-sm))', 'les boutons du kit prennent --radius-btn');
+    // Réglages et fenêtres de ce widget : le même filet ; panneau latéral : l'arrondi des panneaux et la police des titres d'ambiance, sans filet.
+    assert.strictEqual(decl('.settings-modal-content', 'background-image'), 'var(--stripe, none)', 'les fenêtres de ce widget posent le filet de l\'ambiance');
+    assert.strictEqual(decl('.settings-modal-content', 'background-size'), '100% var(--stripe-h, 0px)', 'et il a 0 de haut sans ambiance');
+    assert.strictEqual(decl('.settings-modal-header h3', 'letter-spacing'), 'var(--ls-head, normal)', 'le titre d\'une fenêtre de ce widget lit l\'espacement d\'ambiance');
+    assert.strictEqual(decl('.settings-modal-header h3', 'text-transform'), 'var(--tt-head, none)', 'et la casse');
+    assert.strictEqual(decl('.tile-panel', 'border-radius'), 'var(--radius-panel, var(--radius-md))', 'le panneau latéral prend --radius-panel');
+    assert.strictEqual(decl('.tile-panel-header h2', 'font-family'), 'var(--font-head, inherit)', 'le titre du panneau lit la police d\'ambiance');
+    assert.strictEqual(decl('.tile-panel-header h2', 'font-weight'), 'var(--fw-head, 600)', 'et son poids, 600 sans ambiance');
+    assert.ok(!decl('.tile-panel', 'background-image'), 'le panneau latéral ne pose pas le filet : c\'est celui des fenêtres');
+    console.log('OK styles — fenêtres et panneau : feuille du kit après style.css, règles du kit en :root, filet (0 sans ambiance), arrondis, titres, bouton plein');
+  }
+
   console.log('\nTous les tests du style global des tuiles sont passés.');
 })().catch((e) => { console.error(e); process.exit(1); });

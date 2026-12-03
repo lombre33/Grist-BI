@@ -594,12 +594,16 @@ body[data-mode="edit"] .bar-btn-mode .icon-mode-done { display: inline-block; }
   width: 320px;
   max-width: calc(100vw - 32px);
   background: var(--surface);
+  /* Le filet de l'ambiance de GFS (`--stripe`, `--stripe-h` ; 0 de haut sans ambiance) : une image de fond posée en haut du cadre, qui suit ses coins arrondis et reste en place quand le contenu défile. */
+  background-image: var(--stripe, none);
+  background-size: 100% var(--stripe-h, 0px);
+  background-repeat: no-repeat;
   border-radius: var(--radius-lg, var(--radius-md));
   box-shadow: var(--shadow-float);
   padding: 16px 18px;
 }
 .settings-modal-header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px; }
-.settings-modal-header h3 { margin: 0; font-family: var(--font-head, inherit); font-size: 14px; font-weight: var(--fw-head, 700); color: var(--text); }
+.settings-modal-header h3 { margin: 0; font-family: var(--font-head, inherit); font-size: 14px; font-weight: var(--fw-head, 700); letter-spacing: var(--ls-head, normal); text-transform: var(--tt-head, none); color: var(--text); }
 .settings-close {
   display: inline-flex;
   align-items: center;
@@ -631,6 +635,15 @@ body[data-mode="edit"] .bar-btn-mode .icon-mode-done { display: inline-block; }
 .settings-radio-row { display: flex; gap: 16px; }
 .settings-radio-row label { display: flex; align-items: center; gap: 5px; font-size: 12.5px; color: var(--text); cursor: pointer; }
 .settings-radio-row input[type="radio"] { cursor: pointer; }
+
+/* Les fenêtres du kit commun (kit/css/windows.css : confirmations, saisies, messages, mise à jour des noms) prennent l'ambiance de GFS comme le font les fenêtres de ce widget et celles de Publipostage+ :
+   le filet (`--stripe`), la police des titres, le bouton plein (`--fill`) et les arrondis (`--radius-lg`, `--radius-btn`). La feuille du kit est liée APRÈS celle-ci (index.html) : le préfixe `:root` donne
+   à ces règles la spécificité qu'il faut pour passer devant sans toucher au sous-module. Sans ambiance, chaque `var()` retombe sur la valeur du kit : rien ne change. */
+:root .pp-modal-box { border-radius: var(--radius-lg, 8px); background-image: var(--stripe, none); background-size: 100% var(--stripe-h, 0px); background-repeat: no-repeat; }
+:root .pp-modal-header h3 { font-family: var(--font-head, var(--font-ui)); font-weight: var(--fw-head, 700); letter-spacing: var(--ls-head, normal); text-transform: var(--tt-head, none); }
+:root .pp-modal-actions button { border-radius: var(--radius-btn, var(--radius-sm)); }
+:root .pp-modal-actions button.pp-modal-primary { background: var(--fill) border-box; border-color: var(--fill-line, var(--accent-solid)); }
+:root .pp-modal-actions button.pp-modal-primary:hover { background: var(--fill-hover) border-box; border-color: var(--fill-line, var(--accent-solid-hover)); }
 
 /* Panneau Commentaires collaboratifs : réutilise .settings-modal/.settings-modal-content
    (même gabarit d'ouverture/fermeture, voir index.html) mais un peu plus large — un fil de
@@ -1592,7 +1605,7 @@ td.pivot-cell:not(.pivot-cell-empty):not(.pivot-total-cell):hover { background: 
   flex-direction: column;
   background: var(--surface);
   border: var(--bw, 1px) solid var(--border);
-  border-radius: var(--radius-md);
+  border-radius: var(--radius-panel, var(--radius-md));
   box-shadow: var(--shadow-panel);
   margin-bottom: 16px;
   min-width: 0;
@@ -1603,9 +1616,9 @@ td.pivot-cell:not(.pivot-cell-empty):not(.pivot-total-cell):hover { background: 
   padding: 10px 10px 10px 16px;
   border-bottom: var(--bw, 1px) solid var(--border);
   position: sticky; top: 0; z-index: 2; background: var(--surface);
-  border-radius: var(--radius-md) var(--radius-md) 0 0;
+  border-radius: var(--radius-panel, var(--radius-md)) var(--radius-panel, var(--radius-md)) 0 0;
 }
-.tile-panel-header h2 { margin: 0; font-size: 14px; font-weight: 600; }
+.tile-panel-header h2 { margin: 0; font-family: var(--font-head, inherit); font-size: 14px; font-weight: var(--fw-head, 600); letter-spacing: var(--ls-head, normal); text-transform: var(--tt-head, none); }
 .tile-panel-step { padding: 14px 16px 16px; }
 .tile-panel-lead { margin: 0 0 12px; color: var(--text-secondary); font-size: 13px; }
 
@@ -1731,7 +1744,7 @@ td.pivot-cell:not(.pivot-cell-empty):not(.pivot-total-cell):hover { background: 
   position: sticky; bottom: 0; z-index: 2;
   margin: 4px -16px -16px; padding: 10px 16px;
   background: var(--surface); border-top: var(--bw, 1px) solid var(--border);
-  border-radius: 0 0 var(--radius-md) var(--radius-md);
+  border-radius: 0 0 var(--radius-panel, var(--radius-md)) var(--radius-panel, var(--radius-md));
 }
 
 /* Boutons d'ajout : « Ajouter » dans la barre, « Ajouter une visualisation » dans l'accueil. */
