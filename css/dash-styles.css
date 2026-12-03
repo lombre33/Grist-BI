@@ -40,8 +40,12 @@
   --dash-shadow: 0 1px 3px rgba(11, 11, 11, 0.05), 0 1px 1px rgba(11, 11, 11, 0.04);
   --dash-bar: #2a78d6; --dash-bar-radius: 1px;
 }
+:where(:root:where([data-theme="dark"], [data-grist-appearance="dark"]:not([data-theme="light"]))) .style-swatch[data-dash-style="standard"] {
+  --bg: #0d0d0d; --surface: #1a1a19; --border: rgba(255, 255, 255, 0.10); --text: #ffffff; --text-muted: #9b9992;
+  --dash-shadow: none;
+}
 @media (prefers-color-scheme: dark) {
-  .style-swatch[data-dash-style="standard"] {
+  :where(:root:where(:not([data-theme]):not([data-grist-appearance]))) .style-swatch[data-dash-style="standard"] {
     --bg: #0d0d0d; --surface: #1a1a19; --border: rgba(255, 255, 255, 0.10); --text: #ffffff; --text-muted: #9b9992;
     --dash-shadow: none;
   }
@@ -61,8 +65,19 @@
   --dash-kpi-font: var(--font-ui); --dash-kpi-max: 40px; --dash-kpi-weight: 700; --dash-kpi-lh: 1.15;
   --dash-bar: #95bceb; --dash-bar-radius: 4px;
 }
+:root[data-dash-style="fluid"]:where([data-theme="dark"], [data-grist-appearance="dark"]:not([data-theme="light"])),
+:where(:root:where([data-theme="dark"], [data-grist-appearance="dark"]:not([data-theme="light"]))) .style-swatch[data-dash-style="fluid"] {
+  --bg: #0d1017; --surface: #171b25; --surface-sunken: #1e2330;
+  --border: #252b3a; --border-strong: #343c50;
+  --text: #eef1f8; --text-secondary: #c6cddd; --text-muted: #99a3ba;
+  --accent: #7094f7;
+  --dash-shadow: 0 1px 2px rgba(0, 0, 0, 0.4), 0 10px 28px -12px rgba(0, 0, 0, 0.6);
+  --dash-shadow-hover: 0 1px 2px rgba(0, 0, 0, 0.45), 0 16px 36px -12px rgba(0, 0, 0, 0.75);
+  --dash-bar: #659ce0;
+}
 @media (prefers-color-scheme: dark) {
-  :root[data-dash-style="fluid"], .style-swatch[data-dash-style="fluid"] {
+  :root[data-dash-style="fluid"]:where(:not([data-theme]):not([data-grist-appearance])),
+  :where(:root:where(:not([data-theme]):not([data-grist-appearance]))) .style-swatch[data-dash-style="fluid"] {
     --bg: #0d1017; --surface: #171b25; --surface-sunken: #1e2330;
     --border: #252b3a; --border-strong: #343c50;
     --text: #eef1f8; --text-secondary: #c6cddd; --text-muted: #99a3ba;
@@ -87,8 +102,18 @@
   --dash-kpi-font: Georgia, "Iowan Old Style", "Times New Roman", serif; --dash-kpi-max: 36px; --dash-kpi-weight: 600; --dash-kpi-lh: 1.2;
   --dash-bar: #265c9e; --dash-bar-radius: 0;
 }
+:root[data-dash-style="editorial"]:where([data-theme="dark"], [data-grist-appearance="dark"]:not([data-theme="light"])),
+:where(:root:where([data-theme="dark"], [data-grist-appearance="dark"]:not([data-theme="light"]))) .style-swatch[data-dash-style="editorial"] {
+  --bg: #151617; --surface: #151617; --surface-sunken: #1d1e20;
+  --border: #2d2f33; --border-strong: #44474d;
+  --text: #eceae4; --text-secondary: #c9c6bc; --text-muted: #a09d94;
+  --accent: #7fa6e0;
+  --dash-border-color: var(--text-secondary);
+  --dash-bar: #649ada;
+}
 @media (prefers-color-scheme: dark) {
-  :root[data-dash-style="editorial"], .style-swatch[data-dash-style="editorial"] {
+  :root[data-dash-style="editorial"]:where(:not([data-theme]):not([data-grist-appearance])),
+  :where(:root:where(:not([data-theme]):not([data-grist-appearance]))) .style-swatch[data-dash-style="editorial"] {
     --bg: #151617; --surface: #151617; --surface-sunken: #1d1e20;
     --border: #2d2f33; --border-strong: #44474d;
     --text: #eceae4; --text-secondary: #c9c6bc; --text-muted: #a09d94;
@@ -152,8 +177,30 @@
   --dash-kpi-font: var(--font-ui); --dash-kpi-max: 38px; --dash-kpi-weight: 700; --dash-kpi-lh: 1.15;
   --dash-bar: #8b8cf8; --dash-bar-radius: 5px;
 }
+:root[data-dash-style="glass"]:where([data-theme="dark"], [data-grist-appearance="dark"]:not([data-theme="light"])),
+:where(:root:where([data-theme="dark"], [data-grist-appearance="dark"]:not([data-theme="light"]))) .style-swatch[data-dash-style="glass"] {
+  --bg: #0c0e2b; --surface: #1b1e48; --surface-sunken: #14173a;
+  --border: rgba(255, 255, 255, 0.14); --border-strong: #3a3f78;
+  --text: #eef0ff; --text-secondary: #c5c9ee; --text-muted: #b6bbe9;
+  --accent: #9a9cfa;
+  --dash-page-bg:
+    radial-gradient(900px 520px at 6% -8%, rgba(124, 58, 237, 0.42), transparent 62%),
+    radial-gradient(760px 520px at 100% 2%, rgba(14, 165, 233, 0.32), transparent 60%),
+    radial-gradient(900px 600px at 55% 112%, rgba(236, 72, 153, 0.26), transparent 60%);
+  --dash-swatch-bg:
+    radial-gradient(70px 44px at 0% 0%, rgba(124, 58, 237, 0.7), transparent),
+    radial-gradient(80px 44px at 100% 0%, rgba(14, 165, 233, 0.5), transparent),
+    radial-gradient(90px 50px at 55% 110%, rgba(236, 72, 153, 0.45), transparent);
+  --dash-card-bg: rgba(255, 255, 255, 0.07);
+  --dash-border-color: rgba(255, 255, 255, 0.16);
+  --dash-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.1), 0 12px 36px -12px rgba(0, 0, 0, 0.6);
+  --dash-shadow-nb: 0 12px 36px -12px rgba(0, 0, 0, 0.6);
+  --dash-shadow-hover: inset 0 1px 0 rgba(255, 255, 255, 0.14), 0 18px 44px -12px rgba(0, 0, 0, 0.75);
+  --dash-bar: #8b8cf8;
+}
 @media (prefers-color-scheme: dark) {
-  :root[data-dash-style="glass"], .style-swatch[data-dash-style="glass"] {
+  :root[data-dash-style="glass"]:where(:not([data-theme]):not([data-grist-appearance])),
+  :where(:root:where(:not([data-theme]):not([data-grist-appearance]))) .style-swatch[data-dash-style="glass"] {
     --bg: #0c0e2b; --surface: #1b1e48; --surface-sunken: #14173a;
     --border: rgba(255, 255, 255, 0.14); --border-strong: #3a3f78;
     --text: #eef0ff; --text-secondary: #c5c9ee; --text-muted: #b6bbe9;
@@ -232,8 +279,9 @@
 :root[data-dash-borders="none"] .tile.tile-zoomed { border-color: transparent; }
 :root[data-dash-borders="none"]:not([data-dash-style]) .tile { box-shadow: 0 1px 2px rgba(11, 11, 11, 0.06), 0 8px 20px -12px rgba(11, 11, 11, 0.22); }
 :root[data-dash-borders="none"]:not([data-dash-style]) .tile:hover { box-shadow: var(--shadow-float); }
+:root[data-dash-borders="none"]:not([data-dash-style]):where([data-theme="dark"], [data-grist-appearance="dark"]:not([data-theme="light"])) .tile { box-shadow: none; }
 @media (prefers-color-scheme: dark) {
-  :root[data-dash-borders="none"]:not([data-dash-style]) .tile { box-shadow: none; }
+  :root[data-dash-borders="none"]:not([data-dash-style]):where(:not([data-theme]):not([data-grist-appearance])) .tile { box-shadow: none; }
 }
 :root[data-dash-borders="none"][data-dash-style] .tile { box-shadow: var(--dash-shadow-nb, var(--dash-shadow)); }
 :root[data-dash-borders="none"][data-dash-style] .tile:hover,

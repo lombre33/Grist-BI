@@ -2584,7 +2584,7 @@ const SAMPLE_TIME_SERIES = [
   assert.ok(/overflow: 'truncate',\s*\n\s*fontSize: 11/.test(charts), 'étiquettes d\'entonnoir tronquées, sur deux lignes');
   assert.ok(/canvas\.style\.display = 'none'/.test(charts) && /canvas\.style\.display = ''/.test(charts), 'nuage de mots : le canvas ne cache plus le message « indisponible »');
   // le thème est repris quand il change (système clair/sombre, ambiance de GFS), sans rendre à chaque mutation de <html>
-  assert.ok(/watchChartTheme/.test(main) && /prefers-color-scheme: dark/.test(main) && /MutationObserver/.test(main), 'rendu repris au changement de thème');
+  assert.ok(/watchChartTheme/.test(main) && /prefers-color-scheme: dark/.test(main) && /MutationObserver/.test(main) && /attributeFilter: \[[^\]]*'data-grist-appearance'/.test(main), 'rendu repris au changement de thème (système, choix de la personne, mode de Grist)');
   assert.ok(/now === last\) return/.test(main), 'comparaison de signature : un --chrome-h réécrit ne relance rien');
   assert.ok(/\.tile-wordcloud-message \{[^}]*padding: 24px 12px/.test(css), 'message du nuage de mots lisible');
   console.log('OK js/charts.js — lot 4 : finalizeOption (thème, infobulle repliée, axes, libellés tronqués, entonnoir, radar), nuage de mots, rendu repris au changement de thème');

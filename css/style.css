@@ -440,7 +440,9 @@ body[data-mode="edit"] .bar-btn-mode .icon-mode-done { display: inline-block; }
 }
 .filter-table-btn:hover { background: var(--accent-soft); }
 .filter-table-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
-.filter-table-btn[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--on-accent); font-weight: 600; }
+/* Un bouton plein pose `--on-accent` sur `--fill` (= `--accent-solid`), jamais sur `--accent` : `--accent` est la couleur du TEXTE d'accent, éclaircie en sombre pour
+   se lire sur le fond (blanc dessus : 4,42:1 en clair, 3,06:1 avec Pop en sombre). Trouvé en jouant le scénario « un seul mode de couleur » avec deux tables. */
+.filter-table-btn[aria-pressed="true"] { background: var(--fill); border-color: var(--fill); color: var(--on-accent); font-weight: 600; }
 .filter-column-list, .filter-value-list { list-style: none; margin: 0; padding: 0; }
 .filter-column-list {
   max-height: 244px;
@@ -1449,8 +1451,51 @@ td.pivot-cell:not(.pivot-cell-empty):not(.pivot-total-cell):hover { background: 
 .welcome-cards.is-expanded .welcome-card-extra { display: flex; }
 .welcome-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 12px; }
 
+/* Le mode sombre, UN seul mode pour toutes les couleurs de l'app (consigne GFS 035, 03/12/2026 ; règle 15 du guide des apps). Trois sources, dans cet
+   ordre, comme `Theme.isDark()` du kit (kit/css/tokens.css) : le choix de la personne dans l'app (`data-theme="light|dark"` sur <html> : cette app n'en
+   propose pas encore, mais la règle l'honore), puis le mode de Grist (`data-grist-appearance="light|dark"`, posé sur <html> par grist-plugin-api.js, que
+   GFS relaie au cadre), puis à défaut la préférence du système. La requête média ne vaut donc que quand rien d'autre n'a tranché : sans cela, un Grist en
+   sombre sur un système en clair (ou l'inverse) mêlait les jetons de l'ambiance de GFS, posés d'après le mode de Grist, et les couleurs de cette feuille,
+   posées d'après le système (25 textes sur 74 sous 4,5:1 dans le panneau « Ajouter une visualisation »).
+   Les deux blocs portent les MÊMES valeurs (`dev-tests/test-styles.js` le vérifie). `:where()` laisse la spécificité du sélecteur à celle de `:root`
+   (0,1,0), comme l'ancien bloc : le thème d'un style de tableau de bord (`:root[data-dash-style]`, css/dash-styles.css) l'emporte toujours. */
+:root:where([data-theme="dark"], [data-grist-appearance="dark"]:not([data-theme="light"])) {
+  color-scheme: dark;
+  --bg: #0d0d0d;
+  --surface: #1a1a19;
+  --surface-sunken: #222220;
+  --border: rgba(255, 255, 255, 0.10);
+  --border-strong: #2c2c2a;
+  --text: #ffffff;
+  --text-secondary: #c3c2b7;
+  --text-muted: #9b9992;
+  --accent: #3987e5;
+  --on-accent: #0b0d12;
+  /* `--accent-soft` garde une intensité par mode (14 % ici, 8 % en clair) comme avant ce lot ;
+     `--accent-solid`, `--accent-solid-hover`, `--accent-ink` et `--accent-soft-border` ne se
+     redéclarent PAS ici : ce sont des formules `color-mix()` posées une seule fois dans le bloc
+     `:root` plus haut, qui se résolvent contre la valeur de `--accent`/`--text` EN VIGUEUR sur cet
+     élément — déjà celles d'ici une fois ce bloc appliqué, jamais celles lues au moment où la
+     formule a été écrite. */
+  --accent-soft: color-mix(in srgb, var(--accent) 14%, transparent);
+  --good: #0ca30c;
+  --good-ink: #3fc16a;
+  --critical: #e66767;
+  --pp-scrim: rgba(3, 6, 12, 0.62);
+  --danger-ink: #f08a8a;
+  --danger-soft: #3a2426;
+  --warning-bg: #3a2e00;
+  --warning-text: #f1d27a;
+  --warning-border: #5c4900;
+}
+/* `.warning-banner` est une bannière d'ERREUR (rouge), sans rapport avec les jetons
+   `--warning-*` ci-dessus (ambre, non consommés par aucun sélecteur de ce fichier — dead code
+   préexistant à ce lot, hors de son périmètre) : couleur d'état, donc hors ambiance (règle 15),
+   ses deux jeux clair/sombre restent ceux d'avant ce lot, inchangés. */
+:where(:root:where([data-theme="dark"], [data-grist-appearance="dark"]:not([data-theme="light"]))) .warning-banner { background: #3a1512; color: #f5b8b0; border-color: #6b241c; }
+:where(:root:where([data-theme="dark"], [data-grist-appearance="dark"]:not([data-theme="light"]))) .warning-banner code { background: rgba(255, 255, 255, 0.12); }
 @media (prefers-color-scheme: dark) {
-  :root {
+  :root:where(:not([data-theme]):not([data-grist-appearance])) {
     color-scheme: dark;
     --bg: #0d0d0d;
     --surface: #1a1a19;
@@ -1479,12 +1524,8 @@ td.pivot-cell:not(.pivot-cell-empty):not(.pivot-total-cell):hover { background: 
     --warning-text: #f1d27a;
     --warning-border: #5c4900;
   }
-  /* `.warning-banner` est une bannière d'ERREUR (rouge), sans rapport avec les jetons
-     `--warning-*` ci-dessus (ambre, non consommés par aucun sélecteur de ce fichier — dead code
-     préexistant à ce lot, hors de son périmètre) : couleur d'état, donc hors ambiance (règle 15),
-     ses deux jeux clair/sombre restent ceux d'avant ce lot, inchangés. */
-  .warning-banner { background: #3a1512; color: #f5b8b0; border-color: #6b241c; }
-  .warning-banner code { background: rgba(255, 255, 255, 0.12); }
+  :where(:root:where(:not([data-theme]):not([data-grist-appearance]))) .warning-banner { background: #3a1512; color: #f5b8b0; border-color: #6b241c; }
+  :where(:root:where(:not([data-theme]):not([data-grist-appearance]))) .warning-banner code { background: rgba(255, 255, 255, 0.12); }
 }
 
 /* ==========================================================================================

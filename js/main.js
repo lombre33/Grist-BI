@@ -188,8 +188,9 @@
 
   // Thème des graphiques (audit de lisibilité, lot 4) : `js/charts.js` lit les jetons de couleur de la page à CHAQUE
   // rendu (infobulle, quadrillage, texte), mais rien ne relançait un rendu quand ils changent — passage clair/sombre du
-  // système, ambiance de GFS posée sur <html> par le CSSOM. On compare une signature des jetons lus (jamais un rendu à
-  // chaque mutation de <html> : `--chrome-h` y est réécrit à chaque redimensionnement de la barre).
+  // système ou de Grist (`data-grist-appearance`, consigne GFS 035 : le mode est UN seul, voir css/style.css), ambiance de GFS
+  // posée sur <html> par le CSSOM. On compare une signature des jetons lus (jamais un rendu à chaque mutation de <html> :
+  // `--chrome-h` y est réécrit à chaque redimensionnement de la barre).
   (function watchChartTheme() {
     const TOKENS = ['--text', '--text-secondary', '--text-muted', '--surface', '--dash-tile-surface', '--border', '--border-strong'];
     const signature = () => {
@@ -212,7 +213,7 @@
       if (mq.addEventListener) mq.addEventListener('change', check); else if (mq.addListener) mq.addListener(check);
     } catch (e) { /* pas de matchMedia (hors navigateur) : seul l'observateur ci-dessous reste */ }
     try {
-      new MutationObserver(check).observe(document.documentElement, { attributes: true, attributeFilter: ['style', 'class', 'data-theme'] });
+      new MutationObserver(check).observe(document.documentElement, { attributes: true, attributeFilter: ['style', 'class', 'data-theme', 'data-grist-appearance'] });
     } catch (e) { /* idem */ }
   })();
 
