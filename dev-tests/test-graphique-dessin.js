@@ -240,7 +240,7 @@ const barres = (extra = {}) => ({ type: 'bar', dimension: 'Region', measure: 'Mo
     assert.strictEqual(refus({ v: 3, type: 'bar' }).raison, 'invalide');
     assert.strictEqual(refus({ v: 3, type: 'bar' }).detail, 'version');
     assert.strictEqual(refus(barres({ aggFn: 'median' })).raison, 'invalide', 'agrégat inconnu : jamais lu comme une somme');
-    assert.deepStrictEqual(refus({ type: 'waterfall', dimension: 'Region', measure: 'Montant', aggFn: 'sum' }), { ok: false, raison: 'dessin', detail: 'forme', forme: 'waterfall' }, 'forme pas encore dessinée');
+    assert.deepStrictEqual(refus({ type: 'radar', dimension: 'Region', measure: 'Montant', aggFn: 'sum' }), { ok: false, raison: 'dessin', detail: 'forme', forme: 'radar' }, 'forme pas encore dessinée');
     assert.strictEqual(refus({ type: 'hologramme' }).raison, 'dessin', 'forme inconnue');
     assert.deepStrictEqual(refus(barres({ measureMode: 'ytd' })), { ok: false, raison: 'dessin', detail: 'reglage', champ: 'measureMode' }, 'ce qui change le sens n\'est pas dessiné de travers');
     assert.strictEqual(refus(barres({ stacked: true, stackPercent: true })).champ, 'stackPercent');
@@ -291,7 +291,7 @@ const barres = (extra = {}) => ({ type: 'bar', dimension: 'Region', measure: 'Mo
   {
     const echarts = fauxEcharts();
     const g = m.creerGraphique({ echarts, langue: 'fr', theme: { texte: '#ffffff', texteDiscret: '#aaaaaa', fond: '#000000', grille: '#333333' } });
-    assert.deepStrictEqual(g.formes, ['bar', 'line', 'pie', 'scatter', 'combo', 'funnel']);
+    assert.deepStrictEqual(g.formes, ['bar', 'line', 'pie', 'scatter', 'combo', 'funnel', 'waterfall']);
     const element = fauxElement();
     const toiles = element.canvases.slice();
     const r = g.image(barres(), source(), { largeur: 480, hauteur: 300, ratio: 3, element });
@@ -379,12 +379,12 @@ const barres = (extra = {}) => ({ type: 'bar', dimension: 'Region', measure: 'Mo
     vue.mettre({ langue: 'en' });
     assert.strictEqual(instance.options.length, apres + 3);
     // Un refus efface le dessin.
-    const cascade = { type: 'waterfall' };
-    const refuse = vue.mettre({ definition: cascade });
+    const nonDessinee = { type: 'radar' };
+    const refuse = vue.mettre({ definition: nonDessinee });
     assert.strictEqual(refuse.raison, 'dessin');
     assert.strictEqual(instance.clears, 1);
     assert.strictEqual(instance.option, null, 'jamais un ancien dessin sous un refus');
-    assert.strictEqual(vue.mettre({ definition: cascade }).raison, 'dessin', 'le même refus se répète sans effacer de nouveau');
+    assert.strictEqual(vue.mettre({ definition: nonDessinee }).raison, 'dessin', 'le même refus se répète sans effacer de nouveau');
     assert.strictEqual(instance.clears, 1);
     assert.strictEqual(vue.mettre({ definition: barres() }).ok, true);
     assert.ok(instance.option, 'redessiné après un refus');
@@ -473,7 +473,7 @@ const barres = (extra = {}) => ({ type: 'bar', dimension: 'Region', measure: 'Mo
     assert.strictEqual(office(barres(), { lignes: beaucoup }).modele.categories.length, 3000);
     // Sans équivalent Office : image seule ; pas encore dessiné : dessin ; refus du plan sinon.
     for (const forme of ['treemap', 'sunburst', 'sankey', 'calendar', 'gantt', 'wordcloud', 'kpi', 'gauge', 'progress', 'pivot', 'heatmap', 'table', 'text', 'box']) assert.deepStrictEqual(office({ type: forme }), { ok: false, raison: 'image-seule' }, forme);
-    for (const forme of ['waterfall', 'radar', 'histogram']) assert.strictEqual(office({ type: forme }).raison, 'dessin', forme);
+    for (const forme of ['radar', 'histogram']) assert.strictEqual(office({ type: forme }).raison, 'dessin', forme);
     assert.strictEqual(office(barres(), source([])).raison, 'vide');
     assert.strictEqual(office(barres({ dimension: 'Zzz' })).raison, 'colonne');
     assert.strictEqual(office({ v: 1, type: 'bar' }).raison, 'v1');

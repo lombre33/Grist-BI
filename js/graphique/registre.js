@@ -14,13 +14,14 @@ import { SECTEURS } from './forme-secteurs.js';
 import { NUAGE } from './forme-nuage.js';
 import { COMBO } from './forme-combo.js';
 import { ENTONNOIR } from './forme-entonnoir.js';
+import { CASCADE } from './forme-cascade.js';
 
-const FORMES = [CARTESIEN, SECTEURS, NUAGE, COMBO, ENTONNOIR];
+const FORMES = [CARTESIEN, SECTEURS, NUAGE, COMBO, ENTONNOIR, CASCADE];
 const PAR_TYPE = new Map();
 for (const forme of FORMES) for (const type of forme.types) PAR_TYPE.set(type, forme);
 
-// Les types dessinés, dans l'ordre : barres, courbe, camembert, nuage de points, barres + courbe, entonnoir.
-export const FORMES_DESSINEES = ['bar', 'line', 'pie', 'scatter', 'combo', 'funnel'];
+// Les types dessinés, dans l'ordre : barres, courbe, camembert, nuage de points, barres + courbe, entonnoir, cascade.
+export const FORMES_DESSINEES = ['bar', 'line', 'pie', 'scatter', 'combo', 'funnel', 'waterfall'];
 
 // Le descripteur d'un type, ou `null` quand le type n'est pas encore dessiné.
 export function formeDe(type) {

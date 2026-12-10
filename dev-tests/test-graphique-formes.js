@@ -459,5 +459,122 @@ const nuage = (extra = {}) => ({ type: 'scatter', dimension: 'Produit', measure:
     console.log('OK entonnoir — étapes de Grist BI sur 6 définitions, ordre des données, cadre et libellés, infobulle (part de la 1re étape, échappée), thème, refus, volume, clic');
   }
 
+  // --- Cascade --------------------------------------------------------------------------------------------------------------------
+  {
+    const blanc = (texteLu) => texteLu.replace(/\s/g, ' ');
+    const cascade = (extra = {}) => ({ type: 'waterfall', dimension: 'Produit', measure: 'Quantite', aggFn: 'sum', ...extra });
+    const plan = (def, src = source(), langue = 'fr') => { const p = preparer(def, src, langue); assert.strictEqual(p.ok, true, JSON.stringify(p)); return p; };
+    const option = (def, src = source(), langue = 'fr', taille = { largeur: 480, hauteur: 300 }) => construireOption(plan(def, src, langue), { theme: THEME_CLAIR, ...taille, animer: true });
+    const { marches } = await charger('serie-cascade.js');
+    const etapes = (valeurs) => valeurs.map((value, i) => ({ dimension: `e${i}`, value }));
+    // Cumul toujours positif : EXACTEMENT les séries de Grist BI (waterfallSeries), avec ses catégories dans l'ordre des données (jamais triées).
+    for (const def of [cascade(), cascade({ measure: 'Prix' }), cascade({ aggFn: 'count' }), cascade({ dimension: 'Famille', aggFn: 'avg', measure: 'Prix' }), cascade({ sortMode: 'value-desc' })]) {
+      const p = plan(def);
+      const agg = data.groupByAggregate(LIGNES, def.dimension, def.measure, def.aggFn);
+      assert.deepStrictEqual(p.calcul.points.map((x) => [x.dimension, x.value]), agg.map((x) => [x.dimension, x.value]), `${JSON.stringify(def)} : ni trié ni retouché`);
+      const voulu = data.waterfallSeries(agg);
+      const lu = marches(p.calcul.points);
+      if (lu.baseBas !== null) continue; // un cumul sous zéro : voir plus bas, le dessin diffère volontairement
+      assert.deepStrictEqual([lu.base, lu.hausse, lu.baisse], [voulu.base, voulu.rise, voulu.fall], JSON.stringify(def));
+    }
+    // À la main : +100, -30, -20, +5 (cumul 100, 70, 50, 55).
+    const a = marches(etapes([100, -30, -20, 5]));
+    assert.deepStrictEqual([a.base, a.hausse, a.baisse, a.final], [[0, 70, 50, 50], [100, 0, 0, 5], [0, 30, 20, 0], 55]);
+    assert.deepStrictEqual([a.baseBas, a.hausseBas, a.baisseBas], [null, null, null], 'aucune série du côté négatif tant que le cumul reste positif');
+    // Un cumul qui passe sous zéro : +10, -25, -5, +30 (cumul 10, -15, -20, 10), chaque marche répartie de part et d'autre de zéro.
+    const b = marches(etapes([10, -25, -5, 30]));
+    assert.deepStrictEqual([b.base, b.baseBas], [[0, 0, 0, 0], [0, 0, -15, 0]]);
+    assert.deepStrictEqual([b.hausse, b.hausseBas], [[10, 0, 0, 10], [0, 0, 0, -20]]);
+    assert.deepStrictEqual([b.baisse, b.baisseBas, b.final], [[0, 10, 0, 0], [0, -15, -5, 0], 10]);
+    // Pour chaque marche, ce qui est visible couvre exactement l'intervalle [cumul avant ; cumul après], des deux côtés de zéro (côté positif : de `base` à `base + visible` ; côté négatif : de `baseBas + visibleBas` à `baseBas`).
+    for (const valeurs of [[10, -25, -5, 30], [-5, -5, 20], [0, 0, 7], [3, -3, -3, 3, 8], [1.5, 2.25, -0.75]]) {
+      const r = marches(etapes(valeurs));
+      let cumul = 0;
+      valeurs.forEach((v, i) => {
+        const bas = Math.min(cumul, cumul + v);
+        const haut = Math.max(cumul, cumul + v);
+        const visibleHaut = (r.hausse[i] || 0) + r.baisse[i];
+        const visibleBas = r.baseBas ? r.hausseBas[i] + r.baisseBas[i] : 0;
+        const ou = `marche ${i} de ${JSON.stringify(valeurs)}`;
+        if (visibleHaut > 0) {
+          assert.ok(Math.abs(r.base[i] - Math.max(0, bas)) < 1e-9, `${ou} : bas du côté positif`);
+          assert.ok(Math.abs(r.base[i] + visibleHaut - Math.max(0, haut)) < 1e-9, `${ou} : haut du côté positif`);
+        } else assert.ok(haut <= 1e-9, `${ou} : rien de visible au-dessus de zéro alors que la marche y monte`);
+        if (visibleBas < 0) {
+          assert.ok(Math.abs(r.baseBas[i] - Math.min(0, haut)) < 1e-9, `${ou} : haut du côté négatif`);
+          assert.ok(Math.abs(r.baseBas[i] + visibleBas - Math.min(0, bas)) < 1e-9, `${ou} : bas du côté négatif`);
+        } else assert.ok(bas >= -1e-9, `${ou} : rien de visible sous zéro alors que la marche y descend`);
+        cumul += v;
+      });
+    }
+    // Une valeur absente est une marche sans barre (un trou), jamais un 0 dessiné ; le cumul continue.
+    const vide = marches([{ dimension: 'a', value: 10 }, { dimension: 'b', value: null }, { dimension: 'c', value: -4 }]);
+    assert.deepStrictEqual([vide.hausse, vide.baisse, vide.base, vide.final], [[10, null, 0], [0, 0, 4], [0, 10, 6], 6]);
+    // L'option : la pile de Grist BI (base invisible, hausse verte, baisse rouge — couleurs FIXES de la palette standard), légende, une ligne d'infobulle.
+    const o = option(cascade({ palette: 'okabe' }));
+    assert.deepStrictEqual(o.series.map((x) => [x.name, x.type, x.stack]), [['Base (cumul)', 'bar', 'cascade'], ['Hausse', 'bar', 'cascade'], ['Baisse', 'bar', 'cascade']]);
+    assert.strictEqual(o.series[0].itemStyle.color, 'transparent');
+    assert.deepStrictEqual([o.series[1].itemStyle.color, o.series[2].itemStyle.color], ['#1baf7a', '#e34948'], 'ni la palette choisie ni le thème ne changent hausse et baisse');
+    assert.deepStrictEqual(o.legend.data, ['Hausse', 'Baisse']);
+    assert.deepStrictEqual(o.xAxis.data, plan(cascade()).calcul.points.map((x) => x.dimension));
+    assert.strictEqual(o.grid.top, 40);
+    // Les noms de catégorie de la table sont échappés dans l'infobulle ; une ligne : la variation signée sous la bonne légende.
+    const pc = plan(cascade());
+    const rangGras = pc.calcul.points.findIndex((x) => x.dimension === '<b>Gras</b>');
+    const rangStylo = pc.calcul.points.findIndex((x) => x.dimension === 'Stylo');
+    const info = (rang, nom, marqueur = '●') => o.tooltip.formatter([{ dataIndex: rang, seriesName: nom, marker: marqueur }]);
+    assert.strictEqual(blanc(info(rangGras, 'Baisse')), '&lt;b&gt;Gras&lt;/b&gt;<br/>●Baisse : -3');
+    assert.strictEqual(blanc(info(rangStylo, 'Hausse')), 'Stylo<br/>●Hausse : 160');
+    assert.strictEqual(o.tooltip.formatter([{ dataIndex: 99, seriesName: 'Hausse' }]), '');
+    assert.deepStrictEqual(option(cascade(), source(), 'en').legend.data, ['Increase', 'Decrease']);
+    // Un cumul qui passe sous zéro ajoute les séries du côté négatif (mêmes noms, mêmes couleurs) : la baisse est dessinée EN dessous de zéro.
+    const negatives = [{ id: 1, Produit: 'a', Quantite: 10 }, { id: 2, Produit: 'b', Quantite: -25 }, { id: 3, Produit: 'c', Quantite: -5 }, { id: 4, Produit: 'd', Quantite: 30 }];
+    const colN = [{ id: 'id', genre: 'number' }, { id: 'Produit', genre: 'text' }, { id: 'Quantite', genre: 'number' }];
+    const on = option(cascade(), { lignes: negatives, colonnes: colN });
+    assert.deepStrictEqual(on.series.map((x) => x.name), ['Base (cumul)', 'Base (cumul)', 'Hausse', 'Hausse', 'Baisse', 'Baisse']);
+    assert.deepStrictEqual(on.series.map((x) => x.data), [[0, 0, 0, 0], [0, 0, -15, 0], [10, 0, 0, 10], [0, 0, 0, -20], [0, 10, 0, 0], [0, -15, -5, 0]]);
+    assert.deepStrictEqual(on.legend.data, ['Hausse', 'Baisse'], 'la légende ne double pas les entrées');
+    // « Total » : une dernière marche de zéro au cumul final, à la couleur de la palette choisie, légende et infobulle comprises.
+    const ot = option(cascade({ total: true, palette: 'okabe' }), { lignes: negatives, colonnes: colN });
+    assert.deepStrictEqual(ot.xAxis.data, ['a', 'b', 'c', 'd', 'Total']);
+    assert.deepStrictEqual(ot.legend.data, ['Hausse', 'Baisse', 'Total']);
+    const serieTotal = ot.series[ot.series.length - 1];
+    assert.deepStrictEqual([serieTotal.name, serieTotal.stack, serieTotal.itemStyle.color, serieTotal.data], ['Total', 'cascade', '#0072b2', [null, null, null, null, 10]]);
+    assert.strictEqual(blanc(ot.tooltip.formatter([{ dataIndex: 4, seriesName: 'Total', marker: '●' }])), 'Total<br/>●Total : 10');
+    assert.strictEqual(option(cascade({ total: false })).series.length, 3, 'sans total : la pile de Grist BI');
+    assert.strictEqual(option(cascade({ total: true, aggFn: 'sum' })).series.length, 4);
+    // « aucun » : une marche par ligne, dans l'ordre des lignes.
+    assert.deepStrictEqual(plan(cascade({ aggFn: 'none' })).calcul.points.map((x) => x.value), LIGNES.map((l) => l.Quantite));
+    // Refus : ce qui change le sens (cumul sur l'année) n'est pas dessiné ; colonne absente.
+    assert.strictEqual(preparer(cascade({ measureMode: 'ytd' }), source(), 'fr').champ, 'measureMode');
+    assert.strictEqual(preparer(cascade({ measure: 'Absente' }), source(), 'fr').colonne, 'Absente');
+    const { SEUILS_VOLUME: seuils } = await charger('seuils.js');
+    const avant = { ...seuils };
+    try {
+      seuils.categories = 2;
+      const trop = preparer(cascade(), source(), 'fr');
+      assert.deepStrictEqual([trop.raison, trop.detail, trop.plafond], ['volume', 'categories', 2]);
+    } finally { Object.assign(seuils, avant); }
+    // Le clic : la marche dit ses lignes et sa variation SIGNÉE (pas la hauteur de la barre) ; la marche Total : toutes les lignes et le cumul final.
+    const echarts = fauxEcharts();
+    const g = m.creerGraphique({ echarts, langue: 'fr' });
+    assert.ok(g.formes.includes('waterfall'));
+    const monte = g.monter(fauxElement(), { definition: cascade({ total: true }), source: source() });
+    const recus = [];
+    monte.vue.surMarque((marque) => recus.push(marque));
+    const clic = (dataIndex, seriesIndex = 2, value = 0) => echarts.journal.instances[0].handlers.click({ componentType: 'series', seriesType: 'bar', seriesIndex, dataIndex, name: 'x', value });
+    clic(rangStylo, 1, 160);
+    clic(rangGras, 2, 3);
+    clic(pc.calcul.points.length, 3, 214);
+    clic(99);
+    assert.deepStrictEqual(recus.map((x) => [x.rangs, x.categorie, x.valeur]), [
+      [[0, 2], 'Stylo', 160],
+      [[6], '<b>Gras</b>', -3],
+      [[0, 1, 2, 3, 4, 5, 6], 'Total', 214],
+    ]);
+    assert.deepStrictEqual(g.modeleOffice(cascade(), source()), { ok: false, raison: 'image-seule' });
+    console.log('OK cascade — séries de Grist BI sur 5 définitions, marches calculées à la main, cumul sous zéro réparti de part et d\'autre, total, infobulle (échappée), refus, volume, clic');
+  }
+
   console.log('\nTous les essais des formes du module graphique sont passés.');
 })().catch((e) => { console.error(e); process.exit(1); });

@@ -4675,6 +4675,18 @@ Demande d'Antoine (03/12/2026), carte de décision : « Comme Publipostage+ : Sy
 
 **Pas vérifié** : un vrai Grist, le vrai GFS, Firefox et Safari ; la forme du modèle Office d'un entonnoir.
 
+## Module graphique commun : la cascade (10/12/2026)
+
+**Fait** : `js/graphique/` dessine `waterfall` (`forme-cascade.js`, `serie-cascade.js`, `option-cascade.js`) : une marche par catégorie dans l'ordre des données, hausses en vert, baisses en rouge, base invisible. Quatrième forme ajoutée par le registre.
+
+**Choix** : port de la branche `waterfall` de `js/charts.js` pour tout cumul qui reste positif (0 pixel de différence). L'ordre n'est jamais trié : l'ordre EST le sens du cumul, un `sortMode` laissé dans la définition est ignoré. Hausse et baisse gardent les couleurs fixes de la palette standard, jamais celles de la palette choisie. Un champ `total` (déjà prévu par la définition v2 pour Publipostage+) ajoute une dernière marche de zéro au cumul final.
+
+**Défaut trouvé dans Grist BI** : quand le cumul passe SOUS zéro, `waterfallSeries` donne une base négative et une marche positive ; ECharts empile les valeurs positives et négatives chacune de leur côté de zéro, donc une baisse sous zéro est dessinée AU-DESSUS de zéro (vu sur une capture : sur +10, −25, −5, +30, les trois marches du milieu partent toutes de zéro vers le haut). Le module répartit la base et la marche de part et d'autre de zéro (`marches`, séries `*Bas` ajoutées seulement si le cumul passe sous zéro, donc le dessin d'un cumul positif ne change pas). **Grist BI n'est pas corrigé** : la correction (même répartition dans `waterfallSeries` + `renderChart`) est une PR à part, à proposer.
+
+**Mesuré** (Chromium sous Linux) : 0 pixel de différence avec Grist BI sur 2 tuiles (écarts par mois avec hausses puis baisses, quantités par produit), à 3 000 lignes en JS et à 8 000 lignes avec l'agrégation DuckDB de Grist BI. `node dev-tests/test-graphique-formes.js` : 15 fautes volontaires de la cascade vues sur 15 ; l'essai vérifie en plus, marche par marche sur cinq jeux de valeurs, que ce qui est visible couvre exactement l'intervalle entre le cumul avant et après, de chaque côté de zéro.
+
+**Pas vérifié** : un vrai Grist, le vrai GFS, Firefox et Safari ; la forme du modèle Office d'une cascade ; le dessin de la marche « Total » dans un document réel.
+
 ## Suggestions de tuiles : le nombre passe en première mesure quand rien ne s'additionne (lot E du suivi, 10/12/2026)
 
 Premier des trois écarts repris le 10/12/2026 (candidatures 88,4, produits 88,4, organisation 88,4, boutique 84,8). Sur `candidatures` (une clé par candidat, un statut, une source, un poste, une date et UNE mesure, la note d'entretien qu'on MOYENNE), « note d'entretien moyenne » (chiffre clé, courbe, barres) passait devant le nombre de candidatures, la quantité que la table existe pour compter.
