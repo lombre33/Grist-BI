@@ -424,15 +424,34 @@
     const base = [];
     const rise = [];
     const fall = [];
+    const belowBase = [];
+    const belowRise = [];
+    const belowFall = [];
+    let crossesZero = false;
     agg.forEach((d) => {
       const start = running;
       const end = running + d.value;
-      base.push(Math.min(start, end));
-      rise.push(d.value >= 0 ? d.value : 0);
-      fall.push(d.value < 0 ? -d.value : 0);
+      const low = Math.min(start, end);
+      const high = Math.max(start, end);
+      const goesUp = d.value >= 0;
+      // ECharts empile les valeurs positives au-dessus de zéro et les négatives en dessous, CHACUNE de son
+      // côté : une marche qui touche la zone négative doit donc être répartie des deux côtés de zéro (côté haut :
+      // de max(0, bas) jusqu'à max(0, haut) ; côté bas : de min(0, haut) jusqu'à min(0, bas)), sinon une baisse
+      // sous zéro se dessinait au-dessus (bug réel n°70). Tant que le cumul reste positif, le côté bas est vide
+      // et les trois séries du dessus sont exactement celles d'avant.
+      const upVisible = low >= 0 ? d.value : Math.max(0, high);
+      const downVisible = (high <= 0 ? -Math.abs(d.value) : Math.min(0, low)) || 0;
+      if (start < 0 || end < 0) crossesZero = true;
+      base.push(Math.max(0, low));
+      rise.push(goesUp ? (low >= 0 ? d.value : upVisible) : 0);
+      fall.push(goesUp ? 0 : (low >= 0 ? -d.value : upVisible));
+      belowBase.push(Math.min(0, high));
+      belowRise.push(goesUp ? downVisible : 0);
+      belowFall.push(goesUp ? 0 : downVisible);
       running = end;
     });
-    return { base, rise, fall };
+    // `below` : les mêmes trois séries pour le côté négatif, seulement quand le cumul passe sous zéro (sinon null).
+    return { base, rise, fall, below: crossesZero ? { base: belowBase, rise: belowRise, fall: belowFall } : null };
   }
 
   // Tri d'AFFICHAGE optionnel d'un agrégat (`tile.sortMode`, voir js/main.js:updateFormFieldsForType),

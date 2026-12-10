@@ -1882,6 +1882,42 @@ const SAMPLE_TIME_SERIES = [
   assert.deepStrictEqual(fall, [0, 4, 0, 0]);
   console.log('OK data.waterfallSeries (cumul correct, hausse/baisse/zéro décomposés, ordre préservé)');
 }
+// Un cumul qui passe SOUS zéro (bug réel n°70) : ECharts empile les valeurs positives au-dessus de zéro et les
+// négatives en dessous, chacune de son côté ; une baisse sous zéro se dessinait donc AU-DESSUS (base négative +
+// baisse positive : deux piles opposées). Chaque marche est répartie des deux côtés ; tant que le cumul reste
+// positif `below` vaut null et les trois séries du dessus sont celles d'avant.
+{
+  const etapes = (valeurs) => valeurs.map((value, i) => ({ dimension: `e${i}`, value }));
+  assert.strictEqual(data.waterfallSeries(etapes([100, -30, -20, 5])).below, null, 'cumul toujours positif : aucun côté bas');
+  const a = data.waterfallSeries(etapes([10, -25, -5, 30])); // cumul 10, -15, -20, 10
+  assert.deepStrictEqual([a.base, a.rise, a.fall], [[0, 0, 0, 0], [10, 0, 0, 10], [0, 10, 0, 0]]);
+  assert.deepStrictEqual([a.below.base, a.below.rise, a.below.fall], [[0, 0, -15, 0], [0, 0, 0, -20], [0, -15, -5, 0]]);
+  // Pour chaque marche, ce qui est visible couvre exactement [cumul avant ; cumul après], des deux côtés de zéro.
+  for (const valeurs of [[10, -25, -5, 30], [-5, -5, 20], [0, 0, 7], [3, -3, -3, 3, 8], [1.5, 2.25, -0.75], [-10], [4, -9, 5]]) {
+    const r = data.waterfallSeries(etapes(valeurs));
+    let cumul = 0;
+    valeurs.forEach((v, i) => {
+      const bas = Math.min(cumul, cumul + v);
+      const haut = Math.max(cumul, cumul + v);
+      const visibleHaut = r.rise[i] + r.fall[i];
+      const visibleBas = r.below ? r.below.rise[i] + r.below.fall[i] : 0;
+      const ou = `marche ${i} de ${JSON.stringify(valeurs)}`;
+      if (visibleHaut > 0) {
+        assert.ok(Math.abs(r.base[i] - Math.max(0, bas)) < 1e-9, `${ou} : bas du côté positif`);
+        assert.ok(Math.abs(r.base[i] + visibleHaut - Math.max(0, haut)) < 1e-9, `${ou} : haut du côté positif`);
+      } else assert.ok(haut <= 1e-9, `${ou} : rien au-dessus de zéro alors que la marche y monte`);
+      if (visibleBas < 0) {
+        assert.ok(Math.abs(r.below.base[i] - Math.min(0, haut)) < 1e-9, `${ou} : haut du côté négatif`);
+        assert.ok(Math.abs(r.below.base[i] + visibleBas - Math.min(0, bas)) < 1e-9, `${ou} : bas du côté négatif`);
+      } else assert.ok(bas >= -1e-9, `${ou} : rien sous zéro alors que la marche y descend`);
+      // une hausse ne remplit jamais la série « baisse » et inversement, des deux côtés
+      if (v >= 0) assert.ok(r.fall[i] === 0 && (!r.below || r.below.fall[i] === 0), `${ou} : hausse dans la série baisse`);
+      else assert.ok(r.rise[i] === 0 && (!r.below || r.below.rise[i] === 0), `${ou} : baisse dans la série hausse`);
+      cumul += v;
+    });
+  }
+  console.log('OK data.waterfallSeries — cumul sous zéro réparti de part et d\'autre de zéro (7 jeux, intervalle exact), côté bas absent tant que le cumul reste positif');
+}
 {
   const { base, rise, fall } = data.waterfallSeries([]);
   assert.deepStrictEqual(base, []);
