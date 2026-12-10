@@ -4,13 +4,13 @@
  * (dev-tests/test-table-graph.js).
  *
  * Une colonne `Ref:Clients` de `Ventes` ne contient que le numéro de ligne d'UN client : suivre ce lien ne multiplie jamais les lignes (une ligne de
- * `Ventes` pour une ligne de `Clients`, c'est le `Référence -> id` de js/data.js:blendRows). Les lignes de la table de travail ne sont donc jamais
+ * `Ventes` pour une ligne de `Clients`, c'est le `Référence -> id` de js/data-joins.js:blendRows). Les lignes de la table de travail ne sont donc jamais
  * multipliées par une jointure « vers l'avant ».
  *
  * L'INVERSE (« les commandes d'un client », lot 4a, 10/12/2026) est plusieurs lignes : une jointure ordinaire en garderait UNE (la dernière) et
  * se tromperait sans erreur. Il ne se pose donc jamais comme une jointure de colonnes mais comme un RÉSUMÉ : une jointure `kind: 'children'` dit
  * « pour chaque ligne de la table de travail, résume les lignes de la table `Commandes` dont la colonne `Client` vise cette ligne », avec la liste de
- * ses `measures` (`COUNT(*)`, `SUM(Montant)`, `AVERAGE(Montant)`, `MIN(Date)`…). Le résumé est calculé AVANT la jointure (js/data.js:aggregateChildren) :
+ * ses `measures` (`COUNT(*)`, `SUM(Montant)`, `AVERAGE(Montant)`, `MIN(Date)`…). Le résumé est calculé AVANT la jointure (js/data-joins.js:aggregateChildren) :
  * une ligne de la table de travail reste une ligne, la valeur qu'elle porte est déjà le total de ses lignes liées. Les listes de références
  * (`RefList:`) viendront ensuite (lot 4b).
  *
@@ -44,7 +44,7 @@
   const MAX_ID_LENGTH = 160;
   const MAX_MEASURES = 24;      // résumés (`SUM(Montant)`…) d'une même jointure `children`
   const COUNT_COLUMN = '*';     // `COUNT(*)` : le nombre de lignes liées, d'aucune colonne en particulier
-  // Les résumés qu'on sait calculer (js/data.js:aggregateChildren). Les noms sont ceux de Grist et d'Excel : ils s'écrivent dans l'identifiant de la
+  // Les résumés qu'on sait calculer (js/data-joins.js:aggregateChildren). Les noms sont ceux de Grist et d'Excel : ils s'écrivent dans l'identifiant de la
   // colonne (`Commandes.SUM(Montant)`), que des tuiles enregistrées relisent — jamais un mot de la langue de l'interface.
   const MEASURE_FUNCTIONS = ['COUNT', 'SUM', 'AVERAGE', 'MIN', 'MAX'];
 

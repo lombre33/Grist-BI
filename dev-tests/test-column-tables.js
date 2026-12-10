@@ -173,8 +173,8 @@ function wiringChecks(src) {
   ok(/refreshTableField\(\);\s*resetColumnTable\(\);\s*loadColumnTables\(\);/.test(panel), 'ouverture du panneau : la table de travail, la liste des tables relue');
   ok(/tilePanel\.hidden = true;\s*hideLinkNote\(\);\s*resetColumnTable\(\);/.test(panel), 'fermeture du panneau : le choix est oublié');
   ok(/S\.formTable = ''; S\.filterTable = ''; resetColumnTable\(\); store\.setWorkingTable\(tableId\);/.test(session), 'un changement de table de travail oublie le choix');
-  ok(/suggestionTables\.clear\(\);\s*resetColumnTable\(\);/.test(session), 'un rechargement des données oublie le choix (les lignes lues sont périmées)');
-  ok(/render, renderConnectionStatus, resetColumnTable,/.test(session) && /renderColumnHelper, resetColumnTable, schedulePreview/.test(panel), 'la fonction est partagée entre fichiers');
+  ok(/forgetTileTables\(\);\s*resetColumnTable\(\);/.test(session), 'un rechargement des données oublie le choix (les lignes lues sont périmées)');
+  ok(/render, renderConnectionStatus, resetColumnTable,/.test(session) && /Object\.assign\(parts, \{[^}]*renderColumnHelper[^}]*resetColumnTable[^}]*\}\)/.test(read('js/main-suggest.js')), 'la fonction est partagée entre fichiers');
 
   // La liste de la table de travail ne touche pas au champ quand une autre table est choisie.
   ok(/function fillColumnPick\(rows, cols, choices\) \{\s*if \(S\.columnTable\) return;/.test(fields), 'les lignes de la table de travail n\'écrasent pas les colonnes de l\'autre table');
@@ -197,7 +197,7 @@ function wiringChecks(src) {
 }
 
 const src = {
-  panel: read('js/main-panel.js'), session: read('js/main-session.js'), fields: read('js/main-fields.js'),
+  panel: read('js/main-panel.js') + '\n' + read('js/main-suggest.js'), session: read('js/main-tables.js') + '\n' + read('js/main-session.js'), fields: read('js/main-fields.js'),
   html: read('index.html'), harness: read('dev-tests/harness.html')
 };
 wiringChecks(src);
@@ -224,7 +224,7 @@ const wiringMutants = [
   ['la table de travail n\'est pas le choix par défaut', 'panel', 'const current = S.columnTable || workingTableOf(store.getState());', "const current = S.columnTable || '';"],
   ['les colonnes de l\'autre table avec une jointure', 'panel', 'pickableColumns(availableColumns(rows))', 'pickableColumns(rows)'],
   ['un changement de table de travail n\'oublie pas le choix', 'session', 'S.filterTable = \'\'; resetColumnTable(); store.setWorkingTable(tableId);', 'S.filterTable = \'\'; store.setWorkingTable(tableId);'],
-  ['un rechargement n\'oublie pas le choix', 'session', 'suggestionTables.clear();\n    resetColumnTable();', 'suggestionTables.clear();'],
+  ['un rechargement n\'oublie pas le choix', 'session', 'forgetTileTables();\n    resetColumnTable();', 'forgetTileTables();'],
   ['les lignes de la table de travail écrasent le champ', 'fields', 'function fillColumnPick(rows, cols, choices) {\n    if (S.columnTable) return;', 'function fillColumnPick(rows, cols, choices) {'],
   ['la table se choisit après la colonne (balisage)', 'html', 'id="tile-column-table-field" class="filter-table-field" hidden', 'id="tile-column-table-field" class="filter-table-field"']
 ];

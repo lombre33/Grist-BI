@@ -2111,6 +2111,120 @@ const SAMPLE_TIME_SERIES = [
   console.log('OK i18n.js — démarre et fonctionne quand localStorage lève (cadre isolé GFS, consigne 007 point 1)');
 }
 
+// js/data.js est coupé en cinq fichiers (10/12/2026, audit `gwaudit` A-TAILLE-01 : un fichier ne doit pas dépasser 600 lignes de code) :
+// le cœur, js/data-tiles.js (types de tuile récents), js/data-cards.js (note, objectif et progression, table plate), js/data-export.js
+// (feuilles et classeurs d'export) et js/data-joins.js (jointures : `blendRows`, `aggregateChildren`, `applyJoins`). L'API `GristBI.data` n'a pas changé de nom (un seul nom de plus : `finiteNumber`, que l'export lit dans
+// js/data-cards.js) et le même jeu de fichiers fonctionne sous Node (`require`) et dans un navigateur (scripts classiques, sans `require`).
+{
+  const fs = require('fs');
+  const path = require('path');
+  const vm = require('vm');
+  const jsDir = path.join(__dirname, '..', 'js');
+  const files = ['data.js', 'data-tiles.js', 'data-cards.js', 'data-export.js', 'data-joins.js'];
+  const codeLines = (src) => {
+    let n = 0; let inBlock = false;
+    src.split('\n').forEach((raw) => {
+      let line = raw.trim();
+      if (inBlock) { const e = line.indexOf('*/'); if (e < 0) return; line = line.slice(e + 2).trim(); inBlock = false; }
+      while (line.startsWith('/*')) { const e = line.indexOf('*/'); if (e < 0) { inBlock = true; line = ''; break; } line = line.slice(e + 2).trim(); }
+      if (line && !line.startsWith('//')) n += 1;
+    });
+    return n;
+  };
+  files.forEach((f) => assert.ok(codeLines(fs.readFileSync(path.join(jsDir, f), 'utf8')) <= 600, `js/${f} : 600 lignes de code au plus (audit A-TAILLE-01)`));
+  const nodeApi = require('../js/data.js');
+  const ctx = vm.createContext({ self: {}, console });
+  ctx.self = ctx;
+  files.forEach((f) => vm.runInContext(fs.readFileSync(path.join(jsDir, f), 'utf8'), ctx, { filename: f }));
+  const browserApi = ctx.GristBI.data;
+  assert.deepStrictEqual(Object.keys(browserApi).sort(), Object.keys(nodeApi).sort(), 'dans un navigateur (sans require), GristBI.data a les mêmes noms que sous Node');
+  ['tileExportSheet', 'tileExportKind', 'sanitizeSheetName', 'buildWorkbookSheets', 'buildWorkbookSheetsAsync', 'buildExportPagesAsync', 'measureExportSheet',
+    'renderTextHtml', 'plainTextOf', 'targetProgress', 'progressRows', 'tableSheet', 'sortRowsBy', 'histogramBins', 'sunburstTree', 'groupByAggregate', 'rowsForTile', 'extend',
+    'blendRows', 'aggregateChildren', 'applyJoins']
+    .forEach((k) => assert.strictEqual(typeof browserApi[k], 'function', `GristBI.data.${k} existe dans un navigateur`));
+  // Les trois familles se rappellent entre elles À L'APPEL (l'export lit la table plate, la progression et les calculs de types récents).
+  const exportState = { pages: [], tiles: [], rows: [{ R: 'a', V: 1 }, { R: 'a', V: 2 }, { R: 'b', V: 5 }], activeFilters: [], advancedFilters: [], drillIns: {} };
+  const browserSheet = browserApi.tileExportSheet({ id: 't', type: 'bar', dimension: 'R', measure: 'V', aggFn: 'sum', title: 'T' }, exportState);
+  const nodeSheet = nodeApi.tileExportSheet({ id: 't', type: 'bar', dimension: 'R', measure: 'V', aggFn: 'sum', title: 'T' }, exportState);
+  assert.deepStrictEqual(JSON.parse(JSON.stringify(browserSheet)), JSON.parse(JSON.stringify(nodeSheet)), 'la même feuille d\'export dans un navigateur et sous Node');
+  assert.deepStrictEqual(JSON.parse(JSON.stringify(browserSheet.rows)), [['a', 3], ['b', 5]], 'la feuille d\'une barre : Somme par catégorie');
+  const kpiSheet = browserApi.tileExportSheet({ id: 'k', type: 'kpi', measure: 'V', aggFn: 'sum', title: 'K', target: 20 }, exportState);
+  assert.strictEqual(kpiSheet.rows[0][2], 20, 'l\'export d\'une carte KPI avec objectif lit js/data-cards.js (targetProgress)');
+  const calSheet = browserApi.tileExportSheet({ id: 'h', type: 'histogram', measure: 'V', title: 'H' }, exportState);
+  assert.ok(calSheet && calSheet.header && calSheet.header.length, 'l\'export d\'un histogramme lit js/data-tiles.js (histogramBins)');
+  // Les jointures (js/data-joins.js) : le même résultat dans un navigateur et sous Node, résumé des lignes liées compris.
+  const joinPrimary = [{ id: 1, K: 'a' }, { id: 2, K: 'b' }, { id: 3, K: 'c' }];
+  const joinChildren = [{ id: 1, P: 1, M: 10 }, { id: 2, P: 1, M: 5 }, { id: 3, P: 2, M: 7 }];
+  const joinSpec = [{ alias: 'Cmd', table: 'Commandes', kind: 'children', primaryColumn: 'id', secondaryColumn: 'P', measures: [{ fn: 'COUNT', column: '*' }, { fn: 'SUM', column: 'M' }] }];
+  const joinedBrowser = browserApi.applyJoins(joinPrimary, joinSpec, { Commandes: joinChildren });
+  const joinedNode = nodeApi.applyJoins(joinPrimary, joinSpec, { Commandes: joinChildren });
+  assert.deepStrictEqual(JSON.parse(JSON.stringify(joinedBrowser)), JSON.parse(JSON.stringify(joinedNode)), 'les mêmes jointures dans un navigateur et sous Node');
+  assert.deepStrictEqual(joinedBrowser.rows.map((r) => [r['Cmd.COUNT(*)'], r['Cmd.SUM(M)']]), [[2, 15], [1, 7], [0, 0]], 'résumé des lignes liées : nombre et somme, 0 sans ligne liée');
+  // L'ordre de chargement : les cinq, dans cet ordre, avant tout script qui lit GristBI.data.
+  ['index.html', 'dev-tests/harness.html'].forEach((rel) => {
+    const html = fs.readFileSync(path.join(__dirname, '..', rel), 'utf8');
+    const at = (name) => html.search(new RegExp('<script src="(\\.\\./)?js/' + name.replace('.', '\\.') + '"></script>'));
+    files.forEach((f, i) => { assert.ok(at(f) >= 0, `${rel} : js/${f} est chargé`); if (i) assert.ok(at(f) > at(files[i - 1]), `${rel} : js/${f} après js/${files[i - 1]}`); });
+    ['extensions.js', 'format.js', 'advice-insights.js', 'state.js', 'charts-core.js', 'export.js'].forEach((later) => assert.ok(at(later) > at('data-joins.js'), `${rel} : js/${later} après js/data-joins.js`));
+  });
+  console.log('OK data — js/data.js coupé en cinq fichiers : moins de 600 lignes de code chacun, mêmes noms sous Node et dans un navigateur, mêmes feuilles d\'export, chargés dans l\'ordre');
+}
+
+// js/i18n.js est coupé en un moteur et trois fichiers de chaînes (10/12/2026, audit `gwaudit` A-TAILLE-01 : un fichier ne doit pas dépasser
+// 600 lignes de code). Ce qui ne doit jamais revenir : une clé définie dans deux fichiers (la seconde écraserait la première sans
+// rien dire), un fichier de chaînes qui n'est pas chargé AVANT le moteur, un fichier trop long, un moteur qui lit un dictionnaire
+// vide, une langue manquante (fr ET en côte à côte).
+{
+  const fs = require('fs');
+  const path = require('path');
+  const vm = require('vm');
+  const jsDir = path.join(__dirname, '..', 'js');
+  const files = ['i18n-strings-app.js', 'i18n-strings-panels.js', 'i18n-strings-advice.js'];
+  const codeLines = (src) => {
+    let n = 0; let inBlock = false;
+    src.split('\n').forEach((raw) => {
+      let line = raw.trim();
+      if (inBlock) { const e = line.indexOf('*/'); if (e < 0) return; line = line.slice(e + 2).trim(); inBlock = false; }
+      while (line.startsWith('/*')) { const e = line.indexOf('*/'); if (e < 0) { inBlock = true; line = ''; break; } line = line.slice(e + 2).trim(); }
+      if (line && !line.startsWith('//')) n += 1;
+    });
+    return n;
+  };
+  const seen = new Map();
+  let total = 0;
+  files.forEach((f) => {
+    const src = fs.readFileSync(path.join(jsDir, f), 'utf8');
+    assert.ok(codeLines(src) <= 600, `${f} : 600 lignes de code au plus (audit A-TAILLE-01) — ${codeLines(src)}`);
+    assert.ok(!/\b(?:document|window|localStorage|grist)\.[a-zA-Z]|\brequire\(|\beval\(|new Function/.test(src.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '')), `${f} : un fichier de chaînes est pur (ni DOM, ni Grist, ni require, ni eval)`);
+    const part = require(path.join(jsDir, f));
+    Object.keys(part).forEach((k) => {
+      assert.ok(!seen.has(k), `la clé « ${k} » est définie dans ${seen.get(k)} ET dans ${f}`);
+      seen.set(k, f);
+      assert.ok(part[k] && typeof part[k].fr === 'string' && typeof part[k].en === 'string' && part[k].fr && part[k].en, `${f} : « ${k} » porte fr ET en`);
+      total += 1;
+    });
+  });
+  assert.ok(total > 800, `le dictionnaire réuni garde ses clés (${total})`);
+  assert.strictEqual(Object.keys(i18n.STRINGS).length, total, 'le moteur réunit toutes les clés des trois fichiers, ni plus ni moins');
+  assert.ok(codeLines(fs.readFileSync(path.join(jsDir, 'i18n.js'), 'utf8')) <= 600, 'js/i18n.js : 600 lignes de code au plus');
+  // Dans un navigateur (classique, sans `require`) : les trois fichiers s'ajoutent à GristBI.i18nStrings, puis le moteur les lit.
+  const ctx = vm.createContext({ self: {}, console });
+  ctx.self = ctx;
+  files.concat(['i18n.js']).forEach((f) => vm.runInContext(fs.readFileSync(path.join(jsDir, f), 'utf8'), ctx, { filename: f }));
+  assert.strictEqual(Object.keys(ctx.GristBI.i18n.STRINGS).length, total, 'dans le navigateur aussi, le moteur lit les trois fichiers');
+  assert.strictEqual(ctx.GristBI.i18n.t('topbar.title'), 'Dashboard BI', 'dans le navigateur, une chaîne du 1er fichier se traduit');
+  assert.strictEqual(ctx.GristBI.i18n.t('welcome.more'), i18n.t('welcome.more'), 'dans le navigateur, une chaîne du dernier fichier se traduit comme sous Node');
+  // L'ordre de chargement : les chaînes AVANT le moteur, dans index.html et le harnais.
+  ['index.html', 'dev-tests/harness.html'].forEach((rel) => {
+    const html = fs.readFileSync(path.join(__dirname, '..', rel), 'utf8');
+    const at = (name) => html.search(new RegExp('<script src="(\\.\\./)?js/' + name.replace('.', '\\.') + '"></script>'));
+    const engine = at('i18n.js');
+    assert.ok(engine >= 0, `${rel} : js/i18n.js est chargé`);
+    files.forEach((f) => assert.ok(at(f) >= 0 && at(f) < engine, `${rel} : ${f} est chargé AVANT js/i18n.js`));
+  });
+  console.log(`OK i18n — moteur + 3 fichiers de chaînes : ${total} clés, aucune en double, fr ET en, moins de 600 lignes de code chacun, lus aussi dans un navigateur, chargés avant le moteur`);
+}
+
 // js/format.js : format des nombres des tuiles (audit de lisibilité du 18/11/2026). Les `Intl` insèrent des
 // espaces insécables fines (U+202F/U+00A0) : normalisées en espace simple pour que les attendus restent lisibles.
 {
@@ -3433,7 +3547,7 @@ Résultats. Le risque cardiovasculaire augmente de façon continue avec le temps
   // grist-api.js : pièces jointes (jeton en lecture seule), colonne ajoutée, écriture — contre un faux `grist` et un faux `fetch`.
   {
     const vm = require('vm');
-    const source = require('fs').readFileSync(require('path').join(__dirname, '..', 'js', 'grist-api.js'), 'utf8');
+    const source = require('./lib/helpers.js').readApi();
     assert.ok(!/\[\s*'(RemoveTable|RemoveColumn|BulkRemoveRecord|ApplyUndoActions)'/.test(source), 'aucune action destructrice de table ou de colonne dans le pont Grist');
     const calls = { actions: [], tokens: [], urls: [], inits: [] };
     let tokenCount = 0;
@@ -4193,7 +4307,7 @@ Résultats. Le risque cardiovasculaire augmente de façon continue avec le temps
     // Aucun texte en dur + clés i18n complètes fr/en : toute clé citée par advice.js existe, toute
     // clé `advice.*` du dictionnaire est utilisée, et chaque phrase se résout sans `{variable}` orpheline.
     {
-      const source = ['advice.js', 'advice-insights.js', 'advice-types.js', 'advice-types-time.js', 'advice-types-grid.js', 'advice-complete.js', 'advice-column.js', 'advice-join.js', 'advice-pages.js'].map((f) => fs.readFileSync(path.join(__dirname, '..', 'js', f), 'utf8')).join('\n');
+      const source = ['advice.js', 'advice-profile.js', 'advice-tile.js', 'advice-insights.js', 'advice-types.js', 'advice-types-time.js', 'advice-types-grid.js', 'advice-complete.js', 'advice-column.js', 'advice-join.js', 'advice-pages.js'].map((f) => fs.readFileSync(path.join(__dirname, '..', 'js', f), 'utf8')).join('\n');
       const used = new Set((source.match(/'advice(?:\.[A-Za-z]+){2,3}'/g) || []).map((k) => k.slice(1, -1)));
       const defined = Object.keys(i18n.STRINGS).filter((k) => k.startsWith('advice.'));
       used.forEach((k) => assert.ok(i18n.STRINGS[k], 'clé i18n manquante : ' + k));
@@ -4242,7 +4356,7 @@ Résultats. Le risque cardiovasculaire augmente de façon continue avec le temps
     const vm = require('vm');
     const fsG = require('fs');
     const pathG = require('path');
-    const source = fsG.readFileSync(pathG.join(__dirname, '..', 'js', 'grist-api.js'), 'utf8');
+    const source = require('./lib/helpers.js').readApi();
     async function runProbe({ reads, failModify, exists = true }) {
       const calls = [];
       const sandbox = { console: { error() {}, log() {}, warn() {} }, setTimeout: (fn) => { fn(); return 0; } };
@@ -4321,7 +4435,7 @@ Résultats. Le risque cardiovasculaire augmente de façon continue avec le temps
     const fsG = require('fs');
     const pathG = require('path');
     const format = require('../js/format.js');
-    const source = fsG.readFileSync(pathG.join(__dirname, '..', 'js', 'grist-api.js'), 'utf8');
+    const source = require('./lib/helpers.js').readApi();
     async function runRead(fetchTable, tableId) {
       const warns = [];
       const sandbox = { console: { error() {}, log() {}, warn: (...a) => warns.push(a.join(' ')) }, setTimeout: (fn) => { fn(); return 0; } };

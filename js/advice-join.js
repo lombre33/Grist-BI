@@ -4,7 +4,7 @@
  * dit quand relier la table visée vaut la peine, ce que la jointure apporterait (« analyser par Ville, Segment ») et comment la poser.
  * Pur JS, sans DOM ni Grist, testable sous Node (dev-tests/test-advice-join.js).
  *
- * La jointure elle-même est celle du data blending (js/data.js:blendRows, le LEFT JOIN `Référence -> id` : une ligne de la table de travail pour une
+ * La jointure elle-même est celle du data blending (js/data-joins.js:blendRows, le LEFT JOIN `Référence -> id` : une ligne de la table de travail pour une
  * ligne de l'autre table, donc JAMAIS un comptage multiplié). Ce module ne la fait pas : il rend `join = { secondaryTableId, primaryColumn,
  * secondaryColumn: 'id' }`, que l'appelant pose avec `GristBI.tableGraph.addJoin` (js/table-graph.js : plusieurs jointures à la fois depuis le lot 1).
  *
