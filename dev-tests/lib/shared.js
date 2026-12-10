@@ -117,18 +117,32 @@ function assertScriptOrder(names, message) {
  * @param {string} file chemin sous `js/`
  * @param {Array<[string, string, string]>} mutants `[libellé, texte à remplacer, remplacement]`
  * @param {(mod: object) => void} runChecks
+ * @param {(transform: (src: string) => string) => object} [load] comment charger la version fautive (par défaut `loadModule(file, transform)`)
  */
-function runMutants(file, mutants, runChecks) {
+function runMutants(file, mutants, runChecks, load) {
   const source = readJs(file);
+  const loadMutated = load || ((transform) => loadModule(file, transform));
   let seen = 0;
   mutants.forEach(([label, from, to]) => {
     assert.ok(source.includes(from), `version fautive « ${label} » : le texte à remplacer n'est plus dans js/${file}`);
     let caught = false;
-    try { runChecks(loadModule(file, (src) => src.replace(from, to))); } catch (e) { caught = true; }
+    try { runChecks(loadMutated((src) => src.replace(from, to))); } catch (e) { caught = true; }
     assert.ok(caught, `version fautive non vue : ${label}`);
     seen += 1;
   });
   return seen;
+}
+
+/** Le résumé d'une liste de lignes, écrit autrement que js/data-joins.js (filtres et réductions) : l'oracle de chaque case des essais de résumés. */
+function summaryOracle(mine, fn, column) {
+  if (fn === 'COUNT') return mine.length;
+  const numbers = mine.map((c) => c[column]).filter((v) => typeof v === 'number' && Number.isFinite(v));
+  const dates = mine.map((c) => c[column]).filter((v) => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v)).sort();
+  if (fn === 'SUM') return numbers.reduce((s, v) => s + v, 0);
+  if (fn === 'AVERAGE') return numbers.length ? numbers.reduce((s, v) => s + v, 0) / numbers.length : null;
+  if (fn === 'MIN') return numbers.length ? Math.min(...numbers) : (dates.length ? dates[0] : null);
+  if (fn === 'MAX') return numbers.length ? Math.max(...numbers) : (dates.length ? dates[dates.length - 1] : null);
+  return undefined;
 }
 
 const COLUMN_DEFAULTS = { Int: 0, Text: '' };
@@ -202,4 +216,4 @@ function assertNamesTable(keys, ok) {
 /** Le fichier de l'interface lie tardivement `name` : `const { …, name, … } = parts.late(…, 'name', …)` (`js/main-core.js:parts.late`). */
 const lateBound = (source, name) => new RegExp(`const \\{[^}]*\\b${name}\\b[^}]*\\} = parts\\.late\\([^)]*'${name}'`).test(source);
 
-module.exports = { lateBound, assert, fs, path, vm, createChecks, collectDefects, loadInVm, assertCssSelectors, COLUMN_DEFAULTS, memoryTables, loadApiInVm, assertNamesTable, runMutants, loadModule, loadWithReplaced, codeOf, assertPureFile, assertIdsInPages, assertScriptOrder, readPages, readJs };
+module.exports = { lateBound, assert, fs, path, vm, createChecks, collectDefects, loadInVm, assertCssSelectors, COLUMN_DEFAULTS, memoryTables, loadApiInVm, assertNamesTable, runMutants, summaryOracle, loadInVm, loadModule, loadWithReplaced, codeOf, assertPureFile, assertIdsInPages, assertScriptOrder, readPages, readJs };

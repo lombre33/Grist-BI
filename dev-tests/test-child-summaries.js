@@ -11,17 +11,13 @@
 'use strict';
 const i18n = require('../js/i18n.js');
 const { read, readMain, plain, loadApiWithFakeConfigTable } = require('./lib/helpers.js');
-const { assertPureFile, assert, fs, path, vm, createChecks, loadModule, loadWithReplaced } = require('./lib/shared.js');
+const { assertPureFile, assert, fs, path, vm, createChecks, loadModule, loadWithReplaced, runMutants, summaryOracle, loadInVm } = require('./lib/shared.js');
 const stateModule = require('../js/state.js');
 
 const check = createChecks({ normalize: plain });
 const { ok, eq } = check;
 
-function loadGraph(source) {
-  const sandbox = { module: { exports: {} }, console };
-  vm.runInNewContext(source, sandbox);
-  return sandbox.module.exports;
-}
+const loadGraph = (source) => loadInVm(source, 'js/table-graph.js');
 
 // Un document : Clients (la table de travail), Commandes qui la vise (Client), Retours qui la vise et vise Commandes, Employes qui se vise (Manager),
 // des colonnes qu'un résumé ne doit jamais proposer (texte, Référence, liste, pièces jointes, numéro de ligne, colonne d'aide).
@@ -240,14 +236,7 @@ const GRAPH_MUTANTS = [
   ['la marque de résumé perdue au rangement', 'if (v.aggregate) entry.aggregate = true;', ''],
   ['un genre sans tableau de résumés pris pour un résumé', "const isSummaryJoin = (j) => isObject(j) && SUMMARY_KINDS.indexOf(j.kind) !== -1 && Array.isArray(j.measures);", "const isSummaryJoin = (j) => isObject(j) && SUMMARY_KINDS.indexOf(j.kind) !== -1;"]
 ];
-let graphSeen = 0;
-GRAPH_MUTANTS.forEach(([label, from, to]) => {
-  assert.ok(graphSource.includes(from), `version fautive « ${label} » : le texte à remplacer n'est plus dans js/table-graph.js`);
-  let caught = false;
-  try { graphChecks(loadGraph(graphSource.replace(from, to))); } catch (e) { caught = true; }
-  assert.ok(caught, `version fautive non vue : ${label}`);
-  graphSeen += 1;
-});
+const graphSeen = runMutants('table-graph.js', GRAPH_MUTANTS, graphChecks, (transform) => loadGraph(transform(graphSource)));
 console.log(`OK résumés — ${graphSeen} versions fautives de js/table-graph.js vues par les vérifications`);
 
 // ---- 3. Le calcul : js/data-joins.js ---------------------------------------------------------------------------------------------------------------
@@ -277,14 +266,7 @@ const colId = (m) => `Commandes.${m.fn}(${m.column})`;
 // Le même calcul, écrit autrement (filtres et réductions, pas une table de hachage) : l'oracle de chaque case.
 function oracle(parent, children, fn, column) {
   const mine = children.filter((c) => c.Client !== null && c.Client !== undefined && c.Client !== '' && String(c.Client) === String(parent.id));
-  if (fn === 'COUNT') return mine.length;
-  const numbers = mine.map((c) => c[column]).filter((v) => typeof v === 'number' && Number.isFinite(v));
-  const dates = mine.map((c) => c[column]).filter((v) => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v)).sort();
-  if (fn === 'SUM') return numbers.reduce((s, v) => s + v, 0);
-  if (fn === 'AVERAGE') return numbers.length ? numbers.reduce((s, v) => s + v, 0) / numbers.length : null;
-  if (fn === 'MIN') return numbers.length ? Math.min(...numbers) : (dates.length ? dates[0] : null);
-  if (fn === 'MAX') return numbers.length ? Math.max(...numbers) : (dates.length ? dates[dates.length - 1] : null);
-  return undefined;
+  return summaryOracle(mine, fn, column);
 }
 
 function dataChecks(d) {
@@ -405,14 +387,7 @@ const DATA_MUTANTS = [
   ['COUNT qui cherche une colonne « * »', ".filter((m) => m.fn !== 'COUNT')", ''],
   ['le résumé n\'est pas rendu après', "rows = join.kind === 'list' ? aggregateListed(rows, secondary, join) : aggregateChildren(rows, secondary, join);\n        return;", "(join.kind === 'list' ? aggregateListed(rows, secondary, join) : aggregateChildren(rows, secondary, join));\n        return;"]
 ];
-let dataSeen = 0;
-DATA_MUTANTS.forEach(([label, from, to]) => {
-  assert.ok(dataSource.includes(from), `version fautive « ${label} » : le texte à remplacer n'est plus dans js/data-joins.js`);
-  let caught = false;
-  try { dataChecks(loadData((src) => src.replace(from, to))); } catch (e) { caught = true; }
-  assert.ok(caught, `version fautive non vue : ${label}`);
-  dataSeen += 1;
-});
+const dataSeen = runMutants('data-joins.js', DATA_MUTANTS, dataChecks, loadData);
 console.log(`OK résumés — ${dataSeen} versions fautives de js/data-joins.js vues par les vérifications`);
 
 // ---- 5. La configuration et le store : un résumé s'enregistre avec le rapport, tel quel ------------------------------------------------------

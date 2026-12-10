@@ -12,17 +12,13 @@
 'use strict';
 const i18n = require('../js/i18n.js');
 const { read, plain, loadApiWithFakeConfigTable } = require('./lib/helpers.js');
-const { assert, fs, path, vm, createChecks, loadModule, loadWithReplaced } = require('./lib/shared.js');
+const { assert, fs, path, vm, createChecks, loadModule, loadWithReplaced, runMutants, summaryOracle, loadInVm } = require('./lib/shared.js');
 const stateModule = require('../js/state.js');
 
 const check = createChecks({ normalize: plain });
 const { ok, eq } = check;
 
-function loadGraph(source) {
-  const sandbox = { module: { exports: {} }, console };
-  vm.runInNewContext(source, sandbox);
-  return sandbox.module.exports;
-}
+const loadGraph = (source) => loadInVm(source, 'js/table-graph.js');
 
 // Un document : Commandes (la table de travail) porte deux listes vers Produits (`Produits`, `Options`), une vers Tags, une vers une table qui n'existe pas
 // (`Equipe`), une Référence simple (`Client`) ; Retours la vise (les lignes qui visent, lot 4a) ; Employes se désigne elle-même (`Collegues`) ; Produits a une
@@ -204,14 +200,7 @@ const GRAPH_MUTANTS = [
   ['un résumé de liste pris pour une jointure déjà posée', 'const existing = all.find((j) => !isSummaryJoin(j) && j.table === table', 'const existing = all.find((j) => j.table === table'],
   ['l\'index des résumés qui oublie les listes', "if (!isSummaryJoin(j)) return;\n      j.measures.forEach", "if (j.kind !== 'children') return;\n      j.measures.forEach"]
 ];
-let graphSeen = 0;
-GRAPH_MUTANTS.forEach(([label, from, to]) => {
-  assert.ok(graphSource.includes(from), `version fautive « ${label} » : le texte à remplacer n'est plus dans js/table-graph.js`);
-  let caught = false;
-  try { graphChecks(loadGraph(graphSource.replace(from, to))); } catch (e) { caught = true; }
-  assert.ok(caught, `version fautive non vue : ${label}`);
-  graphSeen += 1;
-});
+const graphSeen = runMutants('table-graph.js', GRAPH_MUTANTS, graphChecks, (transform) => loadGraph(transform(graphSource)));
 console.log(`OK listes — ${graphSeen} versions fautives de js/table-graph.js vues par les vérifications`);
 
 // ---- 3. Le calcul : js/data-joins.js ---------------------------------------------------------------------------------------------------------------
@@ -258,14 +247,7 @@ function oracle(parent, listed, fn, column) {
   const raw = Array.isArray(cell) ? (cell[0] === 'L' ? cell.slice(1) : cell) : [];
   const wanted = new Set(raw.filter((v) => typeof v === 'number' && Number.isFinite(v)));
   const mine = listed.filter((r) => wanted.has(r.id));
-  if (fn === 'COUNT') return mine.length;
-  const numbers = mine.map((c) => c[column]).filter((v) => typeof v === 'number' && Number.isFinite(v));
-  const dates = mine.map((c) => c[column]).filter((v) => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v)).sort();
-  if (fn === 'SUM') return numbers.reduce((s, v) => s + v, 0);
-  if (fn === 'AVERAGE') return numbers.length ? numbers.reduce((s, v) => s + v, 0) / numbers.length : null;
-  if (fn === 'MIN') return numbers.length ? Math.min(...numbers) : (dates.length ? dates[0] : null);
-  if (fn === 'MAX') return numbers.length ? Math.max(...numbers) : (dates.length ? dates[dates.length - 1] : null);
-  return undefined;
+  return summaryOracle(mine, fn, column);
 }
 
 function dataChecks(d) {
@@ -404,14 +386,7 @@ const DATA_MUTANTS = [
   ['une colonne liste absente non vue', '|| missingKey) { failed.push(join.alias); return; }', '|| false) { failed.push(join.alias); return; }'],
   ['COUNT qui cherche une colonne « * »', ".filter((m) => m.fn !== 'COUNT')", '']
 ];
-let dataSeen = 0;
-DATA_MUTANTS.forEach(([label, from, to]) => {
-  assert.ok(dataSource.includes(from), `version fautive « ${label} » : le texte à remplacer n'est plus dans js/data-joins.js`);
-  let caught = false;
-  try { dataChecks(loadData((src) => src.replace(from, to))); } catch (e) { caught = true; }
-  assert.ok(caught, `version fautive non vue : ${label}`);
-  dataSeen += 1;
-});
+const dataSeen = runMutants('data-joins.js', DATA_MUTANTS, dataChecks, loadData);
 console.log(`OK listes — ${dataSeen} versions fautives de js/data-joins.js vues par les vérifications`);
 
 // ---- 5. La configuration et le store : un résumé de liste s'enregistre avec le rapport, tel quel ----------------------------------------------
