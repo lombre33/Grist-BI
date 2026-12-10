@@ -21,7 +21,7 @@ const data = require('../js/data.js');
 const advice = require('../js/advice.js');
 const models = require('../js/models.js');
 const corpus = require('./lib/advice-corpus.js');
-const { read } = require('./lib/helpers.js');
+const { read, readI18n } = require('./lib/helpers.js');
 
 const tables = corpus.build();
 const byName = (name) => tables.find((t) => t.name === name);
@@ -256,7 +256,7 @@ const find = (list, id) => list.find((p) => p.id === id);
     assert.strictEqual(s.intentKey, advice.INTENT_KEYS[s.intent]);
   });
   assert.strictEqual(new Set(nine.map((s) => s.type + '|' + s.tileData.dimension + '|' + s.tileData.measure)).size, nine.length, 'aucune suggestion en double');
-  const i18n = read('js', 'i18n.js');
+  const i18n = readI18n();
   Object.keys(advice.INTENT_KEYS).forEach((k) => {
     const key = advice.INTENT_KEYS[k];
     assert.ok(i18n.includes(`'${key}'`), `${key} existe dans le dictionnaire`);
@@ -542,4 +542,60 @@ const find = (list, id) => list.find((p) => p.id === id);
   const paidInfo = { Montant: { type: 'Numeric', widgetOptions: '{"numMode":"currency","currency":"EUR"}' } };
   assert.strictEqual(measuresOf(paid, paidInfo)[0], 'Montant', 'un montant qui précède les notes reste la première mesure');
   console.log(`OK enquête — la première mesure est une question (${first[0]}), note moyenne au rang ${kpiRank + 1} (chiffre clé) et ${barRank + 1} (par ville ou recommandation), l'âge reste proposé en répartition ; pourcentage devant une grandeur sans nom ; une colonne seule reste ambiguë`);
+}
+
+// ---- Découpe de js/advice.js en trois fichiers (10/12/2026, audit gwaudit A-TAILLE-01) ----------------------------------------
+// Profil (js/advice-profile.js), tuiles suggérées (js/advice.js) et conseils par tuile (js/advice-tile.js, branché par `extend` comme js/data-tiles.js) :
+// `GristBI.advice` doit rendre EXACTEMENT la même API, dans un navigateur (balises <script>, sans `require`) comme sous Node, et aucun fichier ne
+// repasse le seuil de l'outil. Vu échouer : ordre des balises inversé, `extend` retiré, un nom d'API perdu, un fichier de plus de 600 lignes de code.
+{
+  const fs = require('fs');
+  const path = require('path');
+  const vm = require('vm');
+  const API = ['TILE_TYPES', 'USE_KEYS', 'INTENT_KEYS', 'INTENT_BY_TYPE', 'previewFor', 'setColumnInfo', 'profileColumns', 'analyzeColumns', 'columnKind',
+    'suggestTiles', 'suggestAround', 'defaultsForType', 'adviceForTile', 'adviceForType', 'appearsAscending', 'isUnitPriceName', 'aggFor', 'HIERARCHY_RE'];
+  API.forEach((name) => assert.ok(advice[name] !== undefined, 'GristBI.advice garde son nom : ' + name));
+  assert.strictEqual(typeof advice.extend, 'function', 'advice.extend existe (js/advice-tile.js s\'y branche)');
+
+  // Dans un navigateur : trois balises dans l'ordre, sans `module` ni `require`.
+  const sandbox = { self: { GristBI: { data, adviceInsights: require('../js/advice-insights.js'), adviceTypes: require('../js/advice-types.js'), adviceNames: require('../js/advice-names.js') } } };
+  sandbox.self.self = sandbox.self;
+  vm.createContext(sandbox);
+  ['advice-profile.js', 'advice.js', 'advice-tile.js'].forEach((f) => vm.runInContext(fs.readFileSync(path.join(__dirname, '..', 'js', f), 'utf8'), sandbox, { filename: f }));
+  const browserApi = sandbox.self.GristBI.advice;
+  assert.ok(browserApi, 'GristBI.advice posé par les trois balises');
+  API.forEach((name) => assert.ok(browserApi[name] !== undefined, 'dans un navigateur aussi : ' + name));
+  const demo = byName('rh');
+  const fromNode = JSON.stringify(advice.defaultsForType('bar', demo.rows, undefined));
+  assert.strictEqual(JSON.stringify(browserApi.defaultsForType('bar', demo.rows, undefined)), fromNode, 'defaultsForType identique (Node / balises)');
+  assert.strictEqual(JSON.stringify(browserApi.suggestTiles(demo.rows, undefined, { limit: 5, columnInfo: demo.info || {} }).map((s) => s.type)), JSON.stringify(advice.suggestTiles(demo.rows, undefined, { limit: 5, columnInfo: demo.info || {} }).map((s) => s.type)), 'suggestTiles identique (Node / balises)');
+
+  // Ordre des balises (page et harnais) : profil, suggestions, conseils par tuile, puis ce qui les lit.
+  ['index.html', 'dev-tests/harness.html'].forEach((file) => {
+    const html = read(file);
+    const prefix = file.startsWith('dev-tests') ? '../js/' : 'js/';
+    const at = (f) => html.indexOf('<script src="' + prefix + f + '"></script>');
+    const order = ['advice-types.js', 'advice-profile.js', 'advice.js', 'advice-tile.js', 'advice-complete.js'].map(at);
+    assert.ok(order[0] > 0 && order.every((x, i) => i === 0 || x > order[i - 1]), file + ' : advice-types, advice-profile, advice, advice-tile, advice-complete dans cet ordre : ' + order);
+    ['advice-profile.js', 'advice-tile.js'].forEach((f) => assert.strictEqual(html.split(prefix + f).length - 1, 1, file + ' : ' + f + ' chargé une seule fois'));
+  });
+
+  // Aucun des trois ne repasse le seuil de l'audit (600 lignes de code, hors commentaires et lignes vides), ni ne touche au navigateur.
+  const codeLines = (src) => {
+    let inBlock = false; let n = 0;
+    src.split('\n').forEach((line) => {
+      const t = line.trim();
+      if (inBlock) { if (t.includes('*/')) inBlock = false; return; }
+      if (!t || t.startsWith('//')) return;
+      if (t.startsWith('/*')) { if (!t.includes('*/')) inBlock = true; return; }
+      n++;
+    });
+    return n;
+  };
+  ['advice-profile.js', 'advice.js', 'advice-tile.js'].forEach((f) => {
+    const src = read('js/' + f);
+    assert.ok(codeLines(src) <= 600, f + ' : ' + codeLines(src) + ' lignes de code, au plus 600 (seuil A-TAILLE-01)');
+    ['document', 'window', 'grist.', 'localStorage', 'Date.now', 'new Date', 'Math.random', 'eval(', 'new Function', 'innerHTML', 'fetch('].forEach((bad) => assert.ok(src.indexOf(bad) === -1, f + ' est pur : « ' + bad + ' »'));
+  });
+  console.log('OK découpe — advice-profile.js, advice.js et advice-tile.js : même API (Node et balises <script>), ordre des balises (page et harnais), chacun sous 600 lignes de code, purs');
 }

@@ -22,6 +22,11 @@ const readCharts = () => CHARTS_FILES.map((f) => read('js', f)).join('\n');
 const MAIN_FILES = ['main-core.js', 'main-fields.js', 'main-form.js', 'main-panel.js', 'main-filters.js', 'main-dialogs.js', 'main-render.js', 'main-session.js', 'main.js'];
 const readMain = () => MAIN_FILES.map((f) => read('js', f)).join('\n');
 
+// Idem pour `js/i18n.js` : le dictionnaire est coupé en trois fichiers de chaînes (voir son en-tête), chargés avant le moteur ;
+// un essai qui cherche une clé dans « le dictionnaire » les lit tous.
+const I18N_FILES = ['i18n-strings-app.js', 'i18n-strings-panels.js', 'i18n-strings-advice.js', 'i18n.js'];
+const readI18n = () => I18N_FILES.map((f) => read('js', f)).join('\n');
+
 // Les objets d'un contexte vm n'ont pas le prototype d'ici : une copie JSON les rend comparables à `deepStrictEqual`.
 const plain = (x) => JSON.parse(JSON.stringify(x));
 
@@ -118,4 +123,4 @@ function loadApiWithFakeConfigTable(data, i18n, actions, names) {
   return { api: sandbox.GristBI.api, cfg, renameColumn, sandbox };
 }
 
-module.exports = { ROOT, read, readCharts, CHARTS_FILES, readMain, MAIN_FILES, plain, parseCssRules, loadApiWithFakeConfigTable };
+module.exports = { ROOT, read, readCharts, CHARTS_FILES, readMain, MAIN_FILES, readI18n, I18N_FILES, plain, parseCssRules, loadApiWithFakeConfigTable };

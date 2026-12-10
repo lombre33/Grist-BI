@@ -20,7 +20,7 @@ const sections = require('../js/widget-sections.js');
 const internalPages = require('../js/internal-pages.js');
 const data = require('../js/data.js');
 const i18n = require('../js/i18n.js');
-const { read, readMain } = require('./lib/helpers.js');
+const { read, readMain, readI18n } = require('./lib/helpers.js');
 
 let checks = 0;
 const ok = (cond, msg) => { checks += 1; assert.ok(cond, msg); };
@@ -668,7 +668,7 @@ const watchdog = setTimeout(() => { console.error('ÉCHEC : l\'essai ne se termi
     ok(/typeof global\.grist !== 'undefined'/.test(main), 'la section est masquée hors de Grist');
     ok(/openingBusy = true;[\s\S]{0,600}finally \{\s*openingBusy = false;/.test(main), 'les boutons sont bloqués pendant la recherche de la vue, et rendus quoi qu\'il arrive');
 
-    const strings = read('js', 'i18n.js');
+    const strings = readI18n();
     const keys = new Set();
     for (const src of [index, read('js', 'main.js'), read('js', 'main-render.js')]) {
       for (const m of src.matchAll(/['"`=](opening\.[a-zA-Z.]+)['"`]/g)) keys.add(m[1]);

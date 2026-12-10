@@ -2111,6 +2111,61 @@ const SAMPLE_TIME_SERIES = [
   console.log('OK i18n.js — démarre et fonctionne quand localStorage lève (cadre isolé GFS, consigne 007 point 1)');
 }
 
+// js/i18n.js est coupé en un moteur et trois fichiers de chaînes (10/12/2026, audit `gwaudit` A-TAILLE-01 : un fichier ne doit pas dépasser
+// 600 lignes de code). Ce qui ne doit jamais revenir : une clé définie dans deux fichiers (la seconde écraserait la première sans
+// rien dire), un fichier de chaînes qui n'est pas chargé AVANT le moteur, un fichier trop long, un moteur qui lit un dictionnaire
+// vide, une langue manquante (fr ET en côte à côte).
+{
+  const fs = require('fs');
+  const path = require('path');
+  const vm = require('vm');
+  const jsDir = path.join(__dirname, '..', 'js');
+  const files = ['i18n-strings-app.js', 'i18n-strings-panels.js', 'i18n-strings-advice.js'];
+  const codeLines = (src) => {
+    let n = 0; let inBlock = false;
+    src.split('\n').forEach((raw) => {
+      let line = raw.trim();
+      if (inBlock) { const e = line.indexOf('*/'); if (e < 0) return; line = line.slice(e + 2).trim(); inBlock = false; }
+      while (line.startsWith('/*')) { const e = line.indexOf('*/'); if (e < 0) { inBlock = true; line = ''; break; } line = line.slice(e + 2).trim(); }
+      if (line && !line.startsWith('//')) n += 1;
+    });
+    return n;
+  };
+  const seen = new Map();
+  let total = 0;
+  files.forEach((f) => {
+    const src = fs.readFileSync(path.join(jsDir, f), 'utf8');
+    assert.ok(codeLines(src) <= 600, `${f} : 600 lignes de code au plus (audit A-TAILLE-01) — ${codeLines(src)}`);
+    assert.ok(!/\b(?:document|window|localStorage|grist)\.[a-zA-Z]|\brequire\(|\beval\(|new Function/.test(src.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '')), `${f} : un fichier de chaînes est pur (ni DOM, ni Grist, ni require, ni eval)`);
+    const part = require(path.join(jsDir, f));
+    Object.keys(part).forEach((k) => {
+      assert.ok(!seen.has(k), `la clé « ${k} » est définie dans ${seen.get(k)} ET dans ${f}`);
+      seen.set(k, f);
+      assert.ok(part[k] && typeof part[k].fr === 'string' && typeof part[k].en === 'string' && part[k].fr && part[k].en, `${f} : « ${k} » porte fr ET en`);
+      total += 1;
+    });
+  });
+  assert.ok(total > 800, `le dictionnaire réuni garde ses clés (${total})`);
+  assert.strictEqual(Object.keys(i18n.STRINGS).length, total, 'le moteur réunit toutes les clés des trois fichiers, ni plus ni moins');
+  assert.ok(codeLines(fs.readFileSync(path.join(jsDir, 'i18n.js'), 'utf8')) <= 600, 'js/i18n.js : 600 lignes de code au plus');
+  // Dans un navigateur (classique, sans `require`) : les trois fichiers s'ajoutent à GristBI.i18nStrings, puis le moteur les lit.
+  const ctx = vm.createContext({ self: {}, console });
+  ctx.self = ctx;
+  files.concat(['i18n.js']).forEach((f) => vm.runInContext(fs.readFileSync(path.join(jsDir, f), 'utf8'), ctx, { filename: f }));
+  assert.strictEqual(Object.keys(ctx.GristBI.i18n.STRINGS).length, total, 'dans le navigateur aussi, le moteur lit les trois fichiers');
+  assert.strictEqual(ctx.GristBI.i18n.t('topbar.title'), 'Dashboard BI', 'dans le navigateur, une chaîne du 1er fichier se traduit');
+  assert.strictEqual(ctx.GristBI.i18n.t('welcome.more'), i18n.t('welcome.more'), 'dans le navigateur, une chaîne du dernier fichier se traduit comme sous Node');
+  // L'ordre de chargement : les chaînes AVANT le moteur, dans index.html et le harnais.
+  ['index.html', 'dev-tests/harness.html'].forEach((rel) => {
+    const html = fs.readFileSync(path.join(__dirname, '..', rel), 'utf8');
+    const at = (name) => html.search(new RegExp('<script src="(\\.\\./)?js/' + name.replace('.', '\\.') + '"></script>'));
+    const engine = at('i18n.js');
+    assert.ok(engine >= 0, `${rel} : js/i18n.js est chargé`);
+    files.forEach((f) => assert.ok(at(f) >= 0 && at(f) < engine, `${rel} : ${f} est chargé AVANT js/i18n.js`));
+  });
+  console.log(`OK i18n — moteur + 3 fichiers de chaînes : ${total} clés, aucune en double, fr ET en, moins de 600 lignes de code chacun, lus aussi dans un navigateur, chargés avant le moteur`);
+}
+
 // js/format.js : format des nombres des tuiles (audit de lisibilité du 18/11/2026). Les `Intl` insèrent des
 // espaces insécables fines (U+202F/U+00A0) : normalisées en espace simple pour que les attendus restent lisibles.
 {
@@ -4193,7 +4248,7 @@ Résultats. Le risque cardiovasculaire augmente de façon continue avec le temps
     // Aucun texte en dur + clés i18n complètes fr/en : toute clé citée par advice.js existe, toute
     // clé `advice.*` du dictionnaire est utilisée, et chaque phrase se résout sans `{variable}` orpheline.
     {
-      const source = ['advice.js', 'advice-insights.js', 'advice-types.js', 'advice-types-time.js', 'advice-types-grid.js', 'advice-complete.js', 'advice-column.js', 'advice-join.js', 'advice-pages.js'].map((f) => fs.readFileSync(path.join(__dirname, '..', 'js', f), 'utf8')).join('\n');
+      const source = ['advice.js', 'advice-profile.js', 'advice-tile.js', 'advice-insights.js', 'advice-types.js', 'advice-types-time.js', 'advice-types-grid.js', 'advice-complete.js', 'advice-column.js', 'advice-join.js', 'advice-pages.js'].map((f) => fs.readFileSync(path.join(__dirname, '..', 'js', f), 'utf8')).join('\n');
       const used = new Set((source.match(/'advice(?:\.[A-Za-z]+){2,3}'/g) || []).map((k) => k.slice(1, -1)));
       const defined = Object.keys(i18n.STRINGS).filter((k) => k.startsWith('advice.'));
       used.forEach((k) => assert.ok(i18n.STRINGS[k], 'clé i18n manquante : ' + k));

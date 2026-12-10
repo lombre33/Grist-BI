@@ -25,7 +25,7 @@ const fs = require('fs');
 const path = require('path');
 const vm = require('vm');
 const i18n = require('../js/i18n.js');
-const { read } = require('./lib/helpers.js');
+const { read, readI18n } = require('./lib/helpers.js');
 
 let checks = 0;
 const ok = (cond, msg) => { checks += 1; assert.ok(cond, msg); };
@@ -328,7 +328,7 @@ async function glueChecks(source) {
   ok(/otherTables: \(state, lang, isStale\) => parts\.welcomeOtherTables\(state, lang, isStale\)/.test(render), 'main-render.js branche le rappel de l\'accueil');
   ok(/G\.safeHtml\.setHtml\(holder,/.test(WELCOME_SOURCE) && !/\.innerHTML\s*=/.test(WELCOME_SOURCE), 'le balisage passe par safeHtml, jamais innerHTML');
   ok(/escapeHtml\(t\('welcome\.table', \{ table: s\.table \}\)\)/.test(WELCOME_SOURCE), 'le nom de la table est échappé');
-  const i18nSource = read('js', 'i18n.js');
+  const i18nSource = readI18n();
   ['welcome.table', 'welcome.addAriaTable'].forEach((k) => {
     const entry = new RegExp(`'${k.replace(/\./g, '\\.')}': \\{ fr: '([^']+)', en: '([^']+)' \\}`).exec(i18nSource);
     ok(entry && entry[1].indexOf('{table}') !== -1 && entry[2].indexOf('{table}') !== -1, `${k} : fr et en nomment la table`);

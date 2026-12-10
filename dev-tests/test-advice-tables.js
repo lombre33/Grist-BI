@@ -32,7 +32,7 @@ const advice = require('../js/advice.js');
 const complete = require('../js/advice-complete.js');
 const i18n = require('../js/i18n.js');
 const corpus = require('./lib/advice-corpus.js');
-const { read, readMain } = require('./lib/helpers.js');
+const { read, readMain, readI18n } = require('./lib/helpers.js');
 
 let checks = 0;
 const ok = (cond, msg) => { checks += 1; assert.ok(cond, msg); };
@@ -435,7 +435,7 @@ console.log(`OK versions fautives — ${seen} versions de js/advice-tables.js vu
   ok(/suggestionTables\.has\(table\) \? await suggestionTables\.get\(table\)/.test(session), 'une tuile qui demande ensuite la même table réutilise ces lignes');
   ok(/Object\.assign\(parts, \{[^}]*suggestionTable/.test(session) || /suggestionTable,/.test(session), 'exportée vers le panneau');
   // Textes et styles.
-  const i18nSource = read('js', 'i18n.js');
+  const i18nSource = readI18n();
   ['tilePanel.complete.table', 'tilePanel.complete.addAriaTable'].forEach((k) => {
     const entry = new RegExp(`'${k.replace(/\./g, '\\.')}': \\{ fr: '([^']+)', en: '([^']+)' \\}`).exec(i18nSource);
     ok(entry && entry[1].indexOf('{table}') !== -1 && entry[2].indexOf('{table}') !== -1, `${k} : fr et en nomment la table`);
