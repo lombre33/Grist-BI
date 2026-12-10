@@ -337,6 +337,12 @@
 
   async function onAddExtension() {
     const result = await GristBI.extensions.requestInstall(EXTENSION_ID);
+    if (result === 'refused') {
+      await GristBI.dialogs.notice({
+        title: t('ext.install.failed.title'),
+        message: t('ext.install.failed.body', { extension: t('ext.name.' + EXTENSION_ID) })
+      });
+    }
     if (result === 'standalone') {
       await GristBI.dialogs.notice({
         title: t('ext.standalone.title'),

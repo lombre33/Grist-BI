@@ -16,7 +16,7 @@
     exportPdfBtn, exportPptxBtn, exportToggleBtn, filterBadgesEl, filterCountEl, filterToggleBtn, flashTile,
     focusGridEl, focusLabelEl, focusResetBtn, focusZoneEl, genTileId, icon, modeToggleBtn, modeToggleLabelEl,
     openCommentsModal, openDetailModal, pageTabsEl, renderCommentsModal, renderDetailModal, renderTimeEl,
-    retryConnectBtn, rowCountEl, saveBookmarkBtn, showError, showNotice, startEditTile, store, tilesContainer,
+    retryConnectBtn, importFileConnectBtn, rowCountEl, saveBookmarkBtn, showError, showNotice, startEditTile, store, tilesContainer,
     updateBookmarkBtn, viewChipEl, viewChipLeaveBtn, viewChipModifiedEl, viewChipNameEl, viewChipUpdateBtn,
     viewsActiveDotEl, viewsActiveNameEl, viewsEmptyEl, viewsListEl, viewsToggleBtn, welcomeAddBtn, welcomeEl,
     workspaceMainEl
@@ -169,6 +169,8 @@
     emptyStateStatusEl.hidden = connected;
     emptyStateStatusEl.textContent = connected ? '' : connectionMessage();
     retryConnectBtn.hidden = connected || S.connectionState !== 'failed';
+    // Règle 17 du guide des apps de GFS (consigne 039) : « aucune table » ne renvoie plus seulement vers Grist, la personne peut importer un fichier ici.
+    importFileConnectBtn.hidden = connected || S.connectionState !== 'noTables';
     welcomeAddBtn.hidden = !connected;
   }
 
