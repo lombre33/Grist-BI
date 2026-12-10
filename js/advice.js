@@ -73,8 +73,14 @@
     const real = ctx.measures.filter((p) => !p.ordinal);
     const options = (real.length ? real : ctx.measures).slice(0, 2).map((p) => ({ column: p.id, aggFn: aggFor(p), count: false, profile: p }));
     if (ctx.countColumn && (!options.length || (withCount && entityRows(ctx)))) {
-      // Dernière de la liste, mais comptée comme la DEUXIÈME pour le score de ses tuiles (`slot`) : elle ne fait pas reculer les vraies mesures.
-      options.push({ column: ctx.countColumn, aggFn: 'count', count: true, profile: null, extra: options.length > 0 });
+      // Des choses qui passent par des états ET dont aucune mesure ne s'additionne (des notes, des taux, des prix : on les moyenne) : leur NOMBRE est la
+      // seule quantité de la table, donc LA première mesure (« combien de candidatures ? »), la moyenne vient après. Sans cela, « note d'entretien
+      // moyenne » (chiffre clé, courbe, barres) passait devant le nombre de candidatures, que la table existe pour compter.
+      const leading = options.every((m) => m.aggFn !== 'sum');
+      // Sinon dernière de la liste, mais comptée comme la DEUXIÈME pour le score de ses tuiles (`slot`) : elle ne fait pas reculer les vraies mesures.
+      const counted = { column: ctx.countColumn, aggFn: 'count', count: true, profile: null, extra: options.length > 0 && !leading };
+      if (leading) options.unshift(counted);
+      else options.push(counted);
     }
     return options;
   }

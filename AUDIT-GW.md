@@ -190,7 +190,7 @@ Le lot 3 ne change aucune note : il corrige un vrai défaut que l'outil ne sait 
   `js/data.js` (940) devient `data.js` + `data-tiles.js` (déjà là) + `data-cards.js` + `data-export.js` + `data-joins.js` (les jointures, dont le résumé des lignes liées arrivé avec le lot 4a de « Colonnes de toutes les tables ») ;
   `js/main-panel.js` (798) donne `js/main-suggest.js` (les suggestions du panneau) ; `js/grist-api.js` (795) devient le cœur + `grist-api-comments.js` + `grist-api-host.js` (l'API publique, 36 noms, ne change pas).
   Même schéma que les coupures du lot 4 bis (fichiers qui se partagent un objet interne : `GristBI.apiParts`, `GristBI.mainParts`, `GristBI.adviceProfile`, `api.extend(factory)` pour les calculs purs ;
-  règles dans `CLAUDE.md` §2). Le plus long fichier de `js/` est maintenant `js/main-session.js` (597 lignes de code).
+  règles dans `CLAUDE.md` §2). Le plus long fichier de `js/` est maintenant `js/charts.js` (590 lignes de code). `main` ayant ajouté la file d'écriture de la consigne GFS 036 à `js/main-session.js` pendant le lot (611 lignes après fusion), la lecture des autres tables en est sortie dans `js/main-tables.js` (113 lignes) avant la fusion.
 - **Garde** : `node dev-tests/test-file-split.js` (dans `run-all.sh`) : aucun fichier de `js/` (hors `js/vendor/`) au-dessus de 600 lignes de code, comptées comme l'outil (ni lignes vides ni commentaires ; le compteur est lui-même vérifié) ;
   chaque famille que les essais lisent bout à bout est dans l'ordre exact où `index.html` ET `dev-tests/harness.html` la chargent ; l'API de `grist-api*.js` est celle d'avant la coupure ; chaque liaison tardive vise un nom que
   l'un des fichiers dépose, et aucun nom n'est déposé deux fois. Dix fautes volontaires (fichier trop long, ordre inversé, un fichier absent de la page, un interne non déposé…) sont toutes vues. Les essais qui lisaient « le code de X »
@@ -247,7 +247,7 @@ liste du combobox).
 
 ## Reste à faire
 
-- **A-TAILLE-01** : fait au lot 3 de la bêta (10/12/2026). Garde : `dev-tests/test-file-split.js` ; **quand un fichier de `js/` approche 600 lignes de code (le plus long : `js/main-session.js`, 597 ; 90 fichiers), le couper avant qu'il ne les dépasse.**
+- **A-TAILLE-01** : fait au lot 3 de la bêta (10/12/2026). Garde : `dev-tests/test-file-split.js` ; **quand un fichier de `js/` approche 600 lignes de code (le plus long : `js/charts.js`, 590 ; 92 fichiers), le couper avant qu'il ne les dépasse.**
 - **A-FONC-01 / A-FONC-02 / A-FONC-03** : 46 fonctions longues, 50 trop ramifiées, une imbrication de profondeur 6 (`captureTileImages`). Les plus lourdes sont `readTileForm`
   (135 chemins), `adviceForTile` (103), `defaultsForType` (82), `renderChart` (73) : ce sont les fonctions que chaque nouveau type de tuile modifie. Ces deux règles sont
   déjà au plafond de leur pénalité (30 points chacune) : il faut les faire disparaître *toutes* pour gagner, pas en réduire le nombre. Une table de correspondance par type

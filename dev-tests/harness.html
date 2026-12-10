@@ -500,6 +500,11 @@
     modifications. Demandez l'accès en écriture à son propriétaire, ou travaillez sur une copie.</span>
   </p>
 
+  <p id="save-error-warning" class="warning-banner" role="status" hidden>
+    <svg class="icon icon-warning" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M8 2.2l6.5 11.6H1.5L8 2.2Z"/><path d="M8 6.6v3.2"/><path d="M8 11.9v.01"/></svg>
+    <span data-i18n="save.error.banner">Non enregistré : Grist n'a pas accepté vos dernières modifications. L'application réessaie ; tant que cette page reste ouverte, rien n'est perdu.</span>
+  </p>
+
   <div class="workspace" id="workspace">
   <main class="workspace-main" id="workspace-main">
   
@@ -1064,7 +1069,8 @@
   <script src="../js/duckdb-engine.js"></script>
   <script src="../js/appbar.js"></script>
   <script src="../js/dialogs.js"></script>
-  <script src="../js/main-core.js"></script>
+  <script src="../js/save-queue.js"></script>
+<script src="../js/main-core.js"></script>
   <script src="../js/main-fields.js"></script>
   <script src="../js/main-form.js"></script>
   <script src="../js/main-panel.js"></script>
@@ -1072,6 +1078,7 @@
   <script src="../js/main-filters.js"></script>
   <script src="../js/main-dialogs.js"></script>
   <script src="../js/main-render.js"></script>
+  <script src="../js/main-tables.js"></script>
   <script src="../js/main-session.js"></script>
   <script src="../js/main.js"></script>
   <script type="module" src="../js/relais-securite.js"></script>

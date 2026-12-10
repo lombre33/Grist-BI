@@ -19,7 +19,7 @@ const readCharts = () => CHARTS_FILES.map((f) => read('js', f)).join('\n');
 
 // Idem pour `js/main.js` : le bootstrap de l'interface est coupé par responsabilité (voir son en-tête), les dix fichiers se lisent
 // bout à bout, dans l'ordre de chargement de `index.html`.
-const MAIN_FILES = ['main-core.js', 'main-fields.js', 'main-form.js', 'main-panel.js', 'main-suggest.js', 'main-filters.js', 'main-dialogs.js', 'main-render.js', 'main-session.js', 'main.js'];
+const MAIN_FILES = ['main-core.js', 'main-fields.js', 'main-form.js', 'main-panel.js', 'main-suggest.js', 'main-filters.js', 'main-dialogs.js', 'main-render.js', 'main-tables.js', 'main-session.js', 'main.js'];
 const readMain = () => MAIN_FILES.map((f) => read('js', f)).join('\n');
 
 // Le panneau « Ajouter une visualisation » : js/main-panel.js (choix du type, réglages, aperçu) et js/main-suggest.js (ses suggestions) se lisent ensemble.

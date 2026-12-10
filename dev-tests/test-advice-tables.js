@@ -392,7 +392,7 @@ console.log(`OK versions fautives — ${seen} versions de js/advice-tables.js vu
 // ---------------------------------------------------------------------------------------------------------------------
 {
   const panel = readPanel();
-  const session = read('js', 'main-session.js');
+  const session = read('js', 'main-tables.js') + '\n' + read('js', 'main-session.js'); // la lecture des autres tables est dans main-tables.js
   const index = read('index.html');
   const harness = read('dev-tests', 'harness.html');
   const css = read('css', 'style.css');
@@ -431,7 +431,8 @@ console.log(`OK versions fautives — ${seen} versions de js/advice-tables.js vu
   ok(/store\.getState\(\)\.workingTable !== epoch/.test(suggestionBody), 'une réponse venue après un changement de table de travail n\'écrit rien');
   ok(/readColumnFormats\(table\)/.test(suggestionBody), 'les types Grist de la table lue sont les siens');
   ok(/Array\.isArray\(known\)/.test(suggestionBody), 'une table que le store connaît déjà n\'est pas relue');
-  same((session.match(/suggestionTables\.clear\(\)/g) || []).length, 2, 'vidée au rechargement des données et au changement de table de travail');
+  same((session.match(/(?<!function )forgetTileTables\(\);/g) || []).length, 2, 'vidée au rechargement des données et au changement de table de travail (forgetTileTables)');
+  ok(/function forgetTileTables\(\) \{\s*tileTablesAsked\.clear\(\);\s*suggestionTables\.clear\(\);/.test(session), 'forgetTileTables vide les demandes des tuiles ET les lectures des suggestions');
   ok(/suggestionTables\.has\(table\) \? await suggestionTables\.get\(table\)/.test(session), 'une tuile qui demande ensuite la même table réutilise ces lignes');
   ok(/Object\.assign\(parts, \{[^}]*suggestionTable/.test(session) || /suggestionTable,/.test(session), 'exportée vers le panneau');
   // Textes et styles.
