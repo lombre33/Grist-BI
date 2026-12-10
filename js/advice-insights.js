@@ -459,6 +459,12 @@
     relation(correlation) {
       return correlation ? clamp01(Math.abs(correlation.r)) : 0;
     },
+    // Un lien presque parfait (|r| de 0,8 à 1) vaut jusqu'à 0,6 point de score de plus, SANS toucher à la note : la note d'un lien est déjà à 1 dès |r| = 1 et
+    // une boîte à moustaches (écart de médianes) y atteint aussi 1 — à égalité de note, la relation que les données montrent le plus nettement
+    // doit passer devant, pas être départagée par l'ordre des colonnes. Zéro en dessous de 0,8 : un lien moyen n'a pas de passe-droit.
+    relationBonus(correlation) {
+      return correlation ? 0.6 * clamp01((Math.abs(correlation.r) - 0.8) / 0.2) : 0;
+    },
     // Radar : un profil irrégulier (points forts et faibles) se lit ; un polygone régulier est un cercle. Jamais en dessous de 0,3 : un
     // radar sur une famille de notes reste le bon outil même quand les moyennes se ressemblent.
     profile(spread) {
