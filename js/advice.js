@@ -829,7 +829,12 @@
     const goals = list.filter((c) => c.type === 'kpi' && c.tileData.targetColumn);
     const crossed = list.filter((c) => c.type === 'heatmap' || c.type === 'sunburst').map((c) => c.dims.slice().sort().join('\u0001'));
     const onlyGoalColumns = (c) => goals.some((g) => c.measures.length === 2 && c.measures.every((m) => g.measures.indexOf(m) !== -1));
+    // Un soleil dessine déjà, en anneau central, les parts de sa première colonne : l'anneau, le treemap et les barres de CETTE colonne (même mesure, même
+    // agrégat) ne disent rien de plus. Les graphiques de la colonne du dehors (l'anneau extérieur) restent : le soleil les montre, il ne les remplace pas.
+    const ringKey = (c) => [c.tileData.dimension, c.tileData.measure, c.tileData.aggFn].join('\u0001');
+    const centres = list.filter((c) => c.type === 'sunburst').map(ringKey);
     return list.filter((c) => {
+      if (['bar', 'pie', 'treemap'].indexOf(c.type) !== -1 && centres.indexOf(ringKey(c)) !== -1) return false;
       if (c.type === 'kpi' && !c.tileData.targetColumn) return !goals.some((g) => g.measures.indexOf(c.tileData.measure) !== -1);
       if (c.type === 'pivot') return crossed.indexOf(c.dims.slice().sort().join('\u0001')) === -1;
       if (c.type === 'scatter' || (c.type === 'combo' && c.tileData.comboMode !== 'pareto')) return !onlyGoalColumns(c);

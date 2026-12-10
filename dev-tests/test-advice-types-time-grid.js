@@ -554,4 +554,54 @@ const withDate = (rows) => ({ rows, info: DATE_INFO });
   console.log(`OK robustesse — cellules vides, dates illisibles, 300 000 lignes en ${elapsed} ms, générateurs isolés, déterministe, fichiers purs sans texte en dur`);
 }
 
+// ---------------------------------------------------------------------------------------------------------------------------------
+// 7. Le soleil remplace les graphiques de son anneau central (organisation, lot G du suivi, 10/12/2026)
+// ---------------------------------------------------------------------------------------------------------------------------------
+{
+  // Sur `organisation` (régions > départements, un budget) le soleil restait au rang 5 derrière un anneau et des barres de ses propres régions, qu'il
+  // dessine déjà en anneau central. Il passe maintenant devant (a priori 7,5, comme un Pareto) et ces doublons ne sont plus proposés.
+  const orgTable = table('organisation');
+  const top = suggest(orgTable, { limit: 9 });
+  const sunRank = top.findIndex((s) => s.type === 'sunburst');
+  assert.ok(sunRank >= 0 && sunRank < 3, `le soleil région > département dans les trois premières (rang ${sunRank + 1})`);
+  const all = suggest(orgTable, { limit: 60 });
+  const sun = of(all, 'sunburst')[0];
+  assert.deepStrictEqual([sun.tileData.dimension, sun.tileData.drillDimensions, sun.tileData.measure, sun.tileData.aggFn], ['Region', ['Departement'], 'Budget', 'sum']);
+
+  // La règle, recalculée ici : aucune barre, aucun anneau, aucun treemap de la colonne CENTRALE d'un soleil avec la même mesure et le même agrégat — sur les 20 tables.
+  const key = (s) => [s.tileData.dimension, s.tileData.measure, s.tileData.aggFn].join('|');
+  let suns = 0;
+  tables.forEach((t) => {
+    const list = suggest(t, { limit: 80 });
+    const centres = of(list, 'sunburst').map(key);
+    suns += centres.length;
+    list.filter((s) => ['bar', 'pie', 'treemap'].indexOf(s.type) !== -1).forEach((s) => assert.ok(centres.indexOf(key(s)) === -1, `${t.name} : ${s.type} ${key(s)} double l'anneau central du soleil`));
+  });
+  assert.strictEqual(suns, 1, 'un seul soleil dans le corpus (organisation) : la règle y est exercée');
+  assert.ok(!all.some((s) => ['bar', 'pie', 'treemap'].indexOf(s.type) !== -1 && key(s) === 'Region|Budget|sum'), 'ni barres, ni anneau, ni treemap du budget par région');
+
+  // Ce que le soleil ne remplace PAS : les graphiques de la colonne du dehors (le soleil les montre, il ne les remplace pas), les boîtes et
+  // histogrammes (une autre question), et tout ce qui lit une autre mesure de la colonne centrale.
+  assert.ok(all.some((s) => s.type === 'bar' && key(s) === 'Departement|Budget|sum'), 'les barres du budget par département restent');
+  assert.ok(all.some((s) => s.type === 'treemap' && key(s) === 'Departement|Budget|sum'), 'le treemap des départements reste');
+  assert.ok(all.some((s) => s.type === 'box' && s.tileData.dimension === 'Region'), 'les boîtes du budget par région restent (une autre question)');
+  const withHeadcount = orgTable.rows.map((r, i) => Object.assign({}, r, { Effectif: Math.round((5 + ((i * 13) % 47) + ((i % 7) / 10)) * 10) / 10 }));
+  const second = suggest({ rows: withHeadcount, info: {} }, { limit: 80 });
+  assert.ok(of(second, 'sunburst').length === 1, 'le soleil reste proposé avec une 2e mesure');
+  assert.ok(second.some((s) => ['bar', 'pie'].indexOf(s.type) !== -1 && key(s) === 'Region|Effectif|sum'), 'les effectifs par région (une autre mesure de la colonne centrale) restent proposés');
+  assert.ok(!second.some((s) => ['bar', 'pie', 'treemap'].indexOf(s.type) !== -1 && key(s) === 'Region|Budget|sum'), '… mais pas le budget par région, que le soleil dessine');
+
+  // Sans hiérarchie (le département retiré), pas de soleil et donc rien à remplacer : les barres et l'anneau des régions reviennent.
+  const flat = suggest({ rows: orgTable.rows.map((r) => ({ id: r.id, Region: r.Region, Budget: r.Budget })), info: {} }, { limit: 80 });
+  assert.strictEqual(of(flat, 'sunburst').length, 0, 'sans département : pas de soleil');
+  assert.ok(flat.some((s) => s.type === 'bar' && key(s) === 'Region|Budget|sum') && flat.some((s) => s.type === 'pie' && key(s) === 'Region|Budget|sum'), 'sans soleil, le budget par région est proposé en barres et en anneau');
+
+  // « Que faire avec cette colonne ? » : la colonne centrale n'a plus de barres à elle, mais le soleil la lit et reste proposé.
+  const columns = Object.keys(orgTable.rows[0]).filter((c) => c !== 'id');
+  const around = advice.suggestAround(orgTable.rows, columns, 'Region', { limit: 40, columnInfo: {} }).suggestions;
+  assert.ok(around.some((s) => s.type === 'sunburst'), 'autour de Region : le soleil est proposé');
+  assert.ok(!around.some((s) => ['bar', 'pie', 'treemap'].indexOf(s.type) !== -1 && key(s) === 'Region|Budget|sum'), 'autour de Region : pas de doublon du soleil');
+  console.log(`OK soleil — organisation : soleil au rang ${sunRank + 1}, plus d'anneau ni de barres du budget par région (recalculé sur 20 tables), départements, boîtes et autres mesures gardés, les régions reviennent sans hiérarchie`);
+}
+
 console.log('Tous les essais des types du temps et de la grille (niveau 2c) sont passés.');
