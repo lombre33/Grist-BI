@@ -30,7 +30,7 @@ function tableVentes(n) {
   const regions = ['Nord', 'Sud', 'Est', 'Ouest', 'Centre', 'Antilles'];
   const produits = ['Widget A', 'Widget B', 'Widget C', 'Widget D'];
   const mois = ['Janvier', 'Février', 'Mars', 'Avril', 'Mai', 'Juin', 'Juillet', 'Août', 'Septembre', 'Octobre', 'Novembre', 'Décembre'];
-  const t = { id: [], Region: [], Produit: [], Mois: [], Annee: [], Quantite: [], Montant: [], Ecart: [], Date: [] };
+  const t = { id: [], Region: [], Produit: [], Mois: [], Annee: [], Quantite: [], Montant: [], Ecart: [], Solde: [], Perte: [], Date: [] };
   for (let i = 0; i < n; i += 1) {
     t.id.push(i + 1);
     t.Region.push(regions[(i * 7) % regions.length]);
@@ -39,7 +39,9 @@ function tableVentes(n) {
     t.Annee.push(2022 + (Math.floor(i / 12) % 3));
     t.Quantite.push(1 + ((i * 13) % 37));
     t.Montant.push(Math.round((100 + ((i * 7919) % 9000) + (i % 12) * 150) * 100) / 100);
-    t.Ecart.push(195 - 30 * (i % 12)); // un écart qui monte puis redescend d'un mois à l'autre : le cumul d'une cascade par mois reste positif (le dessin du module et celui de Grist BI sont alors identiques)
+    t.Ecart.push(195 - 30 * (i % 12)); // un écart qui monte puis redescend d'un mois à l'autre : le cumul d'une cascade par mois reste positif
+    t.Solde.push(i % 12 < 3 ? 60 : -60); // un solde qui monte trois mois puis descend : le cumul d'une cascade par mois passe sous zéro (bug réel n°70)
+    t.Perte.push(i % 12 < 6 ? -50 : 40); // un solde négatif dès le premier mois : tout le cumul reste sous zéro
     t.Date.push(`${2022 + (Math.floor(i / 12) % 3)}-${String((i % 12) + 1).padStart(2, '0')}-${String(1 + (i % 28)).padStart(2, '0')}`);
   }
   return t;
@@ -90,9 +92,11 @@ const TUILES = [
   ['radar en colonnes, une région comparée à la moyenne du groupe', { type: 'radar', radarAxisMode: 'columns', radarAxes: ['Quantite', 'Ecart', 'Annee'], radarEntityColumn: 'Region', radarEntityValue: 'Nord', radarCompareAverage: true, title: 'Profil' }],
   ['radar des quantités moyennes par mois, un produit seul', { type: 'radar', dimension: 'Mois', measure: 'Quantite', aggFn: 'avg', radarEntityColumn: 'Produit', radarEntityValue: 'Widget A' }],
   ['radar des montants moyens par produit, une région comparée, palette verte', { type: 'radar', dimension: 'Produit', measure: 'Montant', aggFn: 'avg', radarEntityColumn: 'Region', radarEntityValue: 'Sud', radarCompareAverage: true, palette: 'green' }],
+  ['cascade d\'un solde qui passe sous zéro (hausses puis baisses)', { type: 'waterfall', dimension: 'Mois', measure: 'Solde', aggFn: 'sum' }],
+  ['cascade d\'un solde négatif dès le premier mois', { type: 'waterfall', dimension: 'Mois', measure: 'Perte', aggFn: 'sum' }],
 ];
 // Les tuiles rejouées avec l'agrégation par DuckDB côté Grist BI : barres, séries, pile, courbe, aire, camembert, les bulles à une couleur par produit, puis les barres + courbe, les Pareto, l'entonnoir, la cascade, un histogramme (qui reste en JS côté Grist BI : un calcul à tout volume) et les quatre radars.
-const TUILES_DUCKDB = [0, 3, 4, 5, 6, 8, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 25, 26, 27, 28];
+const TUILES_DUCKDB = [0, 3, 4, 5, 6, 8, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 25, 26, 27, 28, 29, 30];
 
 // Ce que la page exécute : tout y vit (le module, ECharts, le harnais de Grist BI).
 const DANS_LA_PAGE = {};

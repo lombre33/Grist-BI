@@ -1,7 +1,7 @@
 // Le calcul d'un histogramme : la distribution d'UNE colonne numérique en classes de même largeur (combien de lignes par tranche de valeurs). Port de `histogramBins` de Grist BI (`js/data-tiles.js`), que l'essai
 // compare : bornes « rondes » (1, 2 ou 5 x 10^n), classes [bas ; haut[ dont la dernière est fermée à droite (le maximum y entre), valeurs vides, booléennes ou non numériques IGNORÉES (jamais comptées pour 0),
-// des entiers jamais en classes plus étroites que 1, bornes arrondies UNE fois puis utilisées pour compter ET pour désigner les lignes d'une classe (une différence voulue : Grist BI compte le maximum dans la
-// dernière classe même quand le bruit de flottant le laisse 1e-19 au-delà de sa borne arrondie, et son filtre de plage ne le retient pas ; ici la dernière classe englobe le maximum). Pas d'agrégat ni de dimension : on compte des lignes.
+// des entiers jamais en classes plus étroites que 1, bornes arrondies UNE fois puis utilisées pour compter ET pour désigner les lignes d'une classe (la dernière classe englobe le maximum des données même
+// quand le bruit de flottant le laisse 1e-19 au-delà de sa borne arrondie : Grist BI le fait aussi depuis la correction du bug réel n°71, son filtre de plage retient donc la même ligne). Pas d'agrégat ni de dimension : on compte des lignes.
 // Une différence voulue : Grist BI tire la grille de TOUTES les lignes et compte celles qui restent après les filtres d'une autre tuile ; ici l'hôte filtre les lignes qu'il passe, la grille suit donc ces lignes.
 export const HISTOGRAMME_AUTO_MIN = 5;
 export const HISTOGRAMME_AUTO_MAX = 20;

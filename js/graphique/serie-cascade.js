@@ -1,6 +1,6 @@
 // Le calcul d'une cascade (graphique en escalier : chaque catégorie ajoute ou retire une valeur au cumul). Même décomposition que `waterfallSeries` de Grist BI (js/data.js) : une base invisible (le cumul déjà
-// atteint) et la partie visible de la marche (hausse ou baisse). Une différence voulue : quand le cumul passe SOUS zéro, ECharts empile les valeurs positives et négatives chacune de leur côté de zéro ; la base
-// et la marche sont donc réparties de chaque côté (sinon une baisse sous zéro se dessinerait au-dessus). Tant que le cumul reste positif, les séries sont exactement celles de Grist BI.
+// atteint) et la partie visible de la marche (hausse ou baisse). Quand le cumul passe SOUS zéro, ECharts empile les valeurs positives et négatives chacune de leur côté de zéro ; la base et la marche sont
+// donc réparties de chaque côté, comme le fait aussi Grist BI depuis la correction du 10/12/2026 (avant, une baisse sous zéro se dessinait au-dessus). Tant que le cumul reste positif, il n'y a que le côté haut.
 import { calculerSecteurs } from './serie.js';
 
 const fini = (valeur) => (typeof valeur === 'number' && Number.isFinite(valeur) ? valeur : null);
