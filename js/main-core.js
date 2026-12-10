@@ -456,6 +456,9 @@
   const tileJoinEl = document.getElementById('tile-join');
   const tileJoinListEl = document.getElementById('tile-join-list');
   const tileJoinDoneEl = document.getElementById('tile-join-done');
+  const tileCountEl = document.getElementById('tile-count');
+  const tileCountListEl = document.getElementById('tile-count-list');
+  const tileCountDoneEl = document.getElementById('tile-count-done');
   const tilePagesEl = document.getElementById('tile-pages');
   const tilePagesListEl = document.getElementById('tile-pages-list');
   const tilePagesLiveEl = document.getElementById('tile-pages-live');
@@ -744,6 +747,7 @@
     targetColumnField, targetColumnSelect, targetField, targetInput, thresholdsField, tileAdviceEl, tileColumnsField, tileCompleteEl, tileCompleteListEl, tileCompleteLiveEl,
     tileColumnEl, columnPickEl, columnTableField, columnTablesEl, columnTableNoteEl, columnProfileEl, columnUsedEl, columnEmptyEl, columnListEl, columnLiveEl,
     tileJoinEl, tileJoinListEl, tileJoinDoneEl,
+    tileCountEl, tileCountListEl, tileCountDoneEl,
     tilePagesEl, tilePagesListEl, tilePagesLiveEl,
     tileColumnsList, tilePanel, tilePanelCloseBtn, tilePanelTitle, tilePreviewEl, tilePreviewEmptyEl, tileTextField,
     tileTextInput, tileTitleInput, tileTypeSelect, tilesContainer, trendDimensionSelect, trendField, typeGridEl,

@@ -255,7 +255,7 @@ const orderInfo = { Client: { type: 'Ref:Clients' } };
 {
   const { source, code } = assertPureFile('advice-join.js');
   const used = new Set((code.match(/'advice\.join\.[A-Za-z.]+'/g) || []).map((k) => k.slice(1, -1)));
-  assert.deepStrictEqual(Array.from(used).sort(), ['advice.join.reason', 'advice.join.title'], 'deux clés citées en littéral');
+  assert.deepStrictEqual(Array.from(used).sort(), ['advice.join.count.reason', 'advice.join.count.title', 'advice.join.countList.reason', 'advice.join.countList.title', 'advice.join.reason', 'advice.join.title'], 'six clés citées en littéral (la jointure, puis les deux comptages du lot 4c)');
   used.forEach((k) => assert.ok(i18n.STRINGS[k] && i18n.STRINGS[k].fr && i18n.STRINGS[k].en, `clé citée et traduite : ${k}`));
   Object.keys(i18n.STRINGS).filter((k) => /^advice\.join\./.test(k)).forEach((k) => assert.ok(used.has(k), `clé définie et jamais utilisée : ${k}`));
   console.log(`OK hygiène — ${source.split('\n').length} lignes, pur, sans texte en dur, ${used.size} clés citées en littéral`);
@@ -275,7 +275,7 @@ const orderInfo = { Client: { type: 'Ref:Clients' } };
   assert.ok(/function renderJoin\(/.test(main) && /function hideJoin\(/.test(main), 'fonctions du panneau');
   assert.ok(/token !== joinToken \|\| tilePanel\.hidden \|\| store\.getState\(\)\.rows !== state\.rows/.test(main), 'une lecture revenue trop tard (panneau fermé, lignes changées) n\'écrit rien');
   assert.ok(/GristBI\.api\.loadTable\(table\)\.then\(\(res\) => \[table, res && res\.rows\], \(\) => \[table, null\]\)/.test(main), 'une table illisible ne bloque pas les autres');
-  assert.ok(/const opts = \{ currentTable: S\.currentTableId, blend: state\.blend, joined: state\.joins \}/.test(main), 'les jointures posées (store et réglage manuel) sont passées au module : une colonne déjà jointe n\'est plus proposée');
+  assert.ok(/const opts = \{ currentTable: S\.currentTableId, blend: state\.blend, joined: state\.joins, summaries: summaryColumnsOf\(state\) \}/.test(main), 'les jointures posées (store et réglage manuel) sont passées au module : une colonne déjà jointe n\'est plus proposée');
   assert.ok(!/if \(state\.blend\) \{ joinItems = \[\]/.test(main), 'une jointure en place ne coupe plus les propositions des autres colonnes');
   assert.ok(/joinShown\.rows === state\.rows && joinShown\.lang === lang/.test(main), 'mêmes lignes et même langue : rien n\'est relu');
   assert.ok(/renderCompletion\(\)[\s\S]{0,60}renderJoin\(\);\s*(?:renderPages\(\);\s*)?columnPickEl\.value = '';/.test(main), 'ouverture du panneau : les propositions se calculent');

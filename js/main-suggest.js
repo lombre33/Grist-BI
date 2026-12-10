@@ -14,11 +14,12 @@
   const {
     availableColumns, columnEmptyEl, columnListEl, columnLiveEl, columnPickEl, columnProfileEl, columnTableField,
     columnTableNoteEl, columnTablesEl, columnUsedEl, fillCombobox, genTileId, icon, store, tileCompleteEl,
-    tileCompleteListEl, tileCompleteLiveEl, tileJoinDoneEl, tileJoinEl, tileJoinListEl, tilePagesEl, tilePagesListEl,
+    tileCompleteListEl, tileCompleteLiveEl, tileCountDoneEl, tileCountEl, tileCountListEl, tileJoinDoneEl, tileJoinEl, tileJoinListEl, tilePagesEl,
+    tilePagesListEl,
     tilePagesLiveEl, tilePanel, tilePanelCloseBtn, typeGridEl
   } = parts;
   // Définies dans un fichier chargé plus tard, ou plus bas dans js/main-panel.js : liaison tardive, résolue à l'appel.
-  const { flashTile, linkTable, suggestionTable } = parts.late('flashTile', 'linkTable', 'suggestionTable');
+  const { flashTile, joinColumn, linkTable, suggestionTable } = parts.late('flashTile', 'joinColumn', 'linkTable', 'suggestionTable');
   Object.assign(parts, {
     hideColumnResults, hideCompletion, hideJoin, hidePages, loadColumnTables, renderColumnHelper, renderCompletion,
     renderJoin, renderPages, resetColumnTable, welcomeOtherTables
@@ -231,6 +232,8 @@
   let joinItems = [];
   let joinShown = null; // { rows, lang } : ce que les cartes affichées ont lu (un `change` ou un recalcul identique ne refait rien)
   let joinDone = null;  // { table, column, axes } : la jointure posée depuis ce panneau, redite tant que le panneau reste ouvert
+  let countItems = [];  // « Compter les lignes liées » (lot 4c) : les propositions affichées, calculées dans la même passe que les jointures
+  let countDone = null; // { id } : le résumé posé depuis ce panneau (sa phrase est écrite par `joinColumn`), redite tant que sa colonne est dans les lignes
 
   function paintJoinDone() {
     const state = store.getState();
@@ -257,15 +260,50 @@
     tileJoinEl.hidden = !items.length && !showDone;
   }
 
+  // La phrase de confirmation d'un résumé (écrite par `joinColumn`) ne vaut que tant que sa colonne est dans les lignes (le menu Données a pu retirer la jointure).
+  function paintCountDone() {
+    const first = store.getState().rows[0];
+    const still = !!countDone && !!first && Object.prototype.hasOwnProperty.call(first, countDone.id);
+    if (!still) tileCountDoneEl.textContent = '';
+    tileCountDoneEl.hidden = !still || !tileCountDoneEl.textContent;
+    return !tileCountDoneEl.hidden;
+  }
+
+  function paintCount(items) {
+    countItems = items;
+    tileCountListEl.textContent = '';
+    items.forEach((p, i) => {
+      const li = document.createElement('li');
+      li.className = 'complete-card join-card count-card';
+      GristBI.safeHtml.setHtml(li, `<div class="complete-body"><h4 class="complete-card-title">${escapeHtml(t(p.titleKey, p.titleVars))}</h4>`
+        + `<p class="complete-card-reason">${escapeHtml(t(p.reasonKey, p.reasonVars))}</p>`
+        + `<button type="button" class="btn-primary" data-count="${i}" aria-label="${escapeHtml(t('tilePanel.count.addAria', { table: p.table, column: p.column }))}">${escapeHtml(t('tilePanel.count.add', { table: p.table }))}</button></div>`);
+      tileCountListEl.appendChild(li);
+    });
+    const showDone = paintCountDone();
+    tileCountEl.hidden = !items.length && !showDone;
+  }
+
   function hideJoin() {
     joinToken++;
     joinItems = [];
+    countItems = [];
     joinShown = null;
     joinDone = null;
-    tileJoinListEl.textContent = '';
-    tileJoinDoneEl.textContent = '';
+    countDone = null;
+    [tileJoinListEl, tileJoinDoneEl, tileCountListEl, tileCountDoneEl].forEach((el) => { el.textContent = ''; });
     tileJoinDoneEl.hidden = true;
+    tileCountDoneEl.hidden = true;
     tileJoinEl.hidden = true;
+    tileCountEl.hidden = true;
+  }
+
+  // Les comptages « nombre de lignes liées » que la table de travail permet encore d'ajouter : les colonnes `Table.COUNT(*)` du graphe des tables qui ne sont pas
+  // déjà dans les lignes (celles que le formulaire propose aussi, js/main-fields.js:columnOptions).
+  function summaryColumnsOf(state) {
+    const graph = GristBI.tableGraph;
+    if (!graph || !(S.linkSchema instanceof Map) || !S.currentTableId || !state.rows.length) return [];
+    return graph.childColumns(S.linkSchema, S.currentTableId, graph.allJoins(state.blend, state.joins), Object.keys(state.rows[0]));
   }
 
   // `afterPaint` (facultatif) : appelé une fois les cartes dessinées (ou retirées).
@@ -276,21 +314,34 @@
     if (!GristBI.adviceJoin || S.editingTileId || !state.rows.length) { hideJoin(); done(); return; }
     const lang = GristBI.i18n.getLang();
     // Les jointures déjà posées (plusieurs depuis le lot 1) : une colonne déjà jointe vers sa table n'est plus proposée.
-    const opts = { currentTable: S.currentTableId, blend: state.blend, joined: state.joins };
+    const opts = { currentTable: S.currentTableId, blend: state.blend, joined: state.joins, summaries: summaryColumnsOf(state) };
     const cands = GristBI.adviceJoin.candidates(state.rows, opts);
-    if (!cands.length) { joinItems = []; joinShown = null; tileJoinListEl.textContent = ''; const showDone = paintJoinDone(); tileJoinEl.hidden = !showDone; done(); return; }
-    if (joinShown && joinShown.rows === state.rows && joinShown.lang === lang) { paintJoin(joinItems); done(); return; }
+    const countCands = GristBI.adviceJoin.summaryCandidates(opts);
+    if (!cands.length && !countCands.length) {
+      joinItems = []; countItems = []; joinShown = null; tileJoinListEl.textContent = ''; tileCountListEl.textContent = '';
+      const showDone = paintJoinDone();
+      const showCountDone = paintCountDone();
+      tileJoinEl.hidden = !showDone;
+      tileCountEl.hidden = !showCountDone;
+      done();
+      return;
+    }
+    if (joinShown && joinShown.rows === state.rows && joinShown.lang === lang) { paintJoin(joinItems); paintCount(countItems); done(); return; }
     // Des cartes d'avant (autres lignes, autre langue) se retirent d'abord : elles proposeraient, un instant, ce qui n'est plus vrai.
     tileJoinEl.hidden = true;
+    tileCountEl.hidden = true;
     tileJoinListEl.textContent = '';
-    const tables = GristBI.adviceJoin.tablesToLoad(cands);
+    tileCountListEl.textContent = '';
+    const tables = GristBI.adviceJoin.tablesToLoad(cands.concat(countCands));
     Promise.all(tables.map((table) => GristBI.api.loadTable(table).then((res) => [table, res && res.rows], () => [table, null]))).then((pairs) => {
       if (token !== joinToken || tilePanel.hidden || store.getState().rows !== state.rows) return; // fermé, rouvert, lignes changées ou déjà recalculé
       const secondary = {};
       pairs.forEach(([table, rows]) => { if (Array.isArray(rows)) secondary[table] = rows; });
       const result = GristBI.adviceJoin.propose(state.rows, secondary, opts);
+      const counts = GristBI.adviceJoin.proposeSummaries(state.rows, secondary, opts);
       joinShown = { rows: state.rows, lang };
       paintJoin(result.proposals);
+      paintCount(counts.proposals);
       done();
     });
   }
@@ -304,6 +355,22 @@
       if (!joined) { renderJoin(); return; }
       joinDone = { table: item.table, column: item.column, axes: item.reasonVars.axes };
       // Les lignes ont changé (colonnes de l'autre table) : la phrase de confirmation prend la place des cartes, les suggestions se recalculent.
+      renderJoin();
+      renderPages();
+      renderCompletion(() => { (tileCompleteListEl.querySelector('button[data-complete]') || typeGridEl.querySelector('.type-card') || tilePanelCloseBtn).focus({ preventScroll: true }); });
+    });
+  });
+
+  // Un clic sur « Ajouter le nombre de … » pose le résumé `COUNT(*)` (`joinColumn` : la jointure, les lignes refaites, la phrase de confirmation dans
+  // `tileCountDoneEl`) ; si la colonne n'arrive pas les cartes reviennent, sinon les suggestions se recalculent sur les lignes qui portent le nombre.
+  tileCountListEl.addEventListener('click', (evt) => {
+    const btn = evt.target.closest('button[data-count]');
+    const item = btn && countItems[Number(btn.dataset.count)];
+    if (!item) return;
+    btn.disabled = true;
+    joinColumn(item.id, tileCountDoneEl).then((joined) => {
+      if (!joined) { renderJoin(); return; }
+      countDone = { id: item.id };
       renderJoin();
       renderPages();
       renderCompletion(() => { (tileCompleteListEl.querySelector('button[data-complete]') || typeGridEl.querySelector('.type-card') || tilePanelCloseBtn).focus({ preventScroll: true }); });
