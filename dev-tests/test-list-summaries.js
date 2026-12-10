@@ -10,29 +10,14 @@
  * Ce qui ne se joue QUE dans un navigateur (un vrai choix de résumé de liste, la liste « Tables liées », le cadre isolé) : `dev-tests/test-browser.js`, pas 14.
  */
 'use strict';
-const assert = require('assert');
-const vm = require('vm');
-const fs = require('fs');
-const path = require('path');
-const Module = require('module');
 const i18n = require('../js/i18n.js');
 const { read, plain, loadApiWithFakeConfigTable } = require('./lib/helpers.js');
+const { assert, fs, path, vm, createChecks, loadModule, loadWithReplaced } = require('./lib/shared.js');
 const stateModule = require('../js/state.js');
 
-let checks = 0;
-const ok = (cond, msg) => { checks += 1; assert.ok(cond, msg); };
-const eq = (a, b, msg) => { checks += 1; assert.deepStrictEqual(plain(a), plain(b), msg); };
+const check = createChecks({ normalize: plain });
+const { ok, eq } = check;
 
-// Charge un module du dépôt (UMD) avec un texte éventuellement modifié : `require` y reste relatif au fichier (data.js lit data-tiles.js).
-function loadModule(file, transform) {
-  const full = path.join(__dirname, '..', 'js', file);
-  const source = transform ? transform(fs.readFileSync(full, 'utf8')) : fs.readFileSync(full, 'utf8');
-  const m = new Module(full, null);
-  m.filename = full;
-  m.paths = Module._nodeModulePaths(path.dirname(full));
-  m._compile(source, full);
-  return m.exports;
-}
 function loadGraph(source) {
   const sandbox = { module: { exports: {} }, console };
   vm.runInNewContext(source, sandbox);
@@ -190,7 +175,7 @@ function graphChecks(g) {
 }
 const graphSource = read('js', 'table-graph.js');
 graphChecks(require('../js/table-graph.js'));
-console.log(`OK listes — routes, résumés possibles, alias stables, choix et retour en arrière, nettoyage de la configuration (${checks} vérifications)`);
+console.log(`OK listes — routes, résumés possibles, alias stables, choix et retour en arrière, nettoyage de la configuration (${check.count} vérifications)`);
 
 // ---- 2. Versions FAUTIVES de js/table-graph.js (celles qui touchent aux listes) ---------------------------------------------------------------
 const GRAPH_MUTANTS = [
@@ -321,7 +306,7 @@ function dataChecks(d) {
     const got = row(p.id)[colId(m)];
     const want = oracle(p, PRODUITS, m.fn, m.column);
     assert.ok(Object.is(got, want) || got === want, `commande ${p.id} ${colId(m)} : ${got} au lieu de ${want}`);
-    checks += 1;
+    check.tick();
   }));
   ok(JSON.stringify([parents, listed.map((k) => Object.assign({}, k, { Prix: String(k.Prix), Stock: String(k.Stock) }))]) === before && out[0] !== parents[0] && !('Produits.COUNT(*)' in parents[0]),
     'les lignes d\'origine ne sont pas modifiées : des lignes neuves');
@@ -397,23 +382,9 @@ function dataChecks(d) {
 // Le calcul des jointures vit dans js/data-joins.js (suite de js/data.js, coupé le 10/12/2026) : une version fautive remplace CE fichier dans le cache de
 // `require`, le temps de charger un js/data.js neuf qui le lit, puis le remet.
 const dataSource = read('js', 'data-joins.js');
-function loadData(transform) {
-  const joinsPath = path.join(__dirname, '..', 'js', 'data-joins.js');
-  const saved = require.cache[joinsPath];
-  if (transform) {
-    const mutated = new Module(joinsPath, null);
-    mutated.filename = joinsPath;
-    mutated.paths = Module._nodeModulePaths(path.dirname(joinsPath));
-    mutated._compile(transform(fs.readFileSync(joinsPath, 'utf8')), joinsPath);
-    mutated.loaded = true;
-    require.cache[joinsPath] = mutated;
-  }
-  try { return loadModule('data.js'); } finally {
-    if (transform) { if (saved) require.cache[joinsPath] = saved; else delete require.cache[joinsPath]; }
-  }
-}
+const loadData = (transform) => loadWithReplaced('data.js', 'data-joins.js', transform);
 dataChecks(loadData());
-console.log(`OK listes — le calcul : une ligne par commande, 0 contre vide, cellules qui trompent, même relation par deux chemins, jointures cumulées (${checks} vérifications)`);
+console.log(`OK listes — le calcul : une ligne par commande, 0 contre vide, cellules qui trompent, même relation par deux chemins, jointures cumulées (${check.count} vérifications)`);
 
 // ---- 4. Versions FAUTIVES de js/data-joins.js (celles qui touchent aux listes) ----------------------------------------------------------------------
 const DATA_MUTANTS = [
@@ -497,4 +468,4 @@ const configDone = (async () => {
   console.log('OK câblage — listes de colonnes, phrase de confirmation, liste « Tables liées », textes fr/en');
 }
 
-configDone.then(() => console.log(`\nOK — résumés des listes de références (lot 4b) : tous les essais passent (${checks} vérifications)`));
+configDone.then(() => console.log(`\nOK — résumés des listes de références (lot 4b) : tous les essais passent (${check.count} vérifications)`));

@@ -9,10 +9,9 @@
  * Ce qui ne se joue QUE dans un navigateur (un vrai clic sur un résumé, la liste « Tables liées », le cadre isolé) : `dev-tests/test-browser.js`, pas 13.
  */
 'use strict';
-const Module = require('module');
 const i18n = require('../js/i18n.js');
 const { read, readMain, plain, loadApiWithFakeConfigTable } = require('./lib/helpers.js');
-const { assertPureFile, assert, fs, path, vm, createChecks, loadModule } = require('./lib/shared.js');
+const { assertPureFile, assert, fs, path, vm, createChecks, loadModule, loadWithReplaced } = require('./lib/shared.js');
 const stateModule = require('../js/state.js');
 
 const check = createChecks({ normalize: plain });
@@ -378,21 +377,7 @@ function dataChecks(d) {
 // Le calcul des jointures vit dans js/data-joins.js (suite de js/data.js, coupé le 10/12/2026) : une version fautive remplace CE fichier dans le cache de
 // `require`, le temps de charger un js/data.js neuf qui le lit, puis le remet.
 const dataSource = read('js', 'data-joins.js');
-function loadData(transform) {
-  const joinsPath = path.join(__dirname, '..', 'js', 'data-joins.js');
-  const saved = require.cache[joinsPath];
-  if (transform) {
-    const mutated = new Module(joinsPath, null);
-    mutated.filename = joinsPath;
-    mutated.paths = Module._nodeModulePaths(path.dirname(joinsPath));
-    mutated._compile(transform(fs.readFileSync(joinsPath, 'utf8')), joinsPath);
-    mutated.loaded = true;
-    require.cache[joinsPath] = mutated;
-  }
-  try { return loadModule('data.js'); } finally {
-    if (transform) { if (saved) require.cache[joinsPath] = saved; else delete require.cache[joinsPath]; }
-  }
-}
+const loadData = (transform) => loadWithReplaced('data.js', 'data-joins.js', transform);
 dataChecks(loadData());
 console.log(`OK résumés — le calcul : une ligne par client, 0 contre vide, clés et cellules qui trompent, jointures cumulées, table illisible ou colonne disparue (${check.count} vérifications)`);
 

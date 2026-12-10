@@ -43,6 +43,26 @@ function loadModule(file, transform) {
   return m.exports;
 }
 
+/**
+ * Charge `file` (un module de js/) avec UNE de ses suites remplacée par une version fautive : `replaced` prend la place de l'original dans le cache de
+ * `require`, le temps que `file` le lise, puis l'original revient. Sans `transform`, charge simplement `file`.
+ */
+function loadWithReplaced(file, replaced, transform) {
+  const replacedPath = path.join(ROOT, 'js', replaced);
+  const saved = require.cache[replacedPath];
+  if (transform) {
+    const mutated = new Module(replacedPath, null);
+    mutated.filename = replacedPath;
+    mutated.paths = Module._nodeModulePaths(path.dirname(replacedPath));
+    mutated._compile(transform(fs.readFileSync(replacedPath, 'utf8')), replacedPath);
+    mutated.loaded = true;
+    require.cache[replacedPath] = mutated;
+  }
+  try { return loadModule(file); } finally {
+    if (transform) { if (saved) require.cache[replacedPath] = saved; else delete require.cache[replacedPath]; }
+  }
+}
+
 /** Le code d'un fichier sans ses commentaires (bloc, ligne entière, fin de ligne). */
 const codeOf = (source) => source.replace(/\/\*[\s\S]*?\*\//g, '').split('\n').filter((l) => !/^\s*\/\//.test(l)).map((l) => l.replace(/\s\/\/.*$/, '')).join('\n');
 
@@ -182,4 +202,4 @@ function assertNamesTable(keys, ok) {
 /** Le fichier de l'interface lie tardivement `name` : `const { …, name, … } = parts.late(…, 'name', …)` (`js/main-core.js:parts.late`). */
 const lateBound = (source, name) => new RegExp(`const \\{[^}]*\\b${name}\\b[^}]*\\} = parts\\.late\\([^)]*'${name}'`).test(source);
 
-module.exports = { lateBound, assert, fs, path, vm, createChecks, collectDefects, loadInVm, assertCssSelectors, COLUMN_DEFAULTS, memoryTables, loadApiInVm, assertNamesTable, runMutants, loadModule, codeOf, assertPureFile, assertIdsInPages, assertScriptOrder, readPages, readJs };
+module.exports = { lateBound, assert, fs, path, vm, createChecks, collectDefects, loadInVm, assertCssSelectors, COLUMN_DEFAULTS, memoryTables, loadApiInVm, assertNamesTable, runMutants, loadModule, loadWithReplaced, codeOf, assertPureFile, assertIdsInPages, assertScriptOrder, readPages, readJs };
