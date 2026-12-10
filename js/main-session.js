@@ -468,6 +468,14 @@
   // crée AUCUNE table (CLAUDE.md §8). Rend `true` si le modèle est ouvert, sinon `false` après avoir
   // dit pourquoi dans une fenêtre — jamais un rapport vierge à la place, et rien n'est changé à
   // l'écran : le rapport en cours reste affiché.
+  // Dit pourquoi le modèle n'est pas ouvert ET ce que la personne peut y faire (règle 17 du guide des apps de GFS, consigne 039) : « Importer un fichier… » ouvre
+  // la fenêtre d'import (le CSV crée une table après la confirmation de la personne, jamais avant), « Fermer » laisse le rapport en cours. La fenêtre n'est PAS
+  // attendue : GFS attend la réponse de `ouvrir` (`false` = pas ouvert) et le démarrage continue derrière.
+  function explainModelRefusal(message) {
+    GristBI.dialogs.confirm({ title: t('models.notOpened.title'), message, confirmLabel: t('models.importFile'), cancelLabel: t('dialog.close') })
+      .then((wantsImport) => { if (wantsImport) parts.openFileImport(); });
+  }
+
   async function openModelById(modelId, type) {
     await flushPendingSave();
     if (!GristBI.models.has(modelId) || (type && type !== GristBI.models.REPORT_TYPE)) {
@@ -477,7 +485,7 @@
     }
     try {
       const names = await GristBI.api.listAvailableTables();
-      if (!names.length) { showNotice(t('models.noTables')); return false; }
+      if (!names.length) { explainModelRefusal(t('models.noTables')); return false; }
       const first = (S.currentTableId && names.indexOf(S.currentTableId) !== -1) ? S.currentTableId : await chooseStartTable(names);
       const ordered = [first].concat(names.filter((n) => n !== first));
       let firstMissing = null;
@@ -495,7 +503,7 @@
       }
       const needs = (firstMissing && firstMissing.length ? firstMissing : ['data'])
         .map((role) => t('models.need.' + role)).join(' ' + t('models.needAnd') + ' ');
-      showNotice(t('models.noFit', { needs }));
+      explainModelRefusal(t('models.noFit', { needs }));
       return false;
     } catch (e) {
       console.error(`[GristBI] échec de l'ouverture du modèle "${modelId}"`, e);

@@ -814,8 +814,8 @@ body[data-mode="edit"] .bar-btn-mode .icon-mode-done { display: inline-block; }
 .btn-chip { display: inline-flex; align-items: center; gap: 5px; padding: 3px 11px 3px 8px; font-size: 12px; font-weight: 600; border-radius: var(--radius-pill); }
 .btn-chip .icon { width: 11px; height: 11px; }
 .btn-chip[hidden] { display: none; }
-#retry-connect { display: block; margin: 10px auto 0; }
-#retry-connect[hidden], #empty-state-hint[hidden], #empty-state-status[hidden] { display: none; }
+#retry-connect, #import-file-connect { display: block; margin: 10px auto 0; }
+#retry-connect[hidden], #import-file-connect[hidden], #empty-state-hint[hidden], #empty-state-status[hidden] { display: none; }
 .btn-secondary:disabled, .btn-primary:disabled, .btn-tiny:disabled { opacity: 0.5; cursor: default; box-shadow: none; }
 .btn-secondary:disabled:hover { background: var(--surface); border-color: var(--border-strong); }
 .btn-primary:disabled:hover { background: var(--fill); }
@@ -1278,6 +1278,12 @@ td.pivot-cell:not(.pivot-cell-empty):not(.pivot-total-cell):hover { background: 
    hauteur CSS posées directement en JS (voir drawWordCloud), pile à la taille de `.tile-chart`. */
 .tile-wordcloud-canvas { display: block; }
 .tile-wordcloud-message { color: var(--text-muted); text-align: center; margin: 0; padding: 24px 12px; font-size: 13px; line-height: 1.4; }
+/* Avec son bouton (« Ajouter l'extension », règle 17 du guide des apps de GFS) : la phrase et le bouton forment une colonne centrée. Hors GFS le bouton est GRISÉ
+   (`aria-disabled`, jamais `disabled` : il reste cliquable, le clic explique comment passer à GFS) : pointillés et fond creusé, comme une carte de type grisée,
+   texte `--text-secondary` (jamais d'opacité : le contraste reste celui d'un texte lisible). */
+.tile-wordcloud-unavailable { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; padding: 16px 12px; min-height: 100%; box-sizing: border-box; }
+.tile-wordcloud-unavailable .tile-wordcloud-message { padding: 0; }
+.tile-wordcloud-action[aria-disabled="true"] { background: var(--surface-sunken); border-style: dashed; color: var(--text-secondary); cursor: help; }
 
 .tile-kpi {
   flex: 1;

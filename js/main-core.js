@@ -196,6 +196,7 @@
   const emptyStateStatusEl = document.getElementById('empty-state-status');
 
   const retryConnectBtn = document.getElementById('retry-connect');
+  const importFileConnectBtn = document.getElementById('import-file-connect');
 
   const addTileForm = document.getElementById('add-tile-form');
 
@@ -736,7 +737,7 @@
     pbixImportStatusEl, pivotHeatCheckbox, pivotHeatField, radarAxesContainer, radarAxesField,
     radarCompareAverageCheckbox, radarCompareAverageField, radarEntityColumnField, radarEntityColumnSelect,
     radarEntityValueField, radarEntityValueSelect, radarModeField, radarModeSelect, refLineField, refLineSelect,
-    refValueField, refValueInput, renderTimeEl, retryConnectBtn, rowCountEl, saveBookmarkBtn, seriesField,
+    refValueField, refValueInput, renderTimeEl, retryConnectBtn, importFileConnectBtn, rowCountEl, saveBookmarkBtn, seriesField,
     seriesLabel, seriesSelect, settingsBtn, settingsCloseBtn, settingsModal, saveErrorWarning, sharedReadOnlyWarning, showPctCheckbox,
     showPctField, smallMultiplesCheckbox, smallMultiplesField, sortField, sortSelect, sparklineCheckbox,
     sparklineField, stackField, stackPercentCheckbox, stackPercentField, stackedCheckbox, startColumnField,
