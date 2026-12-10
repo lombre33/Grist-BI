@@ -229,7 +229,7 @@ function startServer() {
         try { const seed = JSON.parse(query.get('storage') || '{}'); if (seed && typeof seed === 'object') context.stockage = seed; } catch (e) { /* `storage=` mal formé : espace vide */ }
         if (role === 'true' || role === 'false') context.role = { proprietaire: role === 'true', responsableDe: [] };
         res.writeHead(200, Object.assign({ 'content-type': TYPES['.html'] }, headers));
-        res.end('<!doctype html><meta charset="utf-8"><body style="margin:0"><script>var CONTEXT = ' + JSON.stringify(context) + '; window.__calls = []; window.__personAnswers = [];'
+        res.end('<!doctype html><meta charset="utf-8"><body style="margin:0"><script>var CONTEXT = ' + JSON.stringify(context) + '; window.__calls = []; window.__personAnswers = []; window.__installAnswers = [];'
           + 'addEventListener("message", function (e) {'
           + ' var frame = document.getElementById("app"); var m = e.data;'
           + ' if (e.source !== frame.contentWindow || !m || m.gfs !== 0 || m.type !== "appel") return;'
@@ -241,6 +241,10 @@ function startServer() {
           + '  var answer = window.__personAnswers.shift();'
           + '  var done = function () { if (answer && answer.erreur) send({ type: "erreur", code: answer.erreur.code, message: answer.erreur.message }); else send({ type: "reponse", data: answer === undefined ? null : (answer && answer.personne !== undefined ? answer.personne : answer) }); };'
           + '  if (answer && answer.delai) setTimeout(done, answer.delai); else done();'
+          + ' } else if (m.nom === "installer") {'
+          + '  var asked = window.__installAnswers.shift();'
+          + '  var finish = function () { if (asked && asked.erreur) send({ type: "erreur", code: asked.erreur.code, message: asked.erreur.message }); else send({ type: "reponse", data: { actives: asked && asked.actives ? asked.actives : [] } }); };'
+          + '  if (asked && asked.delai) setTimeout(finish, asked.delai); else finish();'
           + ' } else send({ type: "erreur", code: "GFS_INCONNU", message: "Appel inconnu : " + m.nom });'
           + '});</script>'
           + '<iframe id="app" sandbox="allow-scripts allow-downloads" src="/index.html?gfs=0' + (query.get('marque') === '0' ? '&marque=0' : '') + '" style="width:1280px;height:900px;border:0"></iframe>');
@@ -2850,6 +2854,10 @@ async function commentTagScenario(browser, origin) {
       window.__notices = [];
       window.__picks = [];
       GristBI.dialogs.notice = (o) => { window.__notices.push(String(o && o.message)); return Promise.resolve(); };
+      // Les questions à deux boutons (consigne 039) : notées, réponse posée par l'essai (`false` = « Fermer »).
+      window.__confirms = [];
+      window.__confirmAnswer = false;
+      GristBI.dialogs.confirm = (o) => { window.__confirms.push({ message: String(o && o.message), confirmLabel: String(o && o.confirmLabel), cancelLabel: String(o && o.cancelLabel) }); return Promise.resolve(window.__confirmAnswer); };
       GristBI.store.addTile({ id: 't-comment', type: 'bar', title: 't-comment', dimension: 'Region', measure: 'Montant', aggFn: 'sum' });
       GristBI.mainParts.openCommentsModal(GristBI.store.getState().tiles.find((t) => t.id === 't-comment'));
     });
@@ -2914,10 +2922,19 @@ async function commentTagScenario(browser, origin) {
     await setNext("Promise.resolve({ nom: 'Bob' })");
     await clear();
     await page.keyboard.type('@');
-    await page.waitForFunction(() => window.__notices.length > 0, null, { timeout: 5000 }).catch(() => problems.push('personne sans adresse : aucun message'));
+    await page.waitForFunction(() => window.__confirms.length > 0, null, { timeout: 5000 }).catch(() => problems.push('personne sans adresse : aucune question à la personne'));
     if ((await value()) !== '@') problems.push('personne sans adresse : un tag a été écrit (« ' + (await value()) + ' »)');
-    const notice = await page.evaluate(() => window.__notices.join(' | '));
-    if (!/adresse|address/i.test(notice)) problems.push('message de la personne sans adresse : « ' + notice + ' »');
+    const asked = await page.evaluate(() => window.__confirms.slice());
+    if (!asked.length || !/adresse|address/i.test(asked[0].message)) problems.push('message de la personne sans adresse : ' + JSON.stringify(asked));
+    else if (!/^(Choisir une autre personne|Choose another person)$/.test(asked[0].confirmLabel) || !/^(Fermer|Close)$/.test(asked[0].cancelLabel)) problems.push('boutons de la personne sans adresse : ' + JSON.stringify(asked[0]));
+    if ((await page.evaluate(() => window.__picks.length)) !== 3) problems.push('« Fermer » : le choix ne doit pas se rouvrir (' + (await page.evaluate(() => window.__picks.length)) + ' appels)');
+    // 5b. « Choisir une autre personne » : le second choix part tout de suite, la personne suivante est taguée (une boucle, jamais un second « @ » à retaper).
+    await page.evaluate(() => { window.__confirmAnswer = true; window.__confirms.length = 0; window.__queue = [{ nom: 'Bob' }, { nom: 'Dana', email: 'dana@exemple.test' }]; window.__nextPick = () => Promise.resolve(window.__queue.shift()); });
+    await clear();
+    await page.keyboard.type('@');
+    await page.waitForFunction(() => document.getElementById('comment-text').value.includes('@['), null, { timeout: 5000 }).catch(() => problems.push('« Choisir une autre personne » : la personne suivante n\'a pas été taguée'));
+    if ((await value()) !== '@[Dana](dana@exemple.test) ') problems.push('« Choisir une autre personne » : « ' + (await value()) + ' »');
+    await page.evaluate(() => { window.__confirmAnswer = false; window.__confirms.length = 0; });
     // 6. Un « @ » au milieu d'un mot (adresse e-mail tapée à la main) n'ouvre rien ; un refus du kit laisse le « @ ».
     const before = await page.evaluate(() => window.__picks.length);
     await clear();
@@ -2926,9 +2943,11 @@ async function commentTagScenario(browser, origin) {
     await setNext("Promise.reject(new Error('GFS absent'))");
     await clear();
     await page.keyboard.type('@');
-    await page.waitForTimeout(300);
+    await page.waitForFunction(() => window.__confirms.length > 0, null, { timeout: 5000 }).catch(() => problems.push('choix en échec : rien n\'est dit à la personne'));
     if ((await value()) !== '@') problems.push('choix refusé : « ' + (await value()) + ' »');
-    verified.push('annulé, sans adresse (message), « a@ » au milieu d\'un mot, choix refusé : jamais de tag écrit');
+    const failedAsk = await page.evaluate(() => window.__confirms.slice());
+    if (!failedAsk.length || !/^(Réessayer|Retry)$/.test(failedAsk[0].confirmLabel)) problems.push('échec du choix : « Réessayer » attendu, vu ' + JSON.stringify(failedAsk));
+    verified.push('annulé, sans adresse (question à deux boutons, puis « Choisir une autre personne »), « a@ » au milieu d\'un mot, échec du choix dit avec « Réessayer » : jamais de tag écrit à tort');
 
     // 7. Un nom qui est du balisage : montré comme TEXTE dans la pastille, jamais exécuté.
     await setNext("Promise.resolve({ nom: '<img src=x onerror=\"window.__pwn=1\">', email: 'e@x.fr' })");
@@ -3029,36 +3048,93 @@ async function gfsPersonScenario(browser, origin) {
     if ((await value()) !== 'Ok @x') problems.push('choix annulé : « ' + (await value()) + ' », attendu « Ok @x »');
     if ((await picks()).length !== 2) problems.push('le choix annulé n\'a pas fait un appel à GFS : ' + (await picks()).length + ' appel(s) en tout');
 
-    // 5. Une personne sans adresse : GFS la rend avec un `email` vide -> aucun tag, une vraie fenêtre du kit le dit.
+    // 5. Une personne sans adresse : GFS la rend avec un `email` vide -> aucun tag. Une vraie fenêtre du kit le dit ET propose « Choisir une autre personne » (règle 17 du
+    //    guide des apps de GFS, « jamais d'impasse », consigne 039) : « Fermer » ne rouvre rien, un VRAI clic sur le bouton fait un second `choisirPersonne`.
+    const dialogButtons = () => frame.$$eval('#pp-dialog-modal:not([hidden]) button', (els) => els.map((el) => el.textContent.trim()));
+    const closeDialog = async (label) => {
+      await frame.click('#pp-dialog-modal button:has-text("' + label + '")');
+      await frame.waitForSelector('#pp-dialog-modal', { state: 'hidden', timeout: 3000 }).catch(() => problems.push('la fenêtre ne se ferme pas après « ' + label + ' »'));
+    };
+    const ANOTHER = /^(Choisir une autre personne|Choose another person)$/;
+    const CLOSE = /^(Fermer|Close)$/;
     await answers([{ nom: 'Bob', email: '', titre: 'Chef', telephone: '', annuaire: 'Siège' }]);
     await clear();
+    const callsBeforeNoAddress = (await picks()).length;
     await page.keyboard.type('@');
     const notice = await frame.waitForSelector('#pp-dialog-modal:not([hidden])', { timeout: 5000 }).catch(() => null);
     if (!notice) problems.push('personne sans adresse : aucune fenêtre ne le dit');
     else {
       const text = await notice.innerText();
       if (!/adresse|address/i.test(text)) problems.push('la fenêtre de la personne sans adresse ne parle pas d\'adresse : « ' + text.slice(0, 160) + ' »');
-      await frame.click('#pp-dialog-modal button');
-      await frame.waitForSelector('#pp-dialog-modal', { state: 'hidden', timeout: 3000 }).catch(() => problems.push('la fenêtre de la personne sans adresse ne se ferme pas'));
+      const buttons = await dialogButtons();
+      if (!buttons.some((b) => ANOTHER.test(b)) || !buttons.some((b) => CLOSE.test(b))) problems.push('personne sans adresse : la fenêtre doit proposer « Choisir une autre personne » et « Fermer », vu ' + JSON.stringify(buttons));
+      await closeDialog(buttons.find((b) => CLOSE.test(b)) || 'Fermer');
     }
     if ((await value()) !== '@') problems.push('personne sans adresse : un tag a été écrit (« ' + (await value()) + ' »)');
-    verified.push('annulé, personne sans adresse (fenêtre du kit) : jamais de tag écrit');
+    if ((await picks()).length - callsBeforeNoAddress !== 1) problems.push('« Fermer » ne devait pas rouvrir le choix : ' + ((await picks()).length - callsBeforeNoAddress) + ' appel(s)');
+    verified.push('annulé, personne sans adresse (fenêtre du kit à deux boutons, « Fermer » ne rouvre rien) : jamais de tag écrit');
 
-    // 6. GFS refuse (l'app n'a pas `actions.personnes.choisir`, ou autre) : le « @ » reste du texte, un avertissement, jamais une erreur.
+    // 5b. Le même cas, puis « Choisir une autre personne » : un VRAI clic, un second appel à GFS, la personne suivante est taguée.
+    await answers([{ nom: 'Bob', email: '', titre: '', telephone: '', annuaire: '' }, { nom: 'Dana', email: 'dana@exemple.test', titre: '', telephone: '', annuaire: '' }]);
+    await clear();
+    const callsBeforeAnother = (await picks()).length;
+    await page.keyboard.type('Cc @');
+    await frame.waitForSelector('#pp-dialog-modal:not([hidden])', { timeout: 5000 }).catch(() => problems.push('Bob sans adresse : la fenêtre ne s\'ouvre pas'));
+    const buttonsB = await dialogButtons();
+    const anotherLabel = buttonsB.find((b) => ANOTHER.test(b));
+    if (!anotherLabel) problems.push('« Choisir une autre personne » absent : ' + JSON.stringify(buttonsB));
+    else {
+      await frame.click('#pp-dialog-modal button:has-text("' + anotherLabel + '")');
+      await frame.waitForFunction(() => document.getElementById('comment-text').value.includes('@['), null, { timeout: 5000 }).catch(() => problems.push('la personne suivante n\'a pas été taguée'));
+    }
+    if ((await value()) !== 'Cc @[Dana](dana@exemple.test) ') problems.push('« Choisir une autre personne » : « ' + (await value()) + ' », attendu « Cc @[Dana](dana@exemple.test) »');
+    if ((await picks()).length - callsBeforeAnother !== 2) problems.push('« Choisir une autre personne » : ' + ((await picks()).length - callsBeforeAnother) + ' appel(s) à GFS, attendu 2 (Bob, puis Dana)');
+    verified.push('personne sans adresse puis « Choisir une autre personne » (vrai clic) : un second appel choisirPersonne, la suivante est taguée');
+
+    // 6. GFS refuse (l'app n'a pas `actions.personnes.choisir`, ou autre) : le « @ » reste du texte, un avertissement en console ET une phrase à la personne (jamais seulement la console).
     const warnsBefore = warnings.length;
     await answers([{ erreur: { code: 'GFS_REFUSE', message: 'Cette app ne déclare pas actions.personnes.choisir' } }]);
     await clear();
     await page.keyboard.type('@');
-    await frame.waitForTimeout(500);
+    const refusedBox = await frame.waitForSelector('#pp-dialog-modal:not([hidden])', { timeout: 5000 }).catch(() => null);
+    if (!refusedBox) problems.push('choix refusé par GFS : aucune phrase ne le dit à la personne');
+    else {
+      const text = await refusedBox.innerText();
+      if (!/pas disponible|not available/i.test(text) || /actions\.personnes/.test(text)) problems.push('phrase du refus de GFS : « ' + text.slice(0, 200) + ' »');
+      await closeDialog((await dialogButtons()).find((b) => !ANOTHER.test(b)) || 'Fermer');
+    }
     if ((await value()) !== '@') problems.push('choix refusé par GFS : « ' + (await value()) + ' »');
     if (!warnings.slice(warnsBefore).some((w) => /choix d'une personne à taguer impossible/.test(w))) problems.push('le refus de GFS n\'est pas dit en console (avertissement)');
+    // 6b. Un autre échec (GFS n'a pas répondu, erreur) : « Réessayer » = un second appel, qui aboutit ; « Fermer » = rien de plus.
+    await answers([{ erreur: { code: 'GFS_ECHEC', message: 'panne' } }, { nom: 'Eli', email: 'eli@exemple.test', titre: '', telephone: '', annuaire: '' }]);
+    await clear();
+    const callsBeforeRetry = (await picks()).length;
+    await page.keyboard.type('@');
+    await frame.waitForSelector('#pp-dialog-modal:not([hidden])', { timeout: 5000 }).catch(() => problems.push('échec du choix : aucune phrase ne le dit'));
+    const buttonsF = await dialogButtons();
+    const retryLabel = buttonsF.find((b) => /^(Réessayer|Retry)$/.test(b));
+    if (!retryLabel || !buttonsF.some((b) => CLOSE.test(b))) problems.push('échec du choix : « Réessayer » et « Fermer » attendus, vu ' + JSON.stringify(buttonsF));
+    else {
+      await frame.click('#pp-dialog-modal button:has-text("' + retryLabel + '")');
+      await frame.waitForFunction(() => document.getElementById('comment-text').value.includes('@['), null, { timeout: 5000 }).catch(() => problems.push('« Réessayer » n\'a pas abouti'));
+    }
+    if ((await value()) !== '@[Eli](eli@exemple.test) ') problems.push('« Réessayer » : « ' + (await value()) + ' »');
+    if ((await picks()).length - callsBeforeRetry !== 2) problems.push('« Réessayer » : ' + ((await picks()).length - callsBeforeRetry) + ' appel(s), attendu 2');
+    await answers([{ erreur: { code: 'GFS_ECHEC', message: 'panne' } }]);
+    await clear();
+    const callsBeforeGiveUp = (await picks()).length;
+    await page.keyboard.type('@');
+    await frame.waitForSelector('#pp-dialog-modal:not([hidden])', { timeout: 5000 }).catch(() => problems.push('2e échec : aucune phrase'));
+    await closeDialog((await dialogButtons()).find((b) => CLOSE.test(b)) || 'Fermer');
+    await frame.waitForTimeout(300);
+    if ((await picks()).length - callsBeforeGiveUp !== 1 || (await value()) !== '@') problems.push('« Fermer » après un échec : ' + ((await picks()).length - callsBeforeGiveUp) + ' appel(s), texte « ' + (await value()) + ' »');
     // 7. Un « @ » au milieu d'un mot (adresse tapée à la main) n'ouvre rien.
     const callsBefore = (await picks()).length;
     await clear();
     await page.keyboard.type('a@');
     await frame.waitForTimeout(300);
     if ((await picks()).length !== callsBefore) problems.push('« a@ » au milieu d\'un mot a ouvert le choix');
-    verified.push('refus de GFS (GFS_REFUSE) : le « @ » reste, un avertissement ; « a@ » n\'ouvre rien');
+    verified.push('refus de GFS (GFS_REFUSE) : le « @ » reste, une phrase à la personne (plus seulement la console) ; autre échec : « Réessayer » (un second appel qui aboutit) ou « Fermer » ; « a@ » n\'ouvre rien');
 
     // 8. Deux « @ » pendant que la fenêtre de GFS est ouverte : UN seul appel (le kit refuserait le second), un seul tag.
     await answers([{ delai: 900, personne: { nom: 'Carl', email: 'carl@exemple.test', titre: '', telephone: '', annuaire: '' } }]);
@@ -3101,6 +3177,209 @@ async function gfsPersonScenario(browser, origin) {
   return { problems, verified };
 }
 
+
+/**
+ * Consigne GFS 039 (règle 17 du guide des apps de GFS, « jamais d'impasse ») : un état où l'app ne fait que dire « allez ailleurs » donne un BOUTON qui fait le geste,
+ * ou, quand seul Grist peut le faire, une phrase qui dit où cliquer. Quatre états joués avec de VRAIS clics de souris, en français puis en anglais :
+ *  - `hosted` : le nuage de mots dans GFS, extension pas ajoutée (un faux GFS qui répond, `/__gfs.html`) : « Ajouter l'extension » = un vrai appel `installer` (kit 0.47.0) ;
+ *    un refus de GFS est DIT (fenêtre du kit), une annulation de la personne ne l'est pas ;
+ *  - `standalone` : le même nuage de mots hors de GFS : le bouton est GRISÉ (`aria-disabled`, sa raison en infobulle et dans `aria-describedby`), sa couleur tient 4,5:1,
+ *    un clic (souris ou Entrée) explique comment passer à GFS ;
+ *  - `noTables` : un document sans table : « Importer un fichier… » ouvre la fenêtre d'import ; un modèle demandé par GFS (`ouvrir`) y est REFUSÉ par une fenêtre qui dit quoi faire
+ *    (« Importer un fichier… » / « Fermer »), sans retenir la réponse à GFS (qui attend `false`) ;
+ *  - `noFit` : une table qui ne convient pas au modèle : même fenêtre, avec ce qui manque.
+ * Ce que ce scénario ne prouve pas : la fenêtre « Apps et extensions » réelle de GFS (le faux GFS répond seulement à l'appel `installer`).
+ */
+async function deadEndScenario(browser, origin, { mode }) {
+  const problems = [];
+  const verified = [];
+  const context = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+  if (mode === 'hosted' || mode === 'standalone') await context.addInitScript((fixture) => { window.__gristStubPreseed = fixture; }, joinFixture());
+  if (mode === 'noFit') await context.addInitScript(() => { window.__gristStubPreseed = { Notes: { id: [1, 2, 3], Texte: ['a', 'b', 'c'] } }; });
+  await context.route((u) => u.hostname !== '127.0.0.1', (route) => {
+    const u = new URL(route.request().url());
+    if (u.hostname === 'docs.getgrist.com' && u.pathname === '/grist-plugin-api.js') route.fulfill({ status: 200, contentType: 'text/javascript', body: gristApiBody() });
+    else { problems.push('requête vers un autre site : ' + u.origin + u.pathname); route.abort(); }
+  });
+  const page = await context.newPage();
+  const warnings = [];
+  page.on('console', (m) => { if (m.type() === 'error') problems.push('console : ' + m.text().slice(0, 240)); else if (m.type() === 'warning') warnings.push(m.text()); });
+  page.on('pageerror', (e) => problems.push('exception de page : ' + String(e.message || e).slice(0, 240)));
+  try {
+    await page.goto(origin + (mode === 'hosted' ? '/__gfs.html?role=true' : '/index.html'), { waitUntil: 'load' });
+    let frame = page.mainFrame();
+    if (mode === 'hosted') { await page.waitForSelector('#app'); frame = await (await page.$('#app')).contentFrame(); }
+    if (mode !== 'noTables') await frame.waitForFunction(() => window.GristBI && GristBI.store && GristBI.store.getState().rows.length > 0, null, { timeout: 30000 });
+    else await frame.waitForFunction(() => window.GristBI && GristBI.mainParts && GristBI.mainParts.S.connectionState !== 'connecting', null, { timeout: 30000 });
+    await frame.waitForTimeout(500);
+    const dialogOpen = () => frame.$('#pp-dialog-modal:not([hidden])');
+    const dialogText = async () => (await dialogOpen()) ? frame.$eval('#pp-dialog-modal', (el) => el.innerText.replace(/\s+/g, ' ').trim()) : null;
+    const dialogButtons = () => frame.$$eval('#pp-dialog-modal:not([hidden]) button', (els) => els.map((el) => el.textContent.trim()));
+    const closeDialog = async (label) => {
+      await frame.click('#pp-dialog-modal button:has-text("' + label + '")');
+      await frame.waitForSelector('#pp-dialog-modal', { state: 'hidden', timeout: 3000 }).catch(() => problems.push('la fenêtre ne se ferme pas après « ' + label + ' »'));
+    };
+    const lowContrast = async (needle) => (await frame.evaluate(auditContrastInPage)).low.filter((l) => l.includes(needle));
+    const T = {
+      fr: { add: 'Ajouter l’extension', importFile: 'Importer un fichier…', close: 'Fermer', failedTitle: 'L’extension n’a pas pu être ajoutée', standalone: /panneau de droite de Grist/, noTable: /aucune table à analyser/, noFit: /aucune table de ce document n’en a/, notOpened: 'Modèle non ouvert' },
+      en: { add: 'Add the extension', importFile: 'Import a file…', close: 'Close', failedTitle: 'The extension could not be added', standalone: /Grist(?:’|')s right panel|right-hand panel of Grist|right panel of Grist/, noTable: /no table to analy[sz]e/, noFit: /no table in this document has/, notOpened: 'Template not opened' }
+    };
+    const setLang = async (lang) => { await frame.evaluate((l) => GristBI.i18n.setLang(l), lang); await frame.waitForTimeout(400); };
+
+    if (mode === 'hosted' || mode === 'standalone') {
+      await frame.evaluate(() => { GristBI.store.addTile({ id: 't-wc', type: 'wordcloud', title: 't-wc', dimension: 'Produit', measure: 'Montant', aggFn: 'sum' }); });
+      await frame.waitForSelector('.tile-wordcloud-unavailable .tile-wordcloud-action', { timeout: 10000 });
+      for (const lang of ['fr', 'en']) {
+        if (lang === 'en') await setLang('en');
+        await frame.waitForSelector('.tile-wordcloud-unavailable .tile-wordcloud-action', { timeout: 5000 });
+        const info = await frame.evaluate(() => {
+          const btn = document.querySelector('.tile-wordcloud-action');
+          const msg = btn && document.getElementById(btn.getAttribute('aria-describedby') || '');
+          return { label: btn && btn.textContent.trim(), disabled: btn && btn.getAttribute('aria-disabled'), nativeDisabled: btn && btn.disabled, title: btn && btn.title, message: msg ? msg.textContent.trim() : null, tag: btn && btn.tagName };
+        });
+        if (info.label !== T[lang].add) problems.push('(' + lang + ') libellé du bouton : « ' + info.label + ' », attendu « ' + T[lang].add + ' »');
+        if (info.nativeDisabled) problems.push('(' + lang + ') le bouton est `disabled` : il ne prendrait plus ni le clic ni le focus');
+        if (!info.message) problems.push('(' + lang + ') `aria-describedby` ne mène à aucune phrase');
+        if (mode === 'hosted') {
+          if (info.disabled) problems.push('(' + lang + ') dans GFS le bouton ne doit pas être grisé');
+          if (!/Nuage de mots|Word cloud/.test(info.message || '') || !/Apps et extensions|Apps and extensions/.test(info.message || '')) problems.push('(' + lang + ') phrase de la tuile : « ' + info.message + ' »');
+        } else {
+          if (info.disabled !== 'true') problems.push('(' + lang + ') hors de GFS le bouton doit porter aria-disabled="true" : ' + info.disabled);
+          if (!/Pas encore|Not yet/.test(info.title || '') || !/Grist Factory Suite/.test(info.title || '')) problems.push('(' + lang + ') la raison du grisé (infobulle) : « ' + info.title + ' »');
+          if (!/disponible quand Grist BI tourne|available when Grist BI runs/.test(info.message || '')) problems.push('(' + lang + ') phrase de la tuile hors de GFS : « ' + info.message + ' »');
+        }
+        const bad = await lowContrast(T[lang].add);
+        if (bad.length) problems.push('(' + lang + ') contraste du bouton sous 4,5:1 : ' + bad.join(' ; '));
+        const badMsg = (await lowContrast('Nuage de mots')).concat(await lowContrast('Word cloud'));
+        if (badMsg.length) problems.push('(' + lang + ') contraste de la phrase de la tuile sous 4,5:1 : ' + badMsg.join(' ; '));
+      }
+      verified.push('tuile du nuage de mots : phrase + bouton « Ajouter l’extension » / “Add the extension”, `aria-describedby` vers la phrase, jamais `disabled`, ' + (mode === 'hosted' ? 'actif dans GFS' : 'grisé hors de GFS avec sa raison en infobulle') + ', contrastes ≥ 4,5:1 (fr et en)');
+      await setLang('fr');
+    }
+
+    if (mode === 'hosted') {
+      const installs = () => page.evaluate(() => window.__calls.filter((c) => c.nom === 'installer'));
+      const queue = (list) => page.evaluate((l) => { window.__installAnswers.push(...l); }, list);
+      if ((await installs()).length !== 0) problems.push('un appel `installer` est parti sans geste de la personne');
+      // 1. Un vrai clic de souris : un vrai appel `installer` { extension } ; GFS répond « rien d'actif » : aucune fenêtre.
+      await frame.click('.tile-wordcloud-action');
+      await frame.waitForTimeout(500);
+      const first = await installs();
+      if (first.length !== 1 || JSON.stringify(first[0].args) !== JSON.stringify({ extension: 'nuage-de-mots' })) problems.push('le clic n\'a pas fait UN appel installer({ extension: "nuage-de-mots" }) : ' + JSON.stringify(first));
+      if (await dialogOpen()) problems.push('GFS a répondu sans erreur : aucune fenêtre ne devait s\'ouvrir : « ' + (await dialogText()) + ' »');
+      verified.push('un vrai clic sur « Ajouter l’extension » : un seul appel installer({ extension: "nuage-de-mots" }) à GFS, aucune fenêtre quand GFS répond');
+      // 2. La personne annule la fenêtre de GFS (GFS_ANNULE) : rien ne se dit (c'est son choix).
+      await queue([{ erreur: { code: 'GFS_ANNULE', message: 'annulé' } }]);
+      await frame.click('.tile-wordcloud-action');
+      await frame.waitForTimeout(600);
+      if (await dialogOpen()) problems.push('annulation par la personne : une fenêtre s\'est ouverte (« ' + (await dialogText()) + ' »)');
+      if ((await installs()).length !== 2) problems.push('annulation : ' + (await installs()).length + ' appel(s) installer au total, attendu 2');
+      verified.push('annulation de la personne (GFS_ANNULE) : le clic reste sans fenêtre');
+      // 3. GFS refuse (ou ne répond pas à `installer`) : une fenêtre le DIT et envoie vers « Apps et extensions » (jamais un clic muet).
+      for (const lang of ['fr', 'en']) {
+        if (lang === 'en') await setLang('en');
+        await queue([{ erreur: { code: 'GFS_REFUSE', message: 'refusé' } }]);
+        await frame.click('.tile-wordcloud-action');
+        await frame.waitForSelector('#pp-dialog-modal:not([hidden])', { timeout: 5000 }).catch(() => problems.push('(' + lang + ') refus de GFS : aucune phrase ne le dit'));
+        const text = await dialogText();
+        if (text && !text.includes(T[lang].failedTitle)) problems.push('(' + lang + ') titre de la phrase du refus : « ' + text.slice(0, 160) + ' »');
+        if (text && !/Apps et extensions|Apps and extensions/.test(text)) problems.push('(' + lang + ') la phrase du refus n\'envoie pas vers « Apps et extensions » : « ' + text.slice(0, 200) + ' »');
+        if (text && /\{|undefined|NaN/.test(text)) problems.push('(' + lang + ') variable restée dans la phrase du refus : « ' + text.slice(0, 200) + ' »');
+        const buttons = await dialogButtons();
+        await closeDialog(buttons.find((b) => b === T[lang].close) || buttons[0] || 'Fermer');
+      }
+      // 4. Un faux GFS qui ne connaît pas `installer` (ancienne version : GFS_INCONNU) : même phrase.
+      await setLang('fr');
+      await queue([{ erreur: { code: 'GFS_INCONNU', message: 'Appel inconnu : installer' } }]);
+      await frame.click('.tile-wordcloud-action');
+      await frame.waitForSelector('#pp-dialog-modal:not([hidden])', { timeout: 5000 }).catch(() => problems.push('GFS ancien (GFS_INCONNU) : aucune phrase'));
+      await closeDialog('Fermer');
+      verified.push('refus de GFS (GFS_REFUSE, en fr et en) ou GFS ancien (GFS_INCONNU) : une fenêtre dit que l’extension n’a pas pu être ajoutée et envoie vers « Apps et extensions »');
+    }
+
+    if (mode === 'standalone') {
+      // Un vrai clic sur le bouton grisé : la fenêtre du grisé du guide (section 5) dit comment passer à GFS, avec les mots du panneau de Grist.
+      await frame.click('.tile-wordcloud-action', { force: true });
+      await frame.waitForSelector('#pp-dialog-modal:not([hidden])', { timeout: 5000 }).catch(() => problems.push('hors de GFS : le clic sur le bouton grisé n\'ouvre aucune fenêtre'));
+      const text = await dialogText();
+      if (text && (!T.fr.standalone.test(text) || !/Grist Factory Suite/.test(text))) problems.push('la fenêtre du grisé ne dit pas comment passer à GFS : « ' + (text || '').slice(0, 260) + ' »');
+      await closeDialog('Fermer');
+      // Au clavier : le bouton reçoit le focus (il n'est jamais `disabled`) et Entrée fait le même geste.
+      await frame.focus('.tile-wordcloud-action');
+      await page.keyboard.press('Enter');
+      await frame.waitForSelector('#pp-dialog-modal:not([hidden])', { timeout: 5000 }).catch(() => problems.push('hors de GFS : Entrée sur le bouton grisé n\'ouvre aucune fenêtre'));
+      await closeDialog('Fermer');
+      await setLang('en');
+      await frame.click('.tile-wordcloud-action', { force: true });
+      await frame.waitForSelector('#pp-dialog-modal:not([hidden])', { timeout: 5000 }).catch(() => problems.push('(en) le clic sur le bouton grisé n\'ouvre aucune fenêtre'));
+      const textEn = await dialogText();
+      if (textEn && !T.en.standalone.test(textEn)) problems.push('(en) la fenêtre du grisé : « ' + textEn.slice(0, 260) + ' »');
+      await closeDialog('Close');
+      await setLang('fr');
+      verified.push('hors de GFS : un vrai clic (et Entrée) sur le bouton grisé ouvre la fenêtre qui dit « dans le panneau de droite de Grist, remplacez l’adresse du widget par celle de GFS » (fr et en), « Fermer » la ferme');
+    }
+
+    if (mode === 'noTables') {
+      const state = await frame.evaluate(() => GristBI.mainParts.S.connectionState);
+      if (state !== 'noTables') problems.push('l\'état de connexion est « ' + state + ' », attendu « noTables »');
+      for (const lang of ['fr', 'en']) {
+        if (lang === 'en') await setLang('en');
+        const info = await frame.evaluate(() => { const b = document.getElementById('import-file-connect'); return { hidden: b.hidden, shown: b.getBoundingClientRect().width > 0, label: b.textContent.trim() }; });
+        if (info.hidden || !info.shown) problems.push('(' + lang + ') « Importer un fichier… » ne se voit pas dans l\'état « aucune table »');
+        if (info.label !== T[lang].importFile) problems.push('(' + lang + ') libellé : « ' + info.label + ' »');
+        const bad = await lowContrast(T[lang].importFile);
+        if (bad.length) problems.push('(' + lang + ') contraste du bouton : ' + bad.join(' ; '));
+        const sentence = await frame.evaluate(() => (document.getElementById('empty-state-status') || document.body).innerText.replace(/\s+/g, ' '));
+        if (!/importez un fichier|import a file/i.test(sentence)) problems.push('(' + lang + ') la phrase « aucune table » ne parle pas de l\'import : « ' + sentence.slice(0, 200) + ' »');
+      }
+      await setLang('fr');
+      await frame.click('#import-file-connect');
+      await frame.waitForSelector('#pbix-import-modal:not([hidden])', { timeout: 5000 }).catch(() => problems.push('« Importer un fichier… » n\'ouvre pas la fenêtre d\'import'));
+      await frame.click('#pbix-import-close');
+      await frame.waitForSelector('#pbix-import-modal', { state: 'hidden', timeout: 3000 }).catch(() => problems.push('la fenêtre d\'import ne se ferme pas'));
+      verified.push('document sans table : « Importer un fichier… » visible (fr et en, contraste ≥ 4,5:1), un vrai clic ouvre la fenêtre d\'import, la croix la ferme');
+    }
+
+    if (mode === 'noTables' || mode === 'noFit') {
+      for (const lang of ['fr', 'en']) {
+        if (lang === 'en') await setLang('en');
+        // GFS attend la réponse de `ouvrir` : elle doit arriver (false) PENDANT que la fenêtre est encore ouverte, jamais après elle.
+        const answer = await frame.evaluate(() => Promise.race([GristBI.openModel('vue-d-ensemble'), new Promise((r) => setTimeout(() => r('attente'), 8000))]));
+        if (answer !== false) problems.push('(' + lang + ') le modèle refusé doit rendre false tout de suite, sans attendre la personne : ' + JSON.stringify(answer));
+        await frame.waitForSelector('#pp-dialog-modal:not([hidden])', { timeout: 5000 }).catch(() => problems.push('(' + lang + ') modèle refusé : aucune fenêtre ne le dit'));
+        const text = await dialogText();
+        const buttons = await dialogButtons();
+        if (text) {
+          if (!text.includes(T[lang].notOpened)) problems.push('(' + lang + ') titre de la fenêtre : « ' + text.slice(0, 120) + ' »');
+          if (!(mode === 'noTables' ? T[lang].noTable : T[lang].noFit).test(text)) problems.push('(' + lang + ') la fenêtre ne dit pas pourquoi : « ' + text.slice(0, 260) + ' »');
+          if (!/CSV|fichier|file/i.test(text)) problems.push('(' + lang + ') la fenêtre ne dit pas quoi faire : « ' + text.slice(0, 260) + ' »');
+          if (/\{|undefined|NaN/.test(text)) problems.push('(' + lang + ') variable restée dans la fenêtre : « ' + text.slice(0, 260) + ' »');
+        }
+        if (!buttons.includes(T[lang].importFile) || !buttons.includes(T[lang].close)) problems.push('(' + lang + ') boutons : ' + JSON.stringify(buttons) + ', attendu « ' + T[lang].importFile + ' » et « ' + T[lang].close + ' »');
+        // « Fermer » ne rouvre rien.
+        await closeDialog(T[lang].close);
+        if (await frame.$('#pbix-import-modal:not([hidden])')) problems.push('(' + lang + ') « ' + T[lang].close + ' » a ouvert la fenêtre d\'import');
+        // « Importer un fichier… » : un vrai clic ouvre la fenêtre d'import (la création d'une table viendra de la personne, jamais d'ici).
+        await frame.evaluate(() => { window.__openModelDone = GristBI.openModel('vue-d-ensemble'); });
+        await frame.waitForSelector('#pp-dialog-modal:not([hidden])', { timeout: 5000 }).catch(() => problems.push('(' + lang + ') 2e refus : aucune fenêtre'));
+        await frame.click('#pp-dialog-modal button:has-text("' + T[lang].importFile + '")');
+        await frame.waitForSelector('#pbix-import-modal:not([hidden])', { timeout: 5000 }).catch(() => problems.push('(' + lang + ') « Importer un fichier… » de la fenêtre n\'ouvre pas l\'import'));
+        await frame.click('#pbix-import-close');
+        await frame.waitForSelector('#pbix-import-modal', { state: 'hidden', timeout: 3000 }).catch(() => problems.push('(' + lang + ') l\'import ne se ferme pas'));
+      }
+      await setLang('fr');
+      const tables = await frame.evaluate(() => GristBI.api.listAvailableTables());
+      if (mode === 'noTables' && tables.length !== 0) problems.push('une table est apparue sans l\'accord de la personne : ' + JSON.stringify(tables));
+      if (mode === 'noFit' && JSON.stringify(tables) !== JSON.stringify(['Notes'])) problems.push('les tables du document ont changé sans l\'accord de la personne : ' + JSON.stringify(tables));
+      verified.push('modèle refusé (' + (mode === 'noTables' ? 'aucune table' : 'aucune table qui convient') + ') : `openModel` rend false tout de suite, la fenêtre dit pourquoi et quoi faire (fr et en), « Fermer » ne rouvre rien, « Importer un fichier… » ouvre l\'import, aucune table créée');
+    }
+  } catch (e) {
+    problems.push('exception du scénario : ' + String(e && e.message || e).split('\n')[0]);
+  } finally {
+    await context.close();
+  }
+  return { problems, verified };
+}
 
 // Le contraste (4,5:1) de chaque texte visible de la page, lu sur le style CALCULÉ (fond cumulé des ancêtres translucides compris ; `color-mix` rendu en `color(srgb …)`). Passée à `frame.evaluate`.
 function auditContrastInPage() {
@@ -4137,6 +4416,11 @@ async function appearanceHostedScenario(browser, origin) {
       report('mise à jour des noms, hébergé par un faux GFS qui dit « pas propriétaire »', await namesScenario(browser, origin, { mode: 'hostedGuest', framed: true }), { violations: '0 appel /webhooks' });
       await browser.close(); server.close(); process.exit(failed ? 1 : 0);
     }
+    // `TEST_BROWSER_ONLY=deadends` : seulement les impasses de la consigne GFS 039 (nuage de mots, modèle refusé, document sans table). Jamais pour fusionner.
+    if (process.env.TEST_BROWSER_ONLY === 'deadends') {
+      for (const mode of ['hosted', 'standalone', 'noTables', 'noFit']) report('jamais d\'impasse : ' + mode, await deadEndScenario(browser, origin, { mode }), { violations: 'aucune erreur de console' });
+      await browser.close(); server.close(); process.exit(failed ? 1 : 0);
+    }
     // `TEST_BROWSER_ONLY=comments` : seulement le scénario des commentaires tagués, pour travailler son étape. Jamais pour fusionner.
     if (process.env.TEST_BROWSER_ONLY === 'comments') {
       report('commentaires : taguer une personne (page directe)', await commentTagScenario(browser, origin), { violations: 'aucune erreur de console' });
@@ -4229,6 +4513,9 @@ async function appearanceHostedScenario(browser, origin) {
     // Consigne GFS 031 (01/12/2026) : taguer une personne dans un commentaire (faux GfsLink, vrais gestes).
     report('commentaires : taguer une personne (page directe) : @[Nom](adresse), pastille, annulation, sans adresse, nom hostile', await commentTagScenario(browser, origin), { violations: 'aucune erreur de console' });
     report('commentaires : taguer une personne, vrai kit 0.32.0 face à un faux GFS qui répond : appel, tag, annulation, sans adresse, refus', await gfsPersonScenario(browser, origin), { violations: 'aucune erreur de console' });
+
+    // Consigne GFS 039 (10/12/2026) : jamais d'impasse. Le nuage de mots a son bouton sur la tuile (dans GFS, puis hors de GFS grisé avec sa raison), un document sans table a son bouton d'import, un modèle refusé dit quoi faire.
+    for (const mode of ['hosted', 'standalone', 'noTables', 'noFit']) report('jamais d\'impasse : ' + mode, await deadEndScenario(browser, origin, { mode }), { violations: 'aucune erreur de console' });
 
     // La vérification sait-elle échouer ? Sans 'unsafe-eval', l'API de Grist ne s'exécute pas : elle DOIT le dire.
     const strict = await scenario(browser, origin, { name: 'strict', url: '/__strict.html', framed: false });

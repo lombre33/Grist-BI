@@ -2740,7 +2740,7 @@ const SAMPLE_TIME_SERIES = [
       hosted: o.hosted, ready: o.ready,
       library: (id) => o.libs[id] || null,
       onExtensions: (fn) => { o.onExt = fn; },
-      install: async (id) => { o.installs.push(id); if (o.reject) throw new Error('annulé'); return []; },
+      install: async (id) => { o.installs.push(id); if (o.reject) throw (o.reject instanceof Error ? o.reject : new Error('refusé')); return []; },
       _o: o
     };
   };
@@ -2799,7 +2799,12 @@ const SAMPLE_TIME_SERIES = [
       assert.strictEqual(await ext.requestInstall('nuage-de-mots'), 'inactive');
       assert.deepStrictEqual(hosted._o.installs, ['nuage-de-mots'], 'un clic ouvre « Apps et extensions » sur la ligne de l\'extension');
       hosted._o.reject = true;
-      assert.strictEqual(await ext.requestInstall('nuage-de-mots'), 'inactive', 'installation annulée : pas d\'exception');
+      // Règle 17 du guide des apps de GFS (consigne 039) : un refus ou un échec de GFS ne reste pas muet (l'appelant le dit : `'refused'`), jamais une exception ;
+      // seule une annulation de la personne (`GFS_ANNULE`) ne se dit pas.
+      assert.strictEqual(await ext.requestInstall('nuage-de-mots'), 'refused', 'installation refusée ou en échec : pas d\'exception, mais dite à l\'appelant');
+      hosted._o.reject = Object.assign(new Error('annulé'), { code: 'GFS_ANNULE' });
+      assert.strictEqual(await ext.requestInstall('nuage-de-mots'), 'inactive', 'annulée par la personne : rien à dire');
+      hosted._o.reject = false;
 
       // l'extension est ajoutée pendant que l'app est ouverte : l'événement réveille l'abonné, la bibliothèque se charge
       hosted._o.libs['d3-cloud'] = SRC;
