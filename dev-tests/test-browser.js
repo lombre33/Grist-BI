@@ -1698,6 +1698,192 @@ async function birthScenario(browser, origin, { framed }) {
   return { problems, verified };
 }
 
+/**
+ * Toujours enregistré (règle 16 du guide des apps de GFS, consigne GFS 036, 10/12/2026) dans la vraie page, sous sa politique, avec de VRAIS clics, face à un faux Grist dont les écritures de
+ * BI_Dashboard_Config sont lentes ou refusées (`dev-tests/grist-stub.js`) :
+ *  1. un rapport VIERGE (« Nouveau ») dont la première écriture est lente : deux gestes faits pendant qu'elle court n'ajoutent AUCUNE ligne (une seule ligne, jamais deux écritures à la
+ *     fois, la dernière valeur écrite sur la ligne de départ) — avant, chaque geste fait pendant l'écriture créait sa propre ligne ;
+ *  2. une écriture refusée : le bandeau « non enregistré » le dit, elle est réessayée (1 s puis 3 s), un geste fait pendant le refus remplace l'écriture refusée (jamais l'ancien état écrit
+ *     après), le bandeau disparaît quand ça passe ;
+ *  3. la fermeture (GFS remplace l'app) : tout est écrit d'abord ; si Grist refuse encore, la personne choisit Rester / Abandonner.
+ */
+async function savedScenario(browser, origin, { framed }) {
+  const problems = [];
+  const verified = [];
+  const refusalLogs = [];
+  const context = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+  await context.addInitScript((fixture) => { window.__gristStubPreseed = fixture; }, startFixture([['Alpha', 1700000000]]));
+  await context.route((u) => u.hostname !== '127.0.0.1', (route) => {
+    const u = new URL(route.request().url());
+    if (u.hostname === 'docs.getgrist.com' && u.pathname === '/grist-plugin-api.js') route.fulfill({ status: 200, contentType: 'text/javascript', body: gristApiBody() });
+    else { problems.push('requête vers un autre site : ' + u.origin + u.pathname); route.abort(); }
+  });
+  const page = await context.newPage();
+  page.on('console', (m) => {
+    if (m.type() !== 'error' && m.type() !== 'warning') return;
+    if (/échec de sauvegarde de la config/.test(m.text())) { refusalLogs.push(m.text().slice(0, 160)); return; } // les refus voulus de ce scénario sont dits en console, comme le fait le widget
+    if (/Failed to load resource/.test(m.text())) return;
+    if (/GristBI/.test(m.text()) && !/ambiance|lien GFS|kit/.test(m.text())) problems.push('console (' + m.type() + ') : ' + m.text().slice(0, 240));
+    else if (m.type() === 'error') problems.push('console : ' + m.text().slice(0, 240));
+  });
+  page.on('pageerror', (e) => problems.push('exception de page : ' + String(e.message || e).slice(0, 240)));
+  page.on('requestfailed', (r) => {
+    if (new URL(r.url()).hostname !== '127.0.0.1') return;
+    const text = (r.failure() && r.failure().errorText) || 'cause inconnue';
+    if (text !== 'net::ERR_ABORTED') problems.push('requête échouée : ' + r.url().replace(origin, '') + ' (' + text + ')');
+  });
+  page.on('response', (r) => { if (r.status() >= 400) problems.push('réponse ' + r.status() + ' : ' + r.url().replace(origin, '')); });
+  const frameOf = async () => (framed ? (await (await page.waitForSelector('#app')).contentFrame()) : page.mainFrame());
+  const ready = (frame) => frame.waitForFunction(() => typeof window.GristBI === 'object' && GristBI.store && GristBI.store.getState().rows.length > 0
+    && GristBI.mainParts && GristBI.mainParts.S.dashboardReady && document.getElementById('table-select').value === 'Alpha', null, { timeout: 40000 });
+  const rowsOf = (frame) => frame.evaluate(async () => {
+    const t = await grist.docApi.fetchTable('BI_Dashboard_Config');
+    return t.id.map((id, i) => ({ id, table: t.TableId[i], style: (/"style":"([a-z-]+)"/.exec(t.ConfigJSON[i] || '') || [, 'standard'])[1] }));
+  });
+  const writesOf = (frame) => frame.evaluate(() => ({ writes: (window.__gristStubConfigWrites || []).map((w) => ({ kind: w.kind, start: w.start, end: w.end, refused: w.refused, style: w.style })), concurrentMax: window.__gristStubConfigConcurrentMax || 0 }));
+  const pickStyle = async (frame, id) => {
+    const already = await frame.evaluate((styleId) => { const el = document.querySelector('label.style-option[data-style-id="' + styleId + '"]'); return Boolean(el) && el.getClientRects().length > 0; }, id);
+    if (!already) await frame.click('#open-settings'); // la fenêtre des Réglages reste ouverte d'un geste à l'autre
+    await frame.waitForSelector('label.style-option[data-style-id="' + id + '"]', { state: 'visible', timeout: 8000 });
+    await frame.click('label.style-option[data-style-id="' + id + '"]');
+  };
+  const closeSettings = async (frame) => { await frame.evaluate(() => { const b = document.getElementById('settings-close'); if (b) b.click(); }); };
+  const bannerVisible = (frame) => frame.evaluate(() => { const b = document.getElementById('save-error-warning'); return Boolean(b) && !b.hidden && b.getClientRects().length > 0; });
+  const waitFor = async (frame, label, test, ms) => {
+    const end = Date.now() + ms;
+    for (;;) {
+      const got = await test();
+      if (got) return got;
+      if (Date.now() > end) { problems.push(label + ' : pas atteint dans les ' + Math.round(ms / 1000) + ' s'); return null; }
+      await frame.waitForTimeout(150);
+    }
+  };
+  const open = async (init) => {
+    await page.addInitScript(init);
+    await page.goto(origin + (framed ? '/__frame.html' : '/index.html'), { waitUntil: 'load' });
+    const frame = await frameOf();
+    await ready(frame);
+    return frame;
+  };
+  try {
+    // --- 1. Un rapport vierge, première écriture lente : deux gestes pendant qu'elle court
+    let frame = await open(() => { window.__gristStubWriteDelayMs = 1500; });
+    const before = await rowsOf(frame);
+    await frame.evaluate(() => GristBI.mainParts.openBlankReport());
+    await frame.waitForTimeout(400);
+    await pickStyle(frame, 'editorial'); // geste 1 : le rapport vierge s'écrit tout de suite (écriture lente : 1,5 s)
+    await frame.waitForTimeout(800); // plus que le délai de 600 ms d'avant : l'ancienne minuterie aurait lancé une 2e écriture PENDANT la première
+    await pickStyle(frame, 'fluid'); // geste 2, pendant l'écriture
+    await frame.waitForTimeout(800);
+    await pickStyle(frame, 'glass'); // geste 3 : l'ancien code avait alors lancé la 2e écriture, portant encore le jeton « rapport vierge » (une ligne de plus)
+    const first = await waitFor(frame, 'rapport vierge : la dernière valeur écrite', async () => (await rowsOf(frame)).some((r) => r.style === 'glass') && (await writesOf(frame)).writes.every((w) => w.end), 15000);
+    await frame.waitForTimeout(1800); // une éventuelle écriture de trop aurait eu le temps de partir
+    const rows1 = await rowsOf(frame);
+    const log1 = await writesOf(frame);
+    const added = rows1.filter((r) => !before.some((b) => b.id === r.id));
+    if (!first) problems.push('rapport vierge : états des lignes à la fin : ' + JSON.stringify(rows1));
+    if (added.length !== 1) problems.push('rapport vierge : UNE ligne de plus attendue, ' + added.length + ' : ' + JSON.stringify(rows1));
+    else if (added[0].style !== 'glass' || added[0].table !== 'Alpha') problems.push('rapport vierge : la ligne devrait porter le dernier réglage (glass, Alpha) : ' + JSON.stringify(added[0]));
+    if (rows1.length !== before.length + 1) problems.push('rapport vierge : ' + before.length + ' ligne(s) avant, ' + rows1.length + ' après (une de plus attendue)');
+    if (log1.concurrentMax !== 1) problems.push('jamais deux écritures à la fois : ' + log1.concurrentMax + ' en même temps');
+    const adds1 = log1.writes.filter((w) => w.kind === 'AddRecord').length;
+    if (adds1 !== 1) problems.push('rapport vierge : AddRecord vu ' + adds1 + ' fois (une seule attendue), écritures : ' + JSON.stringify(log1.writes.map((w) => w.kind + ':' + w.style)));
+    if (log1.writes.length < 2) problems.push('rapport vierge : les gestes faits pendant la première écriture auraient dû partir ensuite (' + log1.writes.length + ' écriture(s))');
+    for (let i = 1; i < log1.writes.length; i++) if (log1.writes[i].start < log1.writes[i - 1].end) problems.push('rapport vierge : l\'écriture ' + i + ' a commencé avant la fin de la précédente');
+    if (log1.writes[0] && log1.writes[0].style !== 'editorial') problems.push('rapport vierge : la première écriture part tout de suite avec le premier geste (editorial) : ' + log1.writes[0].style);
+    verified.push('rapport vierge, première écriture lente (1,5 s) : trois vrais gestes en 1,6 s = UNE ligne de plus, jamais deux écritures à la fois (' + log1.writes.length + ' écritures, AddRecord ' + adds1 + ' fois), la dernière valeur (glass) sur la ligne de départ');
+    await closeSettings(frame);
+    await page.close().catch(() => {});
+
+    // --- 2. Une écriture refusée : dite, réessayée, jamais perdue ; un geste fait pendant le refus remplace l'écriture refusée
+    const page2 = await context.newPage();
+    page2.on('console', (m) => { if (/échec de sauvegarde de la config/.test(m.text())) refusalLogs.push(m.text().slice(0, 160)); else if (m.type() === 'error' && !/Failed to load resource/.test(m.text())) problems.push('console : ' + m.text().slice(0, 240)); });
+    page2.on('pageerror', (e) => problems.push('exception de page : ' + String(e.message || e).slice(0, 240)));
+    await page2.addInitScript(() => { window.__gristStubRefuseConfigWrites = 2; });
+    await page2.goto(origin + (framed ? '/__frame.html' : '/index.html'), { waitUntil: 'load' });
+    frame = framed ? (await (await page2.waitForSelector('#app')).contentFrame()) : page2.mainFrame();
+    await ready(frame);
+    if (await bannerVisible(frame)) problems.push('refus : le bandeau « non enregistré » est visible avant tout geste');
+    await pickStyle(frame, 'editorial');
+    const banner = await waitFor(frame, 'refus : le bandeau « non enregistré » apparaît', () => bannerVisible(frame), 5000);
+    if (banner) {
+      const shown = await frame.evaluate(() => { const b = document.getElementById('save-error-warning'); return { text: b.textContent.replace(/\s+/g, ' ').trim(), expected: GristBI.i18n.t('save.error.banner'), role: b.getAttribute('role') }; });
+      if (!shown.text || shown.text.indexOf(shown.expected.slice(0, 20)) === -1) problems.push('refus : le texte du bandeau est « ' + shown.text + ' », attendu « ' + shown.expected + ' »');
+      if (shown.role !== 'status') problems.push('refus : le bandeau devrait être annoncé (role="status")');
+      await pickStyle(frame, 'fluid'); // un geste fait pendant le refus : c'est LUI qui part au nouvel essai, jamais l'ancien (editorial)
+    }
+    const passed = await waitFor(frame, 'refus : l\'écriture finit par passer (nouveaux essais à 1 s puis 3 s)', async () => !(await bannerVisible(frame)) && (await rowsOf(frame)).some((r) => r.style === 'fluid'), 15000);
+    await frame.waitForTimeout(1200);
+    const rows2 = await rowsOf(frame);
+    const log2 = await writesOf(frame);
+    if (passed) {
+      const alpha = rows2.filter((r) => r.table === 'Alpha');
+      if (rows2.length !== 1 || alpha.length !== 1 || alpha[0].style !== 'fluid') problems.push('refus : une seule ligne (Alpha), avec le dernier réglage (fluid) : ' + JSON.stringify(rows2));
+      const refused = log2.writes.filter((w) => w.refused);
+      const accepted = log2.writes.filter((w) => !w.refused);
+      if (refused.length !== 2) problems.push('refus : deux écritures refusées attendues, ' + refused.length + ' : ' + JSON.stringify(log2.writes));
+      if (accepted.length !== 1 || (accepted[0] && accepted[0].style !== 'fluid')) problems.push('refus : une seule écriture acceptée, avec le dernier réglage (fluid), jamais l\'ancien (editorial) : ' + JSON.stringify(accepted));
+      if (log2.writes.length >= 3) {
+        const gap1 = log2.writes[1].start - log2.writes[0].end;
+        const gap2 = log2.writes[2].start - log2.writes[1].end;
+        if (gap1 < 850 || gap1 > 2500) problems.push('refus : le 2e essai devrait partir ~1 s après le refus, ' + gap1 + ' ms');
+        if (gap2 < 2700 || gap2 > 6000) problems.push('refus : le 3e essai devrait partir ~3 s après le refus, ' + gap2 + ' ms');
+      }
+      if (log2.concurrentMax !== 1) problems.push('refus : jamais deux écritures à la fois : ' + log2.concurrentMax);
+      if (refusalLogs.length < 2) problems.push('refus : chaque refus est dit en console (' + refusalLogs.length + ')');
+    }
+    verified.push('écriture refusée deux fois : bandeau « non enregistré » (role=status) dit puis retiré, nouveaux essais à ~1 s puis ~3 s, le geste fait pendant le refus remplace l\'écriture refusée (jamais l\'ancien réglage écrit), une seule ligne');
+    await closeSettings(frame);
+    await page2.close().catch(() => {});
+
+    // --- 3. La fermeture : tout est écrit d'abord ; si Grist refuse encore, Rester / Abandonner
+    const page3 = await context.newPage();
+    page3.on('console', (m) => { if (/échec de sauvegarde de la config/.test(m.text())) refusalLogs.push(m.text().slice(0, 160)); else if (m.type() === 'error' && !/Failed to load resource/.test(m.text())) problems.push('console : ' + m.text().slice(0, 240)); });
+    page3.on('pageerror', (e) => problems.push('exception de page : ' + String(e.message || e).slice(0, 240)));
+    await page3.addInitScript(() => { window.__gristStubRefuseConfigWrites = true; });
+    await page3.goto(origin + (framed ? '/__frame.html' : '/index.html'), { waitUntil: 'load' });
+    frame = framed ? (await (await page3.waitForSelector('#app')).contentFrame()) : page3.mainFrame();
+    await ready(frame);
+    await pickStyle(frame, 'editorial');
+    await waitFor(frame, 'fermeture : le bandeau apparaît', () => bannerVisible(frame), 5000);
+    const stay = await frame.evaluate(() => { window.__closeAnswer = 'attente'; GristBI.mainParts.closeAfterFlush().then((v) => { window.__closeAnswer = v; }); return true; });
+    const stayButton = await frame.waitForSelector('button.pp-modal-primary', { state: 'visible', timeout: 6000 }).catch(() => null);
+    if (!stayButton) problems.push('fermeture : Grist refuse encore, la question n\'est pas posée');
+    else {
+      const labels = await frame.evaluate(() => ({ buttons: Array.from(document.querySelectorAll('.pp-modal-actions button')).map((b) => b.textContent.trim()), expect: [GristBI.i18n.t('save.close.stay'), GristBI.i18n.t('save.close.abandon')], title: (document.querySelector('.pp-modal-box') || {}).textContent || '' }));
+      if (labels.buttons.indexOf(labels.expect[0]) === -1 || labels.buttons.indexOf(labels.expect[1]) === -1) problems.push('fermeture : boutons attendus ' + JSON.stringify(labels.expect) + ', vus ' + JSON.stringify(labels.buttons));
+      await frame.evaluate((stayLabel) => { const b = Array.from(document.querySelectorAll('.pp-modal-actions button')).find((x) => x.textContent.trim() === stayLabel); b.click(); }, labels.expect[0]);
+      const answer = await waitFor(frame, 'fermeture : « Rester » répond', async () => (await frame.evaluate(() => window.__closeAnswer)) !== 'attente', 4000);
+      const stayed = await frame.evaluate(() => window.__closeAnswer);
+      if (answer && stayed !== false) problems.push('fermeture : « Rester » devrait garder l\'app (faux), reçu ' + JSON.stringify(stayed));
+      if (!(await bannerVisible(frame))) problems.push('fermeture : après « Rester » le bandeau « non enregistré » doit rester');
+      await frame.evaluate(() => { window.__closeAnswer = 'attente'; GristBI.mainParts.closeAfterFlush().then((v) => { window.__closeAnswer = v; }); });
+      await frame.waitForSelector('.pp-modal-actions button', { state: 'visible', timeout: 6000 });
+      await frame.evaluate((abandonLabel) => { const b = Array.from(document.querySelectorAll('.pp-modal-actions button')).find((x) => x.textContent.trim() === abandonLabel); b.click(); }, labels.expect[1]);
+      await waitFor(frame, 'fermeture : « Abandonner » répond', async () => (await frame.evaluate(() => window.__closeAnswer)) !== 'attente', 4000);
+      const left = await frame.evaluate(() => window.__closeAnswer);
+      if (left !== true) problems.push('fermeture : « Abandonner » devrait laisser partir l\'app (vrai), reçu ' + JSON.stringify(left));
+    }
+    void stay;
+    // Quand Grist accepte, la fermeture écrit d'abord et part sans rien demander
+    await frame.evaluate(() => { window.__gristStubRefuseConfigWrites = 0; });
+    await waitFor(frame, 'fermeture : l\'écriture en attente passe quand Grist accepte', async () => !(await bannerVisible(frame)), 40000);
+    await pickStyle(frame, 'fluid');
+    const closed = await frame.evaluate(async () => { const t0 = Date.now(); const v = await GristBI.mainParts.closeAfterFlush(); const rows = await grist.docApi.fetchTable('BI_Dashboard_Config'); return { v, ms: Date.now() - t0, dialog: Array.from(document.querySelectorAll('.pp-modal-actions button')).some((b) => b.getClientRects().length > 0), styles: rows.ConfigJSON.map((j) => (/"style":"([a-z-]+)"/.exec(j || '') || [, 'standard'])[1]) }; });
+    if (closed.v !== true) problems.push('fermeture sans refus : l\'app devrait pouvoir partir (vrai), reçu ' + JSON.stringify(closed.v));
+    if (closed.dialog) problems.push('fermeture sans refus : aucune question attendue');
+    if (closed.ms > 550) problems.push('fermeture sans refus : écrit tout de suite, pas après le délai de 600 ms (' + closed.ms + ' ms)');
+    if (closed.styles.indexOf('fluid') === -1) problems.push('fermeture sans refus : le dernier geste (fluid) n\'est pas écrit à la fermeture : ' + JSON.stringify(closed.styles));
+    verified.push('fermeture : Grist refuse encore = la question Rester / Abandonner (Rester garde l\'app et le bandeau, Abandonner la laisse partir) ; Grist accepte = écrit d\'abord (' + closed.ms + ' ms), part sans question');
+    await closeSettings(frame);
+  } catch (e) {
+    problems.push('essai interrompu : ' + String((e && e.message) || e).slice(0, 300));
+  } finally {
+    await context.close();
+  }
+  return { problems, verified };
+}
+
 /** Le document du lot 3 (suggestions sur tout le document) : `Ventes` (36 lignes) et `Activite` (60 lignes : équipe, statut, durée, coût), avec les types Grist de leurs colonnes. */
 function suggestFixture() {
   const activite = { id: [], Equipe: [], Statut: [], Duree_h: [], Cout: [] };
@@ -3491,6 +3677,12 @@ async function appearanceHostedScenario(browser, origin) {
       report('table de configuration (cadre isolé)', await birthScenario(browser, origin, { framed: true }), { violations: 'aucune erreur de console' });
       await browser.close(); server.close(); process.exit(failed ? 1 : 0);
     }
+    // `TEST_BROWSER_ONLY=saved` : seulement « toujours enregistré » (consigne GFS 036), pour travailler son étape. Jamais pour fusionner.
+    if (process.env.TEST_BROWSER_ONLY === 'saved') {
+      report('toujours enregistré (page directe)', await savedScenario(browser, origin, { framed: false }), { violations: 'aucune erreur de console' });
+      report('toujours enregistré (cadre isolé)', await savedScenario(browser, origin, { framed: true }), { violations: 'aucune erreur de console' });
+      await browser.close(); server.close(); process.exit(failed ? 1 : 0);
+    }
     // `TEST_BROWSER_ONLY=opening` : seulement la page d'ouverture d'une vue de Grist, pour travailler son étape. Jamais pour fusionner.
     if (process.env.TEST_BROWSER_ONLY === 'opening') {
       for (const [label, mode] of [['page directe', 'direct'], ['cadre isolé', 'framed'], ['droits refusés', 'denied'], ['hébergé par un faux GFS', 'hosted']]) {
@@ -3561,6 +3753,10 @@ async function appearanceHostedScenario(browser, origin) {
     // Consigne GFS 033 : la table de configuration ne naît qu'au premier geste, jamais à l'ouverture.
     report('table de configuration (page directe) : ni créée ni lue à l\'ouverture, née UNE fois au premier geste', await birthScenario(browser, origin, { framed: false }), { violations: 'aucune erreur de console' });
     report('table de configuration (cadre isolé) : ni créée ni lue à l\'ouverture, née UNE fois au premier geste', await birthScenario(browser, origin, { framed: true }), { violations: 'aucune erreur de console' });
+
+    // Consigne GFS 036 (règle 16) : toujours enregistré — gestes pendant une écriture lente, écriture refusée puis réessayée, fermeture.
+    report('toujours enregistré (page directe) : un rapport vierge reste UNE ligne, une écriture refusée est dite et réessayée, la fermeture écrit d\'abord', await savedScenario(browser, origin, { framed: false }), { violations: 'aucune erreur de console' });
+    report('toujours enregistré (cadre isolé)', await savedScenario(browser, origin, { framed: true }), { violations: 'aucune erreur de console' });
 
     // Les suggestions sur tout le document (lot 3A, 26/11/2026) : « Pour compléter » propose aussi les tuiles des autres tables.
     report('suggestions sur tout le document (page directe) : cartes d\'une autre table, lecture silencieuse, un clic réel', await suggestScenario(browser, origin, { framed: false }), { violations: 'aucune erreur de console' });

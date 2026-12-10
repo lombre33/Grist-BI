@@ -61,7 +61,7 @@
     if (!Dialogs) return global.confirm(opts.message || opts.title);
     return Dialogs.confirm({
       title: opts.title, message: opts.message,
-      confirmLabel: opts.confirmLabel || t('dialog.confirm'), cancelLabel: t('dialog.cancel'), danger: !!opts.danger
+      confirmLabel: opts.confirmLabel || t('dialog.confirm'), cancelLabel: opts.cancelLabel || t('dialog.cancel'), danger: !!opts.danger
     });
   }
 
