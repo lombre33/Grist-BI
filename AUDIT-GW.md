@@ -45,6 +45,7 @@ Le Chromium lancé sans bac à sable exécute le widget audité : à ne faire qu
 | Lot 5 (sécurité : assainisseur de balisage, chargeur unique de code, ECharts nettoyé, adresse des pièces jointes ; `527b00d` + ce lot) | 57 | CONFORME SOUS RÉSERVE (aucun bloquant) | 22 | 85 | 6 | 100 | 93 | 85 |
 | Lot 5 bis (politique de sécurité du contenu, C-CSP-01 ; `6e71a2f` + ce lot) | 57 | CONFORME SOUS RÉSERVE (aucun bloquant) | 22 | 85 | 6 | 100 | 93 | 85 |
 | **10/12/2026, `108d89a`** (`main` avant la bêta, `kit/` rempli par `git submodule update --init`, kit 0.32.0) | 55 | CONFORME SOUS RÉSERVE (aucun bloquant) | 12 | 85 | 5 | 100 | 93 | 85 |
+| **10/12/2026, lot 3 de la bêta** (`3bba30e` : plus aucun fichier de `js/` au-dessus de 600 lignes de code) | 58 | CONFORME SOUS RÉSERVE (aucun bloquant) | 28 | 85 | 5 | 100 | 93 | 85 |
 
 **Ce que la mesure du 10/12/2026 apprend sur l'outil** (lue dans son code, pas devinée ; elle corrige les gains que le plan bêta du 19/11 annonçait) :
 
@@ -55,8 +56,8 @@ Le Chromium lancé sans bac à sable exécute le widget audité : à ne faire qu
   auto-appelée ; l'outil compte chaque enveloppe comme UNE fonction (« fonction anonyme, 1 700 lignes »). Tant qu'un seul de ces modules existe la règle reste à son plafond (30 points chacune). La faire disparaître
   demanderait de passer une cinquantaine de fichiers en modules ES, ce que le chargement par `<script>` dans le cadre isolé de GFS ne permet pas aujourd'hui (voir CLAUDE.md §7 piège n°49) : **ce n'est pas un gain de score
   réaliste**. Refactorer les quatre pires fonctions (`readTileForm`, `adviceForTile`, `defaultsForType`, `renderChart`) reste utile pour la lecture, mais la note de A n'y bougera pas.
-- **A-TAILLE-01** : cinq fichiers au-dessus de 600 lignes de code (`js/advice.js` 1 338, `js/i18n.js` 1 191, `js/data.js` 940, `js/main-panel.js` 798, `js/grist-api.js` 795) ; les ramener tous sous 600 rapporte
-  environ 16 points sur A (12 → ~28). C'est le seul lot de qualité dont le gain est réel et mesurable.
+- **A-TAILLE-01** : cinq fichiers au-dessus de 600 lignes de code (`js/advice.js` 1 338, `js/i18n.js` 1 191, `js/data.js` 940, `js/main-panel.js` 798, `js/grist-api.js` 795) ; les ramener tous sous 600 rapportait
+  environ 16 points sur A (12 → ~28). C'est le seul lot de qualité dont le gain est réel et mesurable. **Fait au lot 3 de la bêta (10/12/2026), mesuré : A 12 → 28, global 55 → 58** (voir « Lot 3 de la bêta » plus bas).
 - **A-DUP-01** : un seul constat, majeur tant que les doublons entre fichiers dépassent 5 (114 blocs, dont 39 entre fichiers, surtout des aides recopiées d'un fichier de test à l'autre) ; sous ce seuil il devient
   mineur (3 points au lieu de 12).
 - **C-EXFIL-05 (chargeur)** : l'outil ne replie que les chaînes littérales et leurs concaténations ; une table gelée (`el.src = TABLE[nom].src`) reste « dynamique ». L'extension de GFS donne son adresse à
@@ -182,6 +183,26 @@ Le lot 3 ne change aucune note : il corrige un vrai défaut que l'outil ne sait 
 - **Pas mesuré** : un vrai document Grist, le vrai GFS. Grist pose peut-être sa propre politique sur l'iframe, GFS aussi ; la politique du widget s'ajoute à la leur (les politiques s'additionnent, la plus stricte gagne).
   Voir `HYPOTHESES.md`, point 17.
 
+### Lot 3 de la bêta : fichiers coupés sous 600 lignes de code (10/12/2026)
+
+- **A-TAILLE-01** (5 constats → 0) : les cinq fichiers restants sont coupés, avec la même vérification à chaque coupure. `js/advice.js` (1 338) devient `advice-profile.js` (362) + `advice.js` (503) + `advice-tile.js` (520) ;
+  `js/i18n.js` (1 191) devient le moteur (~82) + trois fichiers de DONNÉES pures `i18n-strings-app.js`, `i18n-strings-panels.js`, `i18n-strings-advice.js` (une clé n'est que dans un fichier, fr et en côte à côte) ;
+  `js/data.js` (940) devient `data.js` + `data-tiles.js` (déjà là) + `data-cards.js` + `data-export.js` + `data-joins.js` (les jointures, dont le résumé des lignes liées arrivé avec le lot 4a de « Colonnes de toutes les tables ») ;
+  `js/main-panel.js` (798) donne `js/main-suggest.js` (les suggestions du panneau) ; `js/grist-api.js` (795) devient le cœur + `grist-api-comments.js` + `grist-api-host.js` (l'API publique, 36 noms, ne change pas).
+  Même schéma que les coupures du lot 4 bis (fichiers qui se partagent un objet interne : `GristBI.apiParts`, `GristBI.mainParts`, `GristBI.adviceProfile`, `api.extend(factory)` pour les calculs purs ;
+  règles dans `CLAUDE.md` §2). Le plus long fichier de `js/` est maintenant `js/charts.js` (590 lignes de code). `main` ayant ajouté la file d'écriture de la consigne GFS 036 à `js/main-session.js` pendant le lot (611 lignes après fusion), la lecture des autres tables en est sortie dans `js/main-tables.js` (113 lignes) avant la fusion.
+- **Garde** : `node dev-tests/test-file-split.js` (dans `run-all.sh`) : aucun fichier de `js/` (hors `js/vendor/`) au-dessus de 600 lignes de code, comptées comme l'outil (ni lignes vides ni commentaires ; le compteur est lui-même vérifié) ;
+  chaque famille que les essais lisent bout à bout est dans l'ordre exact où `index.html` ET `dev-tests/harness.html` la chargent ; l'API de `grist-api*.js` est celle d'avant la coupure ; chaque liaison tardive vise un nom que
+  l'un des fichiers dépose, et aucun nom n'est déposé deux fois. Dix fautes volontaires (fichier trop long, ordre inversé, un fichier absent de la page, un interne non déposé…) sont toutes vues. Les essais qui lisaient « le code de X »
+  passent par `readApi()`, `readMain()`, `readCharts()`, `readI18n()`, `readPanel()` de `dev-tests/lib/helpers.js`, et `test-child-summaries.js` rejoue ses 21 versions fautives sur `js/data-joins.js`.
+- **Mesuré** : `main` (`251d35a`) fusionné dans la branche avant la mesure. `sh dev-tests/run-all.sh` (36 essais Node, `test-browser.js` dans Chromium, `test-graphique-navigateur.js`) : sortie 0. Comparaison de 33 définitions de tuile
+  (barres, courbe, aire, petits multiples, secteurs, treemap, entonnoir, nuage de points et bulles, cascade, radar, KPI, jauge, tableau croisé, texte, table plate, progression, combo, histogramme, carte de chaleur, boîtes,
+  calendrier, Sankey, soleil, Gantt, nuage de mots, mesure DAX) avec 3 000 lignes entre `main` et la branche, en page directe et dans un `<iframe sandbox="allow-scripts allow-downloads">`, avec et sans DuckDB (seuil ramené à 5 000) :
+  les images des graphiques (26 comparées en PNG) et le balisage de chaque tuile sont identiques dans les quatre modes, aucune erreur de console.
+- **Effet sur le score (rejoué le 10/12/2026)** : A 12 → 28, global 55 → 58 ; B, C, D, E, F inchangés. Les deux règles de fonctions (A-FONC-01 : 67 → 78 constats, A-FONC-02 : 61 → 63) ont PLUS de constats qu'avant parce que chaque nouveau fichier
+  est une enveloppe `(function (root, factory) { … })` de plus : elles étaient déjà au plafond de leur pénalité, la note n'en bouge pas. **Ce que le lot ne change pas** : ces deux règles, A-DUP-01 (lot 5) et l'axe C.
+- **Pas prouvé** : un vrai Grist, le vrai GFS (aucun essai du dépôt n'y joue ; le chargement des nouveaux fichiers se vérifie dans Chromium avec la vraie `index.html` et son ordre de scripts).
+
 ## Voulu, ou hors de portée de ce dépôt
 
 - **C-EXFIL-04** : le script d'API de Grist vient de `docs.getgrist.com` (`index.html`). C'est le chargement normal d'un widget
@@ -226,8 +247,7 @@ liste du combobox).
 
 ## Reste à faire
 
-- **A-TAILLE-01** (mesure du 10/12/2026 : 5 fichiers, dont `js/advice.js` en majeur) : `js/advice.js` 1 338 lignes de code, `js/i18n.js` 1 191, `js/data.js` 940, `js/main-panel.js` 798 et `js/grist-api.js` 795. Les ramener
-  sous 600 est le lot de qualité au gain réel (≈ 16 points sur A) ; il suit le schéma des découpages de `data.js`, `charts.js` et `main.js` (fichiers qui se partagent un objet interne, vérifiés à l'écran).
+- **A-TAILLE-01** : fait au lot 3 de la bêta (10/12/2026). Garde : `dev-tests/test-file-split.js` ; **quand un fichier de `js/` approche 600 lignes de code (le plus long : `js/charts.js`, 590 ; 92 fichiers), le couper avant qu'il ne les dépasse.**
 - **A-FONC-01 / A-FONC-02 / A-FONC-03** : 46 fonctions longues, 50 trop ramifiées, une imbrication de profondeur 6 (`captureTileImages`). Les plus lourdes sont `readTileForm`
   (135 chemins), `adviceForTile` (103), `defaultsForType` (82), `renderChart` (73) : ce sont les fonctions que chaque nouveau type de tuile modifie. Ces deux règles sont
   déjà au plafond de leur pénalité (30 points chacune) : il faut les faire disparaître *toutes* pour gagner, pas en réduire le nombre. Une table de correspondance par type

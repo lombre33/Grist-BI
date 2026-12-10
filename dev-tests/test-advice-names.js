@@ -402,13 +402,13 @@ const EXACT = {
   [[index, 'js/'], [harness, '../js/']].forEach(([html, prefix]) => {
     const at = (file) => html.indexOf(`<script src="${prefix}${file}"></script>`);
     assert.ok(at('advice-names.js') > 0, `advice-names.js est chargé (${prefix})`);
-    ['advice-insights.js', 'advice-types-time.js', 'advice-types-grid.js', 'advice-types.js', 'advice.js'].forEach((file) => assert.ok(at('advice-names.js') < at(file), `advice-names.js avant ${file}`));
+    ['advice-insights.js', 'advice-types-time.js', 'advice-types-grid.js', 'advice-types.js', 'advice-profile.js', 'advice.js', 'advice-tile.js'].forEach((file) => assert.ok(at('advice-names.js') < at(file), `advice-names.js avant ${file}`));
     assert.strictEqual(html.split('advice-names.js').length - 1, 1, 'chargé une seule fois');
   });
   assert.ok(/hasTag\(String\(name\), tag\)/.test(read('js/advice-types-grid.js')) && /nameHas\(name, 'target'\)/.test(read('js/advice-types-grid.js')), 'la cible passe par le dictionnaire');
   assert.ok(/nameHas\(name, 'start'\)/.test(read('js/advice-types-time.js')) && /nameHas\(name, 'end'\)/.test(read('js/advice-types-time.js')), 'début et fin passent par le dictionnaire');
   assert.ok(/nameHas\(p\.id, 'stage'\)/.test(read('js/advice-types.js')), 'l\'étape passe par le dictionnaire');
-  assert.ok(/require\('\.\/advice-names\.js'\)/.test(read('js/advice.js')), 'advice.js lit le dictionnaire');
+  assert.ok(/require\('\.\/advice-names\.js'\)/.test(read('js/advice-profile.js')) && /require\('\.\/advice-names\.js'\)/.test(read('js/advice.js')), 'advice-profile.js et advice.js lisent le dictionnaire');
   console.log('OK câblage — le dictionnaire est chargé avant tout ce qui le lit (page et harnais), une seule fois, et lu par advice.js et les trois modules de types');
 }
 
