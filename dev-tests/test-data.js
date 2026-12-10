@@ -2111,16 +2111,16 @@ const SAMPLE_TIME_SERIES = [
   console.log('OK i18n.js — démarre et fonctionne quand localStorage lève (cadre isolé GFS, consigne 007 point 1)');
 }
 
-// js/data.js est coupé en quatre fichiers (10/12/2026, audit `gwaudit` A-TAILLE-01 : un fichier ne doit pas dépasser 600 lignes de code) :
-// le cœur, js/data-tiles.js (types de tuile récents), js/data-cards.js (note, objectif et progression, table plate) et js/data-export.js
-// (feuilles et classeurs d'export). L'API `GristBI.data` n'a pas changé de nom (un seul nom de plus : `finiteNumber`, que l'export lit dans
+// js/data.js est coupé en cinq fichiers (10/12/2026, audit `gwaudit` A-TAILLE-01 : un fichier ne doit pas dépasser 600 lignes de code) :
+// le cœur, js/data-tiles.js (types de tuile récents), js/data-cards.js (note, objectif et progression, table plate), js/data-export.js
+// (feuilles et classeurs d'export) et js/data-joins.js (jointures : `blendRows`, `aggregateChildren`, `applyJoins`). L'API `GristBI.data` n'a pas changé de nom (un seul nom de plus : `finiteNumber`, que l'export lit dans
 // js/data-cards.js) et le même jeu de fichiers fonctionne sous Node (`require`) et dans un navigateur (scripts classiques, sans `require`).
 {
   const fs = require('fs');
   const path = require('path');
   const vm = require('vm');
   const jsDir = path.join(__dirname, '..', 'js');
-  const files = ['data.js', 'data-tiles.js', 'data-cards.js', 'data-export.js'];
+  const files = ['data.js', 'data-tiles.js', 'data-cards.js', 'data-export.js', 'data-joins.js'];
   const codeLines = (src) => {
     let n = 0; let inBlock = false;
     src.split('\n').forEach((raw) => {
@@ -2139,7 +2139,8 @@ const SAMPLE_TIME_SERIES = [
   const browserApi = ctx.GristBI.data;
   assert.deepStrictEqual(Object.keys(browserApi).sort(), Object.keys(nodeApi).sort(), 'dans un navigateur (sans require), GristBI.data a les mêmes noms que sous Node');
   ['tileExportSheet', 'tileExportKind', 'sanitizeSheetName', 'buildWorkbookSheets', 'buildWorkbookSheetsAsync', 'buildExportPagesAsync', 'measureExportSheet',
-    'renderTextHtml', 'plainTextOf', 'targetProgress', 'progressRows', 'tableSheet', 'sortRowsBy', 'histogramBins', 'sunburstTree', 'groupByAggregate', 'rowsForTile', 'extend']
+    'renderTextHtml', 'plainTextOf', 'targetProgress', 'progressRows', 'tableSheet', 'sortRowsBy', 'histogramBins', 'sunburstTree', 'groupByAggregate', 'rowsForTile', 'extend',
+    'blendRows', 'aggregateChildren', 'applyJoins']
     .forEach((k) => assert.strictEqual(typeof browserApi[k], 'function', `GristBI.data.${k} existe dans un navigateur`));
   // Les trois familles se rappellent entre elles À L'APPEL (l'export lit la table plate, la progression et les calculs de types récents).
   const exportState = { pages: [], tiles: [], rows: [{ R: 'a', V: 1 }, { R: 'a', V: 2 }, { R: 'b', V: 5 }], activeFilters: [], advancedFilters: [], drillIns: {} };
@@ -2151,14 +2152,22 @@ const SAMPLE_TIME_SERIES = [
   assert.strictEqual(kpiSheet.rows[0][2], 20, 'l\'export d\'une carte KPI avec objectif lit js/data-cards.js (targetProgress)');
   const calSheet = browserApi.tileExportSheet({ id: 'h', type: 'histogram', measure: 'V', title: 'H' }, exportState);
   assert.ok(calSheet && calSheet.header && calSheet.header.length, 'l\'export d\'un histogramme lit js/data-tiles.js (histogramBins)');
-  // L'ordre de chargement : les quatre, dans cet ordre, avant tout script qui lit GristBI.data.
+  // Les jointures (js/data-joins.js) : le même résultat dans un navigateur et sous Node, résumé des lignes liées compris.
+  const joinPrimary = [{ id: 1, K: 'a' }, { id: 2, K: 'b' }, { id: 3, K: 'c' }];
+  const joinChildren = [{ id: 1, P: 1, M: 10 }, { id: 2, P: 1, M: 5 }, { id: 3, P: 2, M: 7 }];
+  const joinSpec = [{ alias: 'Cmd', table: 'Commandes', kind: 'children', primaryColumn: 'id', secondaryColumn: 'P', measures: [{ fn: 'COUNT', column: '*' }, { fn: 'SUM', column: 'M' }] }];
+  const joinedBrowser = browserApi.applyJoins(joinPrimary, joinSpec, { Commandes: joinChildren });
+  const joinedNode = nodeApi.applyJoins(joinPrimary, joinSpec, { Commandes: joinChildren });
+  assert.deepStrictEqual(JSON.parse(JSON.stringify(joinedBrowser)), JSON.parse(JSON.stringify(joinedNode)), 'les mêmes jointures dans un navigateur et sous Node');
+  assert.deepStrictEqual(joinedBrowser.rows.map((r) => [r['Cmd.COUNT(*)'], r['Cmd.SUM(M)']]), [[2, 15], [1, 7], [0, 0]], 'résumé des lignes liées : nombre et somme, 0 sans ligne liée');
+  // L'ordre de chargement : les cinq, dans cet ordre, avant tout script qui lit GristBI.data.
   ['index.html', 'dev-tests/harness.html'].forEach((rel) => {
     const html = fs.readFileSync(path.join(__dirname, '..', rel), 'utf8');
     const at = (name) => html.search(new RegExp('<script src="(\\.\\./)?js/' + name.replace('.', '\\.') + '"></script>'));
     files.forEach((f, i) => { assert.ok(at(f) >= 0, `${rel} : js/${f} est chargé`); if (i) assert.ok(at(f) > at(files[i - 1]), `${rel} : js/${f} après js/${files[i - 1]}`); });
-    ['extensions.js', 'format.js', 'advice-insights.js', 'state.js', 'charts-core.js', 'export.js'].forEach((later) => assert.ok(at(later) > at('data-export.js'), `${rel} : js/${later} après js/data-export.js`));
+    ['extensions.js', 'format.js', 'advice-insights.js', 'state.js', 'charts-core.js', 'export.js'].forEach((later) => assert.ok(at(later) > at('data-joins.js'), `${rel} : js/${later} après js/data-joins.js`));
   });
-  console.log('OK data — js/data.js coupé en quatre fichiers : moins de 600 lignes de code chacun, mêmes noms sous Node et dans un navigateur, mêmes feuilles d\'export, chargés dans l\'ordre');
+  console.log('OK data — js/data.js coupé en cinq fichiers : moins de 600 lignes de code chacun, mêmes noms sous Node et dans un navigateur, mêmes feuilles d\'export, chargés dans l\'ordre');
 }
 
 // js/i18n.js est coupé en un moteur et trois fichiers de chaînes (10/12/2026, audit `gwaudit` A-TAILLE-01 : un fichier ne doit pas dépasser

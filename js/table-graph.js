@@ -4,8 +4,15 @@
  * (dev-tests/test-table-graph.js).
  *
  * Une colonne `Ref:Clients` de `Ventes` ne contient que le numéro de ligne d'UN client : suivre ce lien ne multiplie jamais les lignes (une ligne de
- * `Ventes` pour une ligne de `Clients`, c'est le `Référence -> id` de js/data.js:blendRows). On ne suit donc QUE ce sens-là, jamais l'inverse
- * (« les commandes d'un client » = plusieurs lignes, le lot 4) ni une liste de références (`RefList:`).
+ * `Ventes` pour une ligne de `Clients`, c'est le `Référence -> id` de js/data-joins.js:blendRows). Les lignes de la table de travail ne sont donc jamais
+ * multipliées par une jointure « vers l'avant ».
+ *
+ * L'INVERSE (« les commandes d'un client », lot 4a, 10/12/2026) est plusieurs lignes : une jointure ordinaire en garderait UNE (la dernière) et
+ * se tromperait sans erreur. Il ne se pose donc jamais comme une jointure de colonnes mais comme un RÉSUMÉ : une jointure `kind: 'children'` dit
+ * « pour chaque ligne de la table de travail, résume les lignes de la table `Commandes` dont la colonne `Client` vise cette ligne », avec la liste de
+ * ses `measures` (`COUNT(*)`, `SUM(Montant)`, `AVERAGE(Montant)`, `MIN(Date)`…). Le résumé est calculé AVANT la jointure (js/data-joins.js:aggregateChildren) :
+ * une ligne de la table de travail reste une ligne, la valeur qu'elle porte est déjà le total de ses lignes liées. Les listes de références
+ * (`RefList:`) viendront ensuite (lot 4b).
  *
  * Trois notions :
  *   - une ROUTE : le chemin de la table de travail à une autre table, en 1 ou 2 sauts de Référence (`Ventes.Client -> Clients`, puis
@@ -35,6 +42,11 @@
   const MAX_ROUTES = 40;        // routes gardées (un document très relié ne noie pas les listes)
   const MAX_JOINS = 12;         // jointures enregistrées avec un rapport
   const MAX_ID_LENGTH = 160;
+  const MAX_MEASURES = 24;      // résumés (`SUM(Montant)`…) d'une même jointure `children`
+  const COUNT_COLUMN = '*';     // `COUNT(*)` : le nombre de lignes liées, d'aucune colonne en particulier
+  // Les résumés qu'on sait calculer (js/data-joins.js:aggregateChildren). Les noms sont ceux de Grist et d'Excel : ils s'écrivent dans l'identifiant de la
+  // colonne (`Commandes.SUM(Montant)`), que des tuiles enregistrées relisent — jamais un mot de la langue de l'interface.
+  const MEASURE_FUNCTIONS = ['COUNT', 'SUM', 'AVERAGE', 'MIN', 'MAX'];
 
   const isObject = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
   const validId = (v) => typeof v === 'string' && v !== '' && v.length <= MAX_ID_LENGTH && !/[\u0000-\u001f]/.test(v);
@@ -132,22 +144,57 @@
       if (out.length >= MAX_JOINS) break;
       if (!isObject(j) || !validId(j.alias) || !validId(j.table) || !validId(j.primaryColumn) || !validId(j.secondaryColumn)) continue;
       if (taken.has(j.alias)) continue;
+      if (j.kind === 'children') {
+        // Un résumé sans aucun résumé valide ne ferait rien : il n'est pas gardé (et ne prend pas son alias).
+        const measures = sanitizeMeasures(j.measures);
+        if (!measures.length) continue;
+        taken.add(j.alias);
+        out.push({ alias: j.alias, table: j.table, kind: 'children', primaryColumn: j.primaryColumn, secondaryColumn: j.secondaryColumn, measures });
+        continue;
+      }
       taken.add(j.alias);
       out.push({ alias: j.alias, table: j.table, primaryColumn: j.primaryColumn, secondaryColumn: j.secondaryColumn });
     }
     return out;
   }
 
+  // Les résumés d'une jointure `children` lus d'une configuration : `{ fn, column }`, un `fn` connu, `COUNT` toujours sur `*` et jamais un autre résumé
+  // sur `*`, pas de doublon, `MAX_MEASURES` au plus. Des objets NEUFS.
+  function sanitizeMeasures(raw) {
+    const out = [];
+    const seen = new Set();
+    (Array.isArray(raw) ? raw : []).forEach((m) => {
+      if (out.length >= MAX_MEASURES || !isObject(m) || MEASURE_FUNCTIONS.indexOf(m.fn) === -1 || !validId(m.column)) return;
+      if ((m.fn === 'COUNT') !== (m.column === COUNT_COLUMN)) return;
+      const key = `${m.fn}(${m.column})`;
+      if (seen.has(key)) return;
+      seen.add(key);
+      out.push({ fn: m.fn, column: m.column });
+    });
+    return out;
+  }
+
+  const isChildrenJoin = (j) => isObject(j) && j.kind === 'children' && Array.isArray(j.measures);
+
+  // Le nom de la colonne qu'un résumé ajoute aux lignes : `Commandes.SUM(Montant)`, `Commandes.COUNT(*)`.
+  const measureId = (alias, m) => `${alias}.${m.fn}(${m.column})`;
+
+  function sameMeasures(a, b) {
+    return a.length === b.length && a.every((m, i) => m.fn === b[i].fn && m.column === b[i].column);
+  }
+
   function sameJoins(a, b) {
     if (a === b) return true;
     if (!Array.isArray(a) || !Array.isArray(b) || a.length !== b.length) return false;
-    return a.every((j, i) => j.alias === b[i].alias && j.table === b[i].table && j.primaryColumn === b[i].primaryColumn && j.secondaryColumn === b[i].secondaryColumn);
+    return a.every((j, i) => j.alias === b[i].alias && j.table === b[i].table && j.primaryColumn === b[i].primaryColumn && j.secondaryColumn === b[i].secondaryColumn
+      && isChildrenJoin(j) === isChildrenJoin(b[i]) && (!isChildrenJoin(j) || sameMeasures(j.measures, b[i].measures)));
   }
 
-  // La jointure déjà posée qui suit cette étape (même table visée, même colonne de départ) : `null` s'il n'y en a pas.
+  // La jointure déjà posée qui suit cette étape (même table visée, même colonne de départ) : `null` s'il n'y en a pas. Un résumé (`children`) n'est
+  // jamais une étape : il ne prête pas ses colonnes à une route.
   function findJoin(joins, step, fromAlias) {
     const primary = fromAlias ? `${fromAlias}.${step.column}` : step.column;
-    return (joins || []).find((j) => j.table === step.target && j.primaryColumn === primary && j.secondaryColumn === 'id') || null;
+    return (joins || []).find((j) => !isChildrenJoin(j) && j.table === step.target && j.primaryColumn === primary && j.secondaryColumn === 'id') || null;
   }
 
   // Un alias libre : `table`, sinon `table (colonne)`, sinon `table (colonne) 2`…
@@ -233,12 +280,153 @@
    */
   function addJoin(joins, blend, table, primaryColumn) {
     const all = allJoins(blend, joins);
-    const existing = all.find((j) => j.table === table && j.primaryColumn === primaryColumn && j.secondaryColumn === 'id');
+    const existing = all.find((j) => !isChildrenJoin(j) && j.table === table && j.primaryColumn === primaryColumn && j.secondaryColumn === 'id');
     if (existing) return { joins: joins || [], join: existing, added: false };
     if (all.length >= MAX_JOINS) return { joins: joins || [], join: null, added: false };
     const alias = freshAlias(table, primaryColumn, new Set(all.map((j) => j.alias)), true);
     const join = { alias, table, primaryColumn, secondaryColumn: 'id' };
     return { joins: (joins || []).concat([join]), join, added: true };
+  }
+
+  // ---- Résumer les lignes liées « vers l'arrière » (lot 4a, 10/12/2026) -----------------------------------------------------------------------
+
+  /**
+   * Les tables qui visent la table de travail par une Référence SIMPLE (`Commandes.Client` de type `Ref:Clients` quand la table de travail est `Clients`) :
+   * `[{ table, column }]` dans l'ordre du document. La table de travail elle-même en fait partie quand elle se vise (`Employes.Manager` : les
+   * subordonnés d'un employé). Jamais une liste de références (`RefList:`, lot 4b) ni une table qu'on ne connaît pas.
+   */
+  function childRoutesFrom(schema, workingTable) {
+    const tables = schema instanceof Map ? schema : indexSchema(schema);
+    const routes = [];
+    if (!tables.has(workingTable)) return routes;
+    for (const [table, columns] of tables) {
+      for (const col of columns) {
+        if (refTarget(col.type) !== workingTable) continue;
+        routes.push({ table, column: col.id });
+        if (routes.length >= MAX_ROUTES) return routes;
+      }
+    }
+    return routes;
+  }
+
+  /**
+   * Les résumés qu'on peut demander sur les lignes d'une table liée : le nombre de lignes (`COUNT(*)`), et pour chaque colonne numérique sa somme, sa
+   * moyenne, son minimum et son maximum, pour chaque colonne de dates son minimum et son maximum. Ni la colonne qui fait le lien (`via`), ni un numéro
+   * de ligne, une Référence, une liste ou une pièce jointe, ni du texte : un résumé de texte (« le dernier statut ») n'a pas de réponse unique.
+   * `[{ fn, column, type }]` — `type` = le type Grist qu'aura la colonne résumée.
+   */
+  function measuresOfColumns(columns, via) {
+    const out = [{ fn: 'COUNT', column: COUNT_COLUMN, type: 'Int' }];
+    (Array.isArray(columns) ? columns : []).forEach((col) => {
+      if (col.id === via || HIDDEN_NAME.test(col.id) || HIDDEN_TYPES.test(col.type)) return;
+      const kind = kindOfType(col.type);
+      if (kind === 'number') {
+        out.push({ fn: 'SUM', column: col.id, type: col.type });
+        out.push({ fn: 'AVERAGE', column: col.id, type: 'Numeric' });
+        out.push({ fn: 'MIN', column: col.id, type: col.type });
+        out.push({ fn: 'MAX', column: col.id, type: col.type });
+      } else if (kind === 'date') {
+        out.push({ fn: 'MIN', column: col.id, type: col.type });
+        out.push({ fn: 'MAX', column: col.id, type: col.type });
+      }
+    });
+    return out;
+  }
+
+  /**
+   * Les colonnes de résumé que la personne peut choisir et que les lignes n'ont PAS encore : mêmes entrées que `virtualColumns` (`id` = `alias.FN(colonne)`,
+   * `steps` vide) avec en plus `aggregate: { fn, column, via }`. L'alias est celui de la jointure déjà posée pour cette Référence, sinon un alias libre
+   * (le nom de la table quand une seule Référence y mène, `Employes (Manager)` sinon ; jamais le nom de la table de travail : ses colonnes ne
+   * se rangent pas sous un second intitulé de même nom). `joins` doit contenir TOUTES les jointures posées (`allJoins`).
+   */
+  function childColumns(schema, workingTable, joins, present) {
+    const tables = schema instanceof Map ? schema : indexSchema(schema);
+    const routes = childRoutesFrom(tables, workingTable);
+    const have = present instanceof Set ? present : new Set(present || []);
+    const list = Array.isArray(joins) ? joins : [];
+    const perTable = new Map();
+    routes.forEach((r) => perTable.set(r.table, (perTable.get(r.table) || 0) + 1));
+    const taken = new Set(list.map((j) => j.alias));
+    taken.add(workingTable);
+    const out = [];
+    const ids = new Set();
+    routes.forEach((route) => {
+      const existing = list.find((j) => isChildrenJoin(j) && j.table === route.table && j.secondaryColumn === route.column && j.primaryColumn === 'id');
+      let alias;
+      if (existing) alias = existing.alias;
+      else {
+        alias = freshAlias(route.table, route.column, taken, perTable.get(route.table) <= 1);
+        taken.add(alias);
+      }
+      measuresOfColumns(tables.get(route.table), route.column).forEach((m) => {
+        const id = measureId(alias, m);
+        if (have.has(id) || ids.has(id)) return;
+        ids.add(id);
+        out.push({ id, column: m.column, table: route.table, alias, type: m.type, route: `children:${route.table}.${route.column}`, joined: false, steps: [],
+          aggregate: { fn: m.fn, column: m.column, via: route.column } });
+      });
+    });
+    return out;
+  }
+
+  /** Retire un résumé d'une jointure `children` (et la jointure quand c'était le dernier). Rend une liste NEUVE. */
+  function removeMeasure(joins, alias, fn, column) {
+    const out = [];
+    (Array.isArray(joins) ? joins : []).forEach((j) => {
+      if (j.alias !== alias || !isChildrenJoin(j)) { out.push(j); return; }
+      const measures = j.measures.filter((m) => !(m.fn === fn && m.column === column));
+      if (measures.length) out.push(Object.assign({}, j, { measures }));
+    });
+    return out;
+  }
+
+  /**
+   * Ce que choisir une colonne virtuelle (`virtualColumns` ou `childColumns`) change aux jointures : `{ joins, changed, created, measure, full }`.
+   * `created` = les alias de jointures NEUVES, `measure` = `{ alias, fn, column }` quand le choix ajoute un résumé (à une jointure neuve ou déjà là),
+   * `full` = `'joins'` ou `'measures'` quand un plafond empêche le choix (rien n'est alors changé). `allCount` = le nombre de jointures posées, le réglage
+   * manuel compris. Une liste NEUVE seulement quand quelque chose change.
+   */
+  function planChoice(joins, virtual, allCount) {
+    const list = Array.isArray(joins) ? joins : [];
+    const unchanged = { joins: list, changed: false, created: [], measure: null, full: '' };
+    if (!virtual) return unchanged;
+    if (virtual.aggregate) {
+      const a = virtual.aggregate;
+      const measure = { alias: virtual.alias, fn: a.fn, column: a.column };
+      const existing = list.find((j) => isChildrenJoin(j) && j.alias === virtual.alias);
+      if (existing) {
+        if (existing.measures.some((m) => m.fn === a.fn && m.column === a.column)) return unchanged;
+        if (existing.measures.length >= MAX_MEASURES) return Object.assign({}, unchanged, { full: 'measures' });
+        const next = list.map((j) => (j === existing ? Object.assign({}, existing, { measures: existing.measures.concat([{ fn: a.fn, column: a.column }]) }) : j));
+        return { joins: next, changed: true, created: [], measure, full: '' };
+      }
+      if ((allCount || 0) + 1 > MAX_JOINS) return Object.assign({}, unchanged, { full: 'joins' });
+      const join = { alias: virtual.alias, table: virtual.table, kind: 'children', primaryColumn: 'id', secondaryColumn: a.via, measures: [{ fn: a.fn, column: a.column }] };
+      return { joins: list.concat([join]), changed: true, created: [virtual.alias], measure, full: '' };
+    }
+    const toAdd = joinsToAdd(virtual);
+    if (!toAdd.length) return unchanged;
+    if ((allCount || 0) + toAdd.length > MAX_JOINS) return Object.assign({}, unchanged, { full: 'joins' });
+    return { joins: list.concat(toAdd), changed: true, created: toAdd.map((j) => j.alias), measure: null, full: '' };
+  }
+
+  /** Défait un `planChoice` sur la liste COURANTE (d'autres jointures ont pu bouger depuis) : retire les jointures neuves et le résumé ajouté. */
+  function undoChoice(joins, plan) {
+    let out = Array.isArray(joins) ? joins : [];
+    if (!plan) return out;
+    (plan.created || []).forEach((alias) => { out = removeJoin(out, alias).joins; });
+    if (plan.measure && (plan.created || []).indexOf(plan.measure.alias) === -1) out = removeMeasure(out, plan.measure.alias, plan.measure.fn, plan.measure.column);
+    return out;
+  }
+
+  /** `Map(id de colonne -> { alias, fn, column })` pour tous les résumés posés : de quoi nommer une colonne déjà dans les lignes. */
+  function measureIndex(joins) {
+    const out = new Map();
+    (Array.isArray(joins) ? joins : []).forEach((j) => {
+      if (!isChildrenJoin(j)) return;
+      j.measures.forEach((m) => out.set(measureId(j.alias, m), { alias: j.alias, fn: m.fn, column: m.column }));
+    });
+    return out;
   }
 
   /**
@@ -318,7 +506,10 @@
     });
     extra.forEach((v) => {
       if (!groups.has(v.alias)) groups.set(v.alias, []);
-      groups.get(v.alias).push({ value: v.id, label: v.column, group: v.alias, pending: true, table: v.table });
+      // Un résumé (`aggregate`) n'a pas de libellé à lui ici (ce module n'écrit aucun texte) : l'appelant le nomme dans la langue de l'interface.
+      const entry = { value: v.id, label: v.column, group: v.alias, pending: true, table: v.table };
+      if (v.aggregate) entry.aggregate = true;
+      groups.get(v.alias).push(entry);
     });
     const filled = Array.from(groups.values()).filter((entries) => entries.length);
     if (filled.length <= 1) return list.slice();
@@ -327,6 +518,8 @@
 
   return {
     indexSchema, refTarget, routesFrom, legacyJoin, allJoins, sanitizeJoins, sameJoins, findJoin, freshAlias, resolveRoute, virtualColumns, joinsToAdd,
-    addJoin, removeJoin, usageOf, kindOfType, groupColumns, MAX_HOPS, MAX_ROUTES, MAX_JOINS
+    addJoin, removeJoin, usageOf, kindOfType, groupColumns,
+    childRoutesFrom, measuresOfColumns, childColumns, removeMeasure, planChoice, undoChoice, measureIndex, measureId, isChildrenJoin, sanitizeMeasures,
+    MAX_HOPS, MAX_ROUTES, MAX_JOINS, MAX_MEASURES, MEASURE_FUNCTIONS, COUNT_COLUMN
   };
 });
