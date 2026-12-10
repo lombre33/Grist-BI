@@ -16,8 +16,8 @@
   } = parts;
   const { escapeHtml } = GristBI.data;
   Object.assign(parts, {
-    closeAfterFlush, connectToFirstTable, ensureColumnJoined, joinColumn, flushPendingSave, offerMergeConfigNames, openBlankReport, openModelById, openReportById, refreshBlendPicker,
-    linkTable, refreshTablePicker, reloadWorkingTable, runNamesUpdate, scheduleSave, commentReportId, switchTable, ensureTileTables, ensureAllTileTables, ensureTableRows, loadTileTable, suggestionTable
+    connectToFirstTable, ensureColumnJoined, joinColumn, flushPendingSave, offerMergeConfigNames, openBlankReport, openModelById, openReportById, refreshBlendPicker,
+    linkTable, refreshTablePicker, reloadWorkingTable, runNamesUpdate, scheduleSave, commentReportId, switchTable, ensureTileTables, ensureAllTileTables, ensureTableRows, loadTileTable, suggestionTable, closeAfterFlush
   });
 
   // Rapport actuellement ouvert, au sens de la consigne GFS 007 point 2/3 : une LIGNE précise de
