@@ -221,7 +221,9 @@
           : { key: 'tileTitle.sunburst', vars: { measure: m.column, levels }, fallback: `${m.column} : ${levels}` };
         return [core.candidate({
           type: 'sunburst',
-          score: 6,
+          // Une vraie hiérarchie (chaque sous-valeur sous UN seul parent) est la structure de la table : au niveau du camembert et du Pareto, un cran
+          // sous la progression (qui a un objectif). 6 la laissait au rang 5 derrière un anneau de ses propres parts, qu'elle contient déjà.
+          score: 7.5,
           dims: [parent.id, child.id],
           measures: [m.column],
           tileData: { type: 'sunburst', dimension: parent.id, drillDimensions: [child.id], measure: m.column, aggFn: m.aggFn,
