@@ -362,10 +362,13 @@
   // conditions ne font que se durcir quand le rayon grandit). `overflow` = même au rayon minimum ça ne tient pas ; à
   // l'appelant de renoncer aux graduations plutôt que de les laisser sortir de la tuile.
   function clamp(v, lo, hi) { return Math.min(hi, Math.max(lo, v)); }
-  function gaugeLayout(w, h, ticks) {
+  // `goalRoom` (facultatif, `GAUGE_GOAL_ROOM`) : la hauteur d'une ligne de plus sous la valeur (« 55 % de l'objectif ») d'une jauge avec objectif ;
+  // sans elle la place est exactement celle d'avant.
+  const GAUGE_GOAL_ROOM = 18;
+  function gaugeLayout(w, h, ticks, goalRoom) {
     const PAD = 6;
     const fMax = clamp(0.17 * h, 14, 56);
-    const below = 14 + 1.25 * fMax; // place sous l'axe : valeur (+ bornes, à côté)
+    const below = 14 + 1.25 * fMax + (goalRoom > 0 ? goalRoom : 0); // place sous l'axe : valeur (+ bornes, à côté), puis la phrase d'objectif
     const rMax = Math.max(30, Math.min(w / 2 - 12, h - PAD - below));
     const list = Array.isArray(ticks) ? ticks : [];
     // Taille du trait, écart au libellé et place que prennent les libellés en haut et sur les côtés pour un rayon r.
@@ -553,7 +556,7 @@
   }
 
   return {
-    niceCeil, plainScale, refLabelLayout, gaugeLayout, gaugeTicks, gaugeTickBudget, gaugeTickPlacement, radarLayout, radarNameRoom, fitFont, cellNumber,
+    niceCeil, plainScale, refLabelLayout, gaugeLayout, GAUGE_GOAL_ROOM, gaugeTicks, gaugeTickBudget, gaugeTickPlacement, radarLayout, radarNameRoom, fitFont, cellNumber,
     MODES, MAX_CUSTOM_DECIMALS, localeForLang, normalizeSpec, parseWidgetOptions, parseDocSettings,
     styleFromColumn, resolveStyle, makeFormatter, forTile, setColumnInfo, getColumnInfo, getDocSettings, columnModeState
   };

@@ -165,7 +165,7 @@ export function poser(definition, id, valeur) {
 // tels quels, jamais effacés en silence ; le module les dessine, les refuse ou dit qu'il ne les dessine pas encore, et le panneau le répète (`refus.*`). Un essai vérifie que cette liste et le
 // catalogue de chaque forme couvrent EXACTEMENT les champs connus : un champ ajouté à la définition oblige à choisir (le proposer, ou le garder tel quel).
 export const HORS_PANNEAU = ['colorByTarget', 'columnDimension', 'columns', 'dateColumn', 'drillCrossFilter', 'drillDimension', 'drillDimensions', 'endColumn', 'gaugeMax', 'gaugeMin', 'goodPct', 'kpiSparkline', 'measureMode',
-  'measures', 'numberFormat', 'pivotHeat', 'refLine', 'refValue', 'smallMultiples', 'stackPercent', 'startColumn', 'target', 'targetAgg', 'targetColumn', 'targetDir', 'text', 'titleKey', 'titleVars', 'trendDimension', 'valueLabels',
+  'measures', 'numberFormat', 'pivotHeat', 'refLine', 'refValue', 'smallMultiples', 'stackPercent', 'startColumn', 'target', 'targetAgg', 'targetColumn', 'targetDir', 'text', 'threshold', 'titleKey', 'titleVars', 'trendDimension', 'valueLabels',
   'warnPct', 'wordCloudSplit'];
 
 // La définition à rendre : le type, la version, la table, les champs que la forme montre (un « donut » laissé sur des barres n'est jamais écrit) et les réglages hors panneau d'une définition ouverte.

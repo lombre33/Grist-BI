@@ -29,7 +29,7 @@
     stackedCheckbox, startColumnField, startColumnSelect, store, suggestDateHierarchyBtn, supportsLevels,
     formColumnOptions, formRows, refreshFormColumns, tableField,
     targetAggField, targetAggSelect, targetColumnField, targetColumnSelect, targetDirField, targetDirSelect, targetField, targetInput,
-    goodPctLabel, warnPctLabel, thresholdsField, tileColumnsField,
+    goodPctLabel, warnPctLabel, thresholdsField, thresholdField, thresholdInput, tileColumnsField,
     tileColumnsList, tileLinkNoteEl, tileTextField, tileTextInput, tileTitleInput, tileTypeSelect, trendDimensionSelect, trendField,
     updateDrillLevelsUI, updateNumberFormatUI, updatePaletteSwatch, updateRadarAxesUI, updateRadarEntityValueOptions,
     updateSuggestDateHierarchyVisibility, valueLabelsCheckbox, valueLabelsField, warnPctInput, wordCloudSplitCheckbox,
@@ -135,11 +135,12 @@
     // Boîte à moustaches : les valeurs brutes de chaque ligne, jamais un agrégat.
     aggField.hidden = isRadarColumns || isWordCloudSplit || isText || isTable || isHistogram || isBox || isGantt;
     binsField.hidden = !isHistogram;
+    thresholdField.hidden = !isHistogram;
     tileTextField.hidden = !isText;
     tileColumnsField.hidden = !isTable;
     // Objectif et seuils : la carte KPI (facultatif) et la tuile Progression (obligatoire). La courbe de la carte KPI
     // n'a de sens qu'avec une dimension de tendance (ce sont ses points).
-    targetField.hidden = !(isKpi || isProgress);
+    targetField.hidden = !(isKpi || isProgress || isGauge);
     // Colonne d'objectifs, agrégation, sens et seuils : voir `updateTargetFields` plus bas (après la ligne de repère, dont ils dépendent pour les barres).
     // En « ne pas dépasser » les seuils disent « jusqu'à » et leurs valeurs par défaut sont 100 / 110.
     const atMostForm = targetDirSelect.value === 'atMost';
@@ -309,6 +310,7 @@
     fillCommonFields(tile);
     measureSizeSelect.value = tile.measureSize || '';
     binsInput.value = Number.isFinite(tile.bins) ? tile.bins : '';
+    thresholdInput.value = typeof tile.threshold === 'number' && Number.isFinite(tile.threshold) ? tile.threshold : '';
     gaugeMinInput.value = Number.isFinite(tile.gaugeMin) ? tile.gaugeMin : 0;
     gaugeMaxInput.value = Number.isFinite(tile.gaugeMax) ? tile.gaugeMax : 100;
     // Avant updateFormFieldsForType() : elle lit measureModeSelect.value/radarModeSelect.value
@@ -492,6 +494,8 @@
     const isGantt = type === 'gantt';
     const binsRaw = isHistogram ? binsInput.value.trim() : '';
     const binsValue = binsRaw === '' ? undefined : Number(binsRaw);
+    const thresholdRaw = isHistogram ? thresholdInput.value.trim() : '';
+    const thresholdValue = thresholdRaw === '' ? undefined : Number(thresholdRaw);
     const tableColumns = isTable ? readColumnsPicker() : [];
     // Ligne de repère. Pas en 100 % empilé ni en petits multiples : les champs sont masqués, leur valeur écartée (jamais effacée de la tuile).
     const stackPctForm = !!seriesSelect.value && stackedCheckbox.checked && stackPercentCheckbox.checked && ((isBar && !measureMode) || (type === 'line' && areaCheckbox.checked));
@@ -500,7 +504,7 @@
     // Objectif (carte KPI : facultatif ; Progression : obligatoire, valeur OU colonne) et seuils de couleur. Les barres et la courbe ont un
     // objectif par leur ligne de repère (valeur fixe, ou colonne d'objectifs) ; « Colorer les barres selon l'objectif » (barres, une seule série)
     // y ajoute un niveau vert / orange / rouge, donc un sens et des seuils.
-    const usesTarget = isKpi || isProgress;
+    const usesTarget = isKpi || isProgress || isGauge;
     const colorTarget = isBar && !measureMode && !seriesSelect.value && colorTargetCheckbox.checked && (refKind === 'value' || refKind === 'column');
     const hasLevels = usesTarget || colorTarget;
     const targetRaw = usesTarget ? targetInput.value.trim() : '';
@@ -548,6 +552,7 @@
       else if (inferColumnKind(endColumnSelect.value, rows) !== 'date') fail('tile-end-column', 'tileForm.error.calendarNotDate');
     }
     if (isScatter && !measureYSelect.value) fail('tile-measure-y', 'tileForm.error.measureYRequired'); // 2e mesure obligatoire pour un nuage de points
+    if (isHistogram && thresholdValue !== undefined && !Number.isFinite(thresholdValue)) fail('tile-threshold', 'tileForm.error.thresholdNumber');
     if (isHistogram && binsValue !== undefined && !(Number.isInteger(binsValue) && binsValue >= 2 && binsValue <= GristBI.data.HISTOGRAM_MAX_BINS)) fail('tile-bins', 'tileForm.error.binsRange');
     // Ligne de repère : une valeur fixe demande un nombre ; une colonne d'objectifs, une colonne (vérifiée plus haut).
     const refRaw = refKind === 'value' ? refValueInput.value.trim() : '';
@@ -645,6 +650,8 @@
     tileData.measureSize = (isScatter && measureSizeSelect.value) ? measureSizeSelect.value : undefined;
     tileData.aggFnSize = (isScatter && measureSizeSelect.value && aggSizeSelect.value !== aggFn) ? aggSizeSelect.value : undefined;
     tileData.comboMode = comboPareto ? 'pareto' : undefined;
+    // Seuil vertical d'un histogramme : écrit seulement s'il est rempli (une tuile qui n'y touche pas garde sa configuration d'avant).
+    tileData.threshold = isHistogram && thresholdValue !== undefined && Number.isFinite(thresholdValue) ? thresholdValue : undefined;
     tileData.gaugeMin = isGauge ? gaugeMin : undefined;
     tileData.gaugeMax = isGauge ? gaugeMax : undefined;
     tileData.measureMode = measureMode;

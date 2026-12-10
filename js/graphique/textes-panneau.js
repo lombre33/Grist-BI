@@ -26,7 +26,7 @@ const CHAMPS = {
   // Des réglages qu'une visualisation déjà enregistrée peut porter et que le panneau ne propose pas (le module les refuse ou ne les dessine pas encore) : ils se disent quand même.
   'stackPercent': ['Empilé à 100 %', 'Stacked to 100 %'], 'smallMultiples': ['Petits multiples', 'Small multiples'], 'refLine': ['Ligne de repère', 'Reference line'],
   'refValue': ['Valeur du repère', 'Reference value'], 'valueLabels': ['Étiquettes de valeur', 'Value labels'],
-  'colorByTarget': ['Barres colorées selon l’objectif', 'Bars colored by target'],
+  'colorByTarget': ['Barres colorées selon l’objectif', 'Bars colored by target'], 'threshold': ['Seuil vertical', 'Vertical threshold'],
   // Les champs qui se disent autrement selon la forme.
   'scatter.dimension': ['Un point par…', 'One point per…'], 'scatter.measure': ['Mesure en X', 'X measure'], 'scatter.aggFn': ['Calcul des mesures', 'Measures calculation'],
   'pie.dimension': ['Une part par…', 'One slice per…'], 'funnel.dimension': ['Étapes', 'Steps'], 'waterfall.dimension': ['Une marche par…', 'One step per…'],

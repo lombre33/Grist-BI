@@ -10,6 +10,11 @@ function restreinte(definition) {
   return { v, type, measure, bins };
 }
 
+// Le seuil vertical (`threshold`, Grist BI, 10/12/2026) n'est pas dessiné par ce lot : il ne change pas ce que les barres disent, il s'y ajoute. Dit dans `nonDessines`.
+function nonDessines(definition) {
+  return definition.threshold !== undefined ? ['threshold'] : [];
+}
+
 // Deux formats sur la même colonne : le comptage (jamais le format de la colonne) puis la colonne elle-même.
 function mesures(definition) {
   return [{ colonne: definition.measure, agregat: 'count' }, { colonne: definition.measure, agregat: 'sum' }];
@@ -39,6 +44,7 @@ export const HISTOGRAMME = {
   sansDimension: true,
   mesures,
   restreinte,
+  nonDessines,
   parLigne: () => false,
   calculer: (definition, lignes) => calculerHistogramme(definition, lignes),
   vide: (calcul) => (calcul.classes.length ? null : 'valeurs'),

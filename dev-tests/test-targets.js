@@ -183,7 +183,7 @@ function wiring(src) {
   ok(/goodPctLabel\.textContent = t\(atMostForm \? 'tileForm\.goodPctMax\.label' : 'tileForm\.goodPct\.label'\)/.test(main), 'libellés des seuils selon le sens');
   ok(/setTargetDirForm\('atLeast'\)/.test(main) && /targetAggSelect\.value = ''/.test(main), 'ouverture à neuf : défauts');
   // Rendu : la carte et la Progression lisent l'agrégation et le sens.
-  ok(/computeAggregateSingle\(rows, tile\.targetColumn, targetAggOf\(tile\)\)/.test(charts), 'carte KPI : cible agrégée par targetAggOf');
+  ok((charts.match(/computeAggregateSingle\(rows, tile\.targetColumn, targetAggOf\(tile\)\)/g) || []).length === 2, 'carte KPI et jauge (lot 3) : cible agrégée par targetAggOf');
   ok(/computeGroupBy\(rows, tile\.dimension, tile\.targetColumn, targetAggOf\(tile\)\)/.test(charts), 'Progression : cible agrégée par targetAggOf');
   ok(/targetProgress\(value, targetValue, tile\.goodPct, tile\.warnPct, dir\)/.test(charts), 'carte KPI : le sens passe au niveau');
   ok(/progressRows\([^)]*dir\)/.test(charts), 'Progression : le sens passe aux lignes');

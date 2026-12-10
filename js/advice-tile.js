@@ -334,6 +334,17 @@
     }
     if (type === 'treemap' && agg.some((g) => g.value < 0)) return warn('advice.treemap.negative');
     if (type === 'histogram' && measureProfile && measureProfile.distinct < 5) return warn('advice.histogram.fewValues');
+    if (type === 'histogram' && typeof tile.threshold === 'number' && Number.isFinite(tile.threshold) && tile.measure) {
+      // Un seuil hors des classes n'a pas de place sur l'axe : le trait n'est pas dessiné, la personne doit le savoir.
+      const bins = data.histogramBins(rows, rows, tile.measure, tile.bins).bins;
+      if (bins.length && !data.histogramThresholdOf(tile, bins)) return warn('advice.histogram.thresholdOutside');
+    }
+    if (type === 'gauge' && Number.isFinite(tile.gaugeMax) && (tile.targetColumn || data.finiteNumber(tile.target) != null)) {
+      // Un objectif au-delà des bornes du cadran n'a pas de repère : seul le niveau (couleur de l'arc) reste, sans trait.
+      const target = data.finiteNumber(tile.targetColumn ? data.aggregateSingle(rows, tile.targetColumn, data.targetAggOf(tile)) : tile.target);
+      const lo = Number.isFinite(tile.gaugeMin) ? tile.gaugeMin : 0;
+      if (target != null && target > 0 && (target < lo || target > tile.gaugeMax)) return warn('advice.gauge.targetOutside');
+    }
     if (type === 'box' && hasDimension && tile.measure) {
       // Trop de boîtes pour la largeur d'une tuile, ou trop peu de valeurs par boîte pour que des quartiles disent quelque chose.
       const stats = data.boxStatsByGroup(rows, tile.dimension, tile.measure).groups;

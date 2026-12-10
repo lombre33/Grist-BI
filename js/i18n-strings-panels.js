@@ -318,6 +318,7 @@
     'tileForm.error.measureYRequired': { fr: "Choisissez la colonne de l'axe Y.", en: 'Choose the Y-axis column.' },
     'tileForm.error.comboMeasureRequired': { fr: 'Choisissez la colonne de la courbe, ou passez en Pareto.', en: 'Choose the line column, or switch to Pareto.' },
     'tileForm.error.binsRange': { fr: 'Entrez un nombre entier de classes entre 2 et 60, ou laissez vide.', en: 'Enter a whole number of classes between 2 and 60, or leave empty.' },
+    'tileForm.error.thresholdNumber': { fr: 'Le seuil doit être un nombre, ou laissez vide.', en: 'The threshold must be a number, or leave it empty.' },
     'tileForm.error.columnDimensionRequired': { fr: 'Choisissez la colonne qui forme les colonnes du tableau.', en: "Choose the column that forms the table's columns." },
     'tileForm.error.seriesSameAsDimension': { fr: 'Choisissez une colonne différente de la dimension : une série par valeur de cette colonne.', en: 'Choose a column other than the dimension: one series per value of this column.' },
     'tileForm.error.radarAxisRequired': { fr: 'Ajoutez au moins un axe.', en: 'Add at least one axis.' },
