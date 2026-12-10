@@ -172,7 +172,8 @@ const find = (list, id) => list.find((p) => p.id === id);
   // Le nom suffit : « Avancement » de 0 à 100, seul, se moyenne (le nom disait déjà « moyenne » pour taux, note, score…).
   const progress = Array.from({ length: 40 }, (_, i) => ({ id: i + 1, Tache: 'T' + i, Phase: ['A', 'B', 'C', 'D'][i % 4], Avancement: (i * 13) % 101 }));
   assert.strictEqual(find(advice.profileColumns(progress, undefined, {}), 'Avancement').score, true);
-  assert.strictEqual(advice.suggestTiles(progress, undefined, { limit: 8 }).find((s) => s.type === 'kpi').tileData.aggFn, 'avg');
+  // (Cherché PAR SA COLONNE : une liste de tâches qui passent par des phases a aussi son nombre de tâches, première mesure depuis que rien ne s'y additionne.)
+  assert.strictEqual(advice.suggestTiles(progress, undefined, { limit: 8 }).find((s) => s.type === 'kpi' && s.tileData.measure === 'Avancement').tileData.aggFn, 'avg');
   // Un âge de 18 à 77 ans se moyenne (le nom) mais n'est PAS une note sur 100 : jamais un axe de radar avec des notes.
   const ages = byName('enquete');
   assert.ok(!find(profiles(ages), 'Age').score, 'un âge n\'est pas une échelle bornée');
@@ -542,4 +543,69 @@ const find = (list, id) => list.find((p) => p.id === id);
   const paidInfo = { Montant: { type: 'Numeric', widgetOptions: '{"numMode":"currency","currency":"EUR"}' } };
   assert.strictEqual(measuresOf(paid, paidInfo)[0], 'Montant', 'un montant qui précède les notes reste la première mesure');
   console.log(`OK enquête — la première mesure est une question (${first[0]}), note moyenne au rang ${kpiRank + 1} (chiffre clé) et ${barRank + 1} (par ville ou recommandation), l'âge reste proposé en répartition ; pourcentage devant une grandeur sans nom ; une colonne seule reste ambiguë`);
+}
+
+// ---------------------------------------------------------------------------------------------------------------------------------
+// 11. Des choses qui passent par des états ET dont rien ne s'additionne : leur NOMBRE est la première mesure (candidatures, lot E du suivi, 10/12/2026)
+// ---------------------------------------------------------------------------------------------------------------------------------
+{
+  const FLOWS = ['tickets', 'projet', 'crm', 'boutique', 'candidatures'];
+  const firstKpi = (tbl) => suggest(tbl, 60).find((s) => s.type === 'kpi');
+  const countedFirst = (tbl) => { const k = firstKpi(tbl); return !!k && k.tileData.aggFn === 'count'; };
+  // « Rien ne s'additionne » est recalculé ici sur les suggestions elles-mêmes, jamais lu dans le module.
+  const sums = (tbl) => suggest(tbl, 60).some((s) => s.tileData.aggFn === 'sum');
+  const without = (tbl, column) => Object.assign({}, tbl, { rows: tbl.rows.map((row) => { const out = Object.assign({}, row); delete out[column]; return out; }) });
+
+  // (a) Candidatures : une clé par candidat, un statut, une note d'entretien qu'on MOYENNE. Le nombre de candidatures est la seule quantité de la
+  // table : le chiffre clé, les barres par statut et la courbe par mois le comptent dans les trois premières. Avant ce lot « note d'entretien moyenne »
+  // (chiffre clé, courbe) passait devant le nombre, que la table existe pour compter (étalon : nombre par statut, nombre, évolution).
+  const candidatures = table('candidatures');
+  const top = suggest(candidatures, 9);
+  const isCount = (s) => s.tileData.aggFn === 'count' && s.tileData.measure === 'Candidat';
+  assert.strictEqual(firstKpi(candidatures).tileData.aggFn, 'count', 'le premier chiffre clé compte les candidatures');
+  assert.ok(top.slice(0, 3).some((s) => s.type === 'bar' && s.tileData.dimension === 'Statut' && isCount(s)), 'nombre de candidatures par statut dans les trois premières');
+  assert.ok(top.slice(0, 3).some((s) => s.type === 'kpi' && isCount(s)), 'le nombre de candidatures (chiffre clé) dans les trois premières');
+  assert.ok(top.slice(0, 3).some((s) => s.type === 'line' && /^Date_candidature\./.test(s.tileData.dimension) && isCount(s)), 'l\'évolution du nombre de candidatures dans les trois premières');
+  // La note ne disparaît pas : elle reste proposée, moyennée, jamais additionnée.
+  assert.ok(top.some((s) => s.type === 'kpi' && s.tileData.measure === 'Note_entretien' && s.tileData.aggFn === 'avg'), 'la note d\'entretien moyenne reste proposée');
+  suggest(candidatures, 60).filter((s) => s.tileData.measure === 'Note_entretien').forEach((s) => assert.notStrictEqual(s.tileData.aggFn, 'sum', `${s.type} : une note ne s'additionne pas`));
+
+  // (b) La règle est « rien ne s'additionne » : sur les cinq flux du corpus, le nombre passe en tête SEULEMENT là où aucune suggestion n'additionne rien
+  // (tickets : durée, projet : budget, crm : montant, boutique : montant HT additionnent, donc inchangés) ; les tables sans flux ne bougent pas.
+  FLOWS.forEach((name) => assert.strictEqual(countedFirst(table(name)), !sums(table(name)), `${name} : le nombre est en tête exactement quand rien ne s'additionne`));
+  assert.deepStrictEqual(FLOWS.filter((name) => countedFirst(table(name))), ['candidatures'], 'dans le corpus, seules les candidatures n\'ont rien à additionner');
+  tables.filter((t) => FLOWS.indexOf(t.name) === -1).forEach((t) => {
+    const hasMeasure = advice.analyzeColumns(t.rows, Object.keys(t.rows[0]).filter((k) => k !== 'id'), t.info || {}).measures.length > 0;
+    if (hasMeasure) assert.ok(!countedFirst(t), `${t.name} : des mesures et pas de flux, le premier chiffre clé n'est pas un nombre de lignes`);
+  });
+
+  // (c) Les deux conditions chacune à son tour : retirer ce qui s'additionne d'un flux fait passer le nombre en tête (les tickets sans leur durée) ;
+  // en ajouter un à des candidatures le lui retire (un montant) ; sans axe d'état ou sans clé par ligne, jamais de nombre du tout (bloc 9).
+  const tickets = table('tickets');
+  assert.ok(sums(tickets) && !countedFirst(tickets), 'tickets : une durée à additionner, le nombre ne passe pas devant');
+  const noSum = without(tickets, 'Duree_h');
+  assert.ok(!sums(noSum), 'les tickets sans leur durée n\'additionnent plus rien');
+  assert.ok(countedFirst(noSum), 'tickets sans durée : seule la satisfaction se moyenne, le nombre de tickets passe en tête');
+  assert.ok(suggest(noSum, 60).some((s) => s.type === 'kpi' && s.tileData.measure === 'Satisfaction' && s.tileData.aggFn === 'avg'), '… et la satisfaction moyenne reste proposée');
+  const paid = Object.assign({}, candidatures, {
+    rows: candidatures.rows.map((row, i) => Object.assign({}, row, { Montant: 1000 + (i * 137) % 9000 })),
+    info: Object.assign({}, candidatures.info || {}, { Montant: { type: 'Numeric', widgetOptions: '{"numMode":"currency","currency":"EUR"}' } })
+  });
+  assert.ok(sums(paid), 'les candidatures avec un montant additionnent');
+  assert.ok(!countedFirst(paid), 'candidatures avec un montant : le montant reste devant le nombre');
+  assert.ok(suggest(paid, 60).some((s) => s.type === 'bar' && s.tileData.dimension === 'Statut' && isCount(s)), '… et le nombre par statut reste proposé');
+  // Sans axe d'état (statut, source, poste renommés) ou sans clé : pas de nombre, la note moyenne redevient la première mesure comme avant.
+  const rename = (rows, map) => rows.map((row) => { const out = {}; Object.keys(row).forEach((k) => { out[map[k] || k] = row[k]; }); return out; });
+  const noState = Object.assign({}, candidatures, { rows: rename(candidatures.rows, { Statut: 'Zone' }), info: {} });
+  assert.ok(!suggest(noState, 60).some((s) => s.tileData.aggFn === 'count'), 'sans axe d\'état : aucun dénombrement');
+  assert.strictEqual(firstKpi(noState).tileData.aggFn, 'avg', 'sans axe d\'état : la note moyenne reste le premier chiffre clé');
+  const noKey = without(candidatures, 'Candidat');
+  assert.ok(!suggest(noKey, 60).some((s) => s.tileData.aggFn === 'count'), 'sans clé par ligne : aucun dénombrement');
+
+  // (d) Une liste de tâches à phases dont la seule mesure est un « Avancement » moyenné : même règle, le nombre de tâches passe en tête, la moyenne
+  // de l'avancement reste proposée (avec son agrégat : l'avancement ne s'additionne jamais).
+  const tasks = { name: 'taches', info: {}, rows: Array.from({ length: 40 }, (_, i) => ({ id: i + 1, Tache: 'T' + i, Phase: ['A', 'B', 'C', 'D'][i % 4], Avancement: (i * 13) % 101 })) };
+  assert.ok(countedFirst(tasks), 'tâches par phase, avancement moyenné : le nombre de tâches en tête');
+  assert.ok(suggest(tasks, 8).some((s) => s.type === 'kpi' && s.tileData.measure === 'Avancement' && s.tileData.aggFn === 'avg'), 'l\'avancement moyen reste proposé');
+  console.log('OK nombre en tête sans rien à additionner — candidatures : nombre par statut, chiffre clé et évolution dans les trois premières, note moyenne gardée ; 4 flux qui additionnent inchangés ; sans durée, tickets compte ; avec un montant, candidatures garde le montant devant ; sans état ou sans clé : rien');
 }

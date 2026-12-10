@@ -253,6 +253,30 @@
         return tables[tableId] ? cloneColumnar(tables[tableId]) : { id: [] };
       },
       async applyUserActions(actions) {
+        // Toujours enregistré (consigne GFS 036) — les écritures de BI_Dashboard_Config peuvent être lentes (`window.__gristStubWriteDelayMs`, ms : un serveur chargé, la garde contre la course
+        // du premier contrôle) et refusées (`window.__gristStubRefuseConfigWrites` : un nombre N = les N prochaines sont refusées puis elles passent, `true` = toutes le sont). Chaque
+        // tentative est notée dans `window.__gristStubConfigWrites` ({ kind, start, end, refused, style }) et le nombre d'écritures en même temps dans `__gristStubConfigConcurrentMax`.
+        const configWrite = actions.find((a) => (a[0] === 'AddRecord' || a[0] === 'UpdateRecord') && a[1] === 'BI_Dashboard_Config');
+        if (configWrite) {
+          const values = configWrite[3];
+          const style = (/"style":"([a-z-]+)"/.exec(String((values && values.ConfigJSON) || '')) || [, 'standard'])[1];
+          const note = { kind: configWrite[0], start: Date.now(), end: 0, refused: false, style };
+          (window.__gristStubConfigWrites = window.__gristStubConfigWrites || []).push(note);
+          window.__gristStubConfigConcurrent = (window.__gristStubConfigConcurrent || 0) + 1;
+          window.__gristStubConfigConcurrentMax = Math.max(window.__gristStubConfigConcurrentMax || 0, window.__gristStubConfigConcurrent);
+          try {
+            if (window.__gristStubWriteDelayMs) await new Promise((resolve) => setTimeout(resolve, window.__gristStubWriteDelayMs));
+            const refuse = window.__gristStubRefuseConfigWrites;
+            if (refuse === true || refuse > 0) {
+              if (refuse !== true) window.__gristStubRefuseConfigWrites = refuse - 1;
+              note.refused = true;
+              throw new Error('Grist indisponible (simulation)');
+            }
+          } finally {
+            note.end = Date.now();
+            window.__gristStubConfigConcurrent -= 1;
+          }
+        }
         // Un lot qui renomme une colonne est ATOMIQUE comme dans Grist (tout passe ou rien ne change : un refus au milieu du lot rend le document tel qu'il était) :
         // la copie n'est prise que pour ces lots-là (rares), jamais à chaque sauvegarde.
         const atomic = actions.some((a) => a[0] === 'RenameColumn' || a[0] === 'ModifyColumn');
