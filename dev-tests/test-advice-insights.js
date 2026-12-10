@@ -164,6 +164,24 @@ const groups = (pairs) => pairs.map(([dimension, value]) => ({ dimension, value 
   console.log('OK formatCorrelation — deux décimales, 0,99 plutôt que 1 pour un lien imparfait, signe gardé, vide pour une valeur absente');
 }
 
+// relationBonus : jusqu'à 0,6 point de score de plus pour un lien presque parfait, jamais une note (lot F du suivi, 10/12/2026).
+{
+  const bonus = (r) => I.interest.relationBonus({ r, n: 12 });
+  assert.strictEqual(I.interest.relationBonus(null), 0, 'pas de lien calculé : rien');
+  assert.strictEqual(I.interest.relationBonus(undefined), 0);
+  [0, 0.3, 0.5, 0.79, 0.8, -0.8, -0.5].forEach((r) => assert.strictEqual(bonus(r), 0, `|r| = ${Math.abs(r)} : aucun bonus à 0,8 et en dessous`));
+  close(bonus(0.9), 0.3, 1e-12, 'au milieu de [0,8 ; 1] : la moitié du bonus');
+  close(bonus(0.85), 0.15, 1e-12);
+  close(bonus(1), 0.6, 1e-12, 'une droite exacte : le bonus plein');
+  close(bonus(-0.9), bonus(0.9), 1e-12, 'le sens du lien est indifférent');
+  close(bonus(-1), 0.6, 1e-12);
+  assert.ok(bonus(0.99) > bonus(0.95) && bonus(0.95) > bonus(0.85), 'plus le lien est net, plus le bonus est grand');
+  assert.strictEqual(bonus(1.3), 0.6, 'plafonné : jamais plus de 0,6');
+  // Jamais la note : celle d'un lien reste |r| (0 à 1), le bonus s'ajoute au SCORE ailleurs.
+  [0.1, 0.5, 0.9, 1, -0.95].forEach((r) => close(I.interest.relation({ r, n: 12 }), Math.abs(r), 1e-12, 'la note ne change pas'));
+  console.log('OK relationBonus — zéro jusqu\'à |r| = 0,8, linéaire jusqu\'à 0,6 à |r| = 1, sens indifférent, plafonné, la note d\'un lien inchangée');
+}
+
 // paretoStats.
 {
   const p = I.paretoStats(groups([['a', 80], ['b', 10], ['c', 4], ['d', 3], ['e', 3]]));
