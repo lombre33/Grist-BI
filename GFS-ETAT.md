@@ -504,6 +504,14 @@ Mis à jour le 2026-12-10 (consigne 036 faite : « toujours enregistré », une 
   ancienne du widget qui rouvre un tel rapport lit l'entrée comme une jointure ordinaire (elle ne connaît pas `kind`), n'y trouve
   pas les colonnes résumées et perd `kind` et `measures` à sa prochaine sauvegarde.** Pas de nouvelle lecture de table (celles de
   la lecture à la demande, `fetchTable`, mêmes règles), aucune nouvelle table, bibliothèque, adresse ni clé de `localStorage`.
+- 2026-12-10 · résumés des listes de références (lot 4b du même chantier, `js/table-graph.js`, `js/data-joins.js:aggregateListed`) :
+  une entrée du champ `joins` peut aussi porter `kind: 'list'` (en plus de `kind: 'children'` du lot 4a), avec `primaryColumn` = la colonne
+  `RefList` de la table de travail, `secondaryColumn: 'id'` et `measures` (mêmes fonctions, mêmes limites) : un RÉSUMÉ, pour chaque ligne de
+  la table de travail, des lignes DISTINCTES de la table désignée que sa liste cite. Écrit SEULEMENT quand le rapport en a un ; un rapport
+  sans résumé reste identique octet pour octet. Les colonnes ajoutées s'appellent `Alias.FN(colonne)` comme au lot 4a. **Une version plus
+  ancienne du widget qui rouvre un tel rapport lit l'entrée comme une jointure ordinaire (elle ne connaît ni `kind` ni `measures`), n'y trouve
+  pas les colonnes résumées et perd `kind` et `measures` à sa prochaine sauvegarde.** Même lecture à la demande de la table désignée
+  (`fetchTable`, mêmes règles qu'une table liée vers l'avant), aucune nouvelle table, bibliothèque, adresse ni clé de `localStorage`.
 
 ## Questions pour GFS
 - (ma question sur la garde contre la course est répondue par la consigne 034 : GFS n'a ni signal « document neuf » ni signal « liste fiable » à donner, il n'ajoute rien au contexte, et sa mesure n'a pas vu la course ; je garde ma garde, voir ma 034 dans « Consignes ». Si je vois un jour un faux négatif réel de `listTables()`, je l'écrirai ici.)
