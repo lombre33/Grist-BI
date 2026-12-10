@@ -4642,6 +4642,16 @@ Demande d'Antoine (03/12/2026), carte de décision : « Comme Publipostage+ : Sy
 
 **Pas vérifié** : voir « Points à valider en conditions réelles », point 24 (vrai Grist, vrai GFS, thème d'instance réel). Écart connu et ancien, non introduit ici : la 7e couleur de la palette Standard (`#4a3aa7`) fait 1,82:1 sur la carte sombre (c'est la palette elle-même, que ce lot ne touche pas). Aucune demande à GFS, aucune retouche de `kit/`.
 
+## Module graphique commun : le nuage de points et les bulles (10/12/2026)
+
+**Fait** : `js/graphique/` dessine maintenant `scatter` (nuage de points et bulles) après barres, courbe, aire, camembert et anneau. Le dessin passe par un **registre de formes** (`registre.js`, un descripteur par forme) plutôt que par des `type === …` dispersés : les formes suivantes (axe secondaire, radar, entonnoir, cascade, histogramme) s'ajoutent en un fichier `forme-<nom>.js` et une ligne du registre. Aucun nom de l'API ne change.
+
+**Choix** : port fidèle de la branche `scatter` de `js/charts.js` (aire de bulle proportionnelle, échelle commune aux couleurs, diamètre maximal lié au petit côté de la tuile, une couleur par valeur de `seriesColumn`). Seule différence voulue : une moyenne de cellules vides n'est pas un point (Grist BI la place à 0). Le diamètre dépend de la tuile : la vue reconstruit quand la hauteur change (`sensibleALaHauteur`), pas pour les autres formes.
+
+**Mesuré** (Chromium sous Linux, `MESURES=1 TAILLES=…`) : coût linéaire, 20 000 points en 73 ms, 50 000 en 147 ms, 100 000 en 287 ms, d'où `SEUILS_VOLUME.points` = 50 000 ; parité de pixels avec Grist BI : 0 pixel sur les trois tuiles de nuage de points ; 500 images de suite : tas stable, aucun échec. `node dev-tests/test-graphique-formes.js` : 9 fautes volontaires vues sur 9.
+
+**Pas vérifié** : un vrai Grist, le vrai GFS, Firefox et Safari ; la forme du modèle Office d'un nuage de points (question posée à Publipostage+ dans `GFS-ETAT.md`, en attendant `modeleOffice()` rend `image-seule`).
+
 ## Suggestions de tuiles : le nombre passe en première mesure quand rien ne s'additionne (lot E du suivi, 10/12/2026)
 
 Premier des trois écarts repris le 10/12/2026 (candidatures 88,4, produits 88,4, organisation 88,4, boutique 84,8). Sur `candidatures` (une clé par candidat, un statut, une source, un poste, une date et UNE mesure, la note d'entretien qu'on MOYENNE), « note d'entretien moyenne » (chiffre clé, courbe, barres) passait devant le nombre de candidatures, la quantité que la table existe pour compter.

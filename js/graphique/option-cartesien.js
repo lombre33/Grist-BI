@@ -3,7 +3,7 @@
 // empilé (infobulle avec le total), courbe lissée ou en escalier, aire (plus opaque quand elle est empilée).
 import { echapper, nomDeCategorie, texte } from './textes.js';
 
-const GRILLE = { containLabel: true, left: 8, right: 16, top: 24, bottom: 8 };
+export const GRILLE = { containLabel: true, left: 8, right: 16, top: 24, bottom: 8 };
 
 // Empilé : seulement avec plusieurs séries, et pour les barres ou l'AIRE (une courbe sans remplissage empilée serait une courbe cumulée, un autre graphique).
 export function estEmpile(definition, calcul) {
