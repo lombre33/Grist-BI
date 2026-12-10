@@ -170,7 +170,9 @@
   // Un trait horizontal (vertical sur des barres horizontales) tracé à une valeur : la MOYENNE des valeurs affichées (`'average'`) ou un
   // objectif saisi (`'value'`, `tile.refValue`). Barres et courbe seulement (pas la tuile Barres en mode mesure temporelle : son axe est un
   // mois calculé, pas une catégorie), jamais deux lignes. Pur : le rendu (js/charts.js) ne fait que le tracer.
-  const REF_LINE_KINDS = ['average', 'value'];
+  // `'column'` (lot 2 de « Objectifs et cibles ») : un trait PAR CATÉGORIE, tiré d'une colonne d'objectifs (`tile.targetColumn`, agrégée par
+  // `tile.targetAgg` comme la carte KPI) ; il suit les filtres et le drill-down comme les barres.
+  const REF_LINE_KINDS = ['average', 'value', 'column'];
   function supportsRefLine(tile) {
     // Petits multiples : une ligne de repère est une valeur lue contre UN axe ; chaque panneau a le sien, le repère n'y est pas tracé.
     return !!tile && !isSmallMultiplesTile(tile) && ((tile.type === 'bar' && (!tile.measureMode || tile.measureMode === 'brut')) || tile.type === 'line');
@@ -181,12 +183,13 @@
     const n = Number(v);
     return Number.isFinite(n) ? n : null;
   }
-  // Genre de ligne réellement tracé pour cette tuile (`'average'`, `'value'` ou `''`) : une clé inconnue, un type qui n'en porte pas ou
-  // un objectif sans nombre valide donnent `''`.
+  // Genre de ligne réellement tracé pour cette tuile (`'average'`, `'value'`, `'column'` ou `''`) : une clé inconnue, un type qui n'en
+  // porte pas, un objectif sans nombre valide ou une colonne d'objectifs sans nom donnent `''`.
   function refLineKind(tile) {
     if (!supportsRefLine(tile)) return '';
     if (tile.refLine === 'average') return 'average';
     if (tile.refLine === 'value' && finiteOrNull(tile.refValue) !== null) return 'value';
+    if (tile.refLine === 'column' && typeof tile.targetColumn === 'string' && tile.targetColumn) return 'column';
     return '';
   }
   // Valeur où tracer la ligne, ou null : l'objectif saisi, ou la moyenne des `values` (les valeurs affichées, une par catégorie : cellules
@@ -896,8 +899,8 @@
   const tileCore = {
     AGGREGATORS, MS_PER_DAY, PALETTES, aggregateSingle, assembleSeries, comboModeOf, comboSeries, currentDimension,
     escapeHtml, filterSelects, finiteOrNull, groupByAggregate, isBubbleTile, isColorSplitTile, isSeriesTile,
-    isSortableTile, measureSeriesForTile, parseDateValue, pivotTable, rowsForTile, sameValue, sortGroups, splitBySeries,
-    stateForTile, tileDrillLevels, wordFrequency, tileFunctions
+    isSortableTile, measureSeriesForTile, parseDateValue, pivotTable, refLineKind, rowsForTile, sameValue, sortGroups, splitBySeries,
+    stateForTile, supportsRefLine, tileDrillLevels, wordFrequency, tileFunctions
   };
   const api = {
     tableToRows, epochSecondsToIsoDate, applyFilters, matchesFilter, sameValue, parseDateValue, relativeDateRange,

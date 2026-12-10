@@ -19,7 +19,7 @@
   'use strict';
 
   const {
-    escapeHtml
+    escapeHtml, isSeriesTile, refLineKind
   } = core;
 
   // ---- Tuile Texte (type 'text') ----------------------------------------------------------------
@@ -131,6 +131,34 @@
       const gap = targetGap(g.value, target);
       return { key: g.dimension, value: g.value, target: finiteNumber(target), pct: prog ? prog.pct : null, fill: prog ? prog.fill : 0, level: prog ? prog.level : null, side: gap ? gap.side : null, gap: gap ? gap.gap : null };
     });
+  }
+
+  // ---- Objectifs sur les barres et la courbe (lot 2 de « Objectifs et cibles ») -------------------------------------
+  // Une barre peut être COLORÉE selon son niveau d'objectif (`tile.colorByTarget`, seuils et sens de la carte KPI : `goodPct`, `warnPct`,
+  // `targetDir`) : seulement sur des barres brutes à UNE série (une barre par catégorie), et seulement quand il y a un objectif par catégorie
+  // — la valeur fixe de la ligne de repère (`refLine: 'value'`) ou une colonne d'objectifs (`refLine: 'column'`) ; jamais avec la moyenne
+  // (une moyenne n'est pas un objectif). La couleur ne porte jamais seule le niveau : l'infobulle dit « Réel · Objectif · % de l'objectif ».
+  function supportsTargetColor(tile) {
+    if (!tile || tile.type !== 'bar' || isSeriesTile(tile)) return false;
+    const kind = refLineKind(tile);
+    return kind === 'value' || kind === 'column';
+  }
+  function targetColorOn(tile) {
+    return !!tile && tile.colorByTarget === true && supportsTargetColor(tile);
+  }
+  // Les objectifs à dessiner sur un graphique, UN par catégorie affichée (même ordre que `categories`) : `{ target, pct, level, side, gap }`
+  // (voir `progressRows`) — ou `null` quand rien ne se dessine (ligne de repère absente ou « moyenne », colonne d'objectifs non agrégée).
+  // `values` : la valeur de chaque catégorie pour une série unique (sert au pourcentage et à la couleur), sinon `[]`.
+  // Une catégorie sans objectif (cellule vide, catégorie absente de la colonne, objectif nul ou négatif) a `target: null` : ni trait ni couleur, jamais un 0.
+  function targetMarkRows(tile, categories, values, targetGroups) {
+    const kind = refLineKind(tile);
+    if (kind !== 'column' && !(kind === 'value' && targetColorOn(tile))) return null;
+    if (kind === 'column' && !Array.isArray(targetGroups)) return null;
+    const groups = (categories || []).map((dimension, i) => ({ dimension, value: values ? values[i] : null }));
+    const rows = progressRows(groups, kind === 'column' ? targetGroups : null, kind === 'value' ? finiteNumber(tile.refValue) : null, tile.goodPct, tile.warnPct, targetDirOf(tile));
+    // Un objectif nul ou négatif n'est pas un objectif (comme pour la carte KPI) : une cellule vide agrégée vaut 0 (Somme, Moyenne, Max…), donc la
+    // catégorie sans objectif n'aurait sinon un trait posé sur l'axe. Ni trait, ni couleur, ni pourcentage.
+    return rows.map((r) => (r.target != null && r.target > 0 ? r : { ...r, target: null, pct: null, fill: 0, level: null, side: null, gap: null }));
   }
 
   // Courbe de tendance d'une carte KPI : valeurs des groupes de `trendDimension`, dans l'ordre croissant quand
@@ -245,6 +273,7 @@
   return {
     TEXT_TILE_MAX, renderTextHtml, plainTextOf, DEFAULT_GOOD_PCT, DEFAULT_WARN_PCT, DEFAULT_GOOD_PCT_MAX, DEFAULT_WARN_PCT_MAX,
     TARGET_AGGS, TARGET_DIRS, targetAggOf, targetDirOf, defaultThresholds, targetProgress, targetGap, signedGap, progressRows,
+    supportsTargetColor, targetColorOn, targetMarkRows,
     sparklineValues, sparklineGeometry, TABLE_TILE_MAX_ROWS, TABLE_EXPORT_MAX_ROWS, tableColumnsOf, cellText,
     compareCells, sortRowsBy, moveInOrder, nextSortDir, tableSheet, finiteNumber
   };

@@ -14,7 +14,7 @@ const read = (...p) => fs.readFileSync(path.join(ROOT, ...p), 'utf8');
 
 // `js/charts.js` est le point d'entrée d'une famille de fichiers (le rendu des tuiles est coupé par responsabilité, voir son
 // en-tête) : un essai qui lit « le code du rendu » lit les cinq, dans l'ordre de chargement de `index.html`.
-const CHARTS_FILES = ['charts-core.js', 'charts-cards.js', 'charts-cloud.js', 'charts-extra.js', 'charts.js'];
+const CHARTS_FILES = ['charts-core.js', 'charts-cards.js', 'charts-cloud.js', 'charts-extra.js', 'charts-targets.js', 'charts.js'];
 const readCharts = () => CHARTS_FILES.map((f) => read('js', f)).join('\n');
 
 // Idem pour `js/main.js` : le bootstrap de l'interface est coupé par responsabilité (voir son en-tête), les dix fichiers se lisent

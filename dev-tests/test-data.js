@@ -5318,7 +5318,7 @@ Résultats. Le risque cardiovasculaire augmente de façon continue avec le temps
     const fsR = require('fs');
     const pathR = require('path');
     const rootR = pathR.join(__dirname, '..');
-    assert.deepStrictEqual(data.REF_LINE_KINDS, ['average', 'value']);
+    assert.deepStrictEqual(data.REF_LINE_KINDS, ['average', 'value', 'column']); // « column » : lot 2 d'« Objectifs et cibles » (un trait par catégorie)
     // Types : barres (hors mode mesure temporelle) et courbe seulement.
     for (const tile of [{ type: 'bar' }, { type: 'bar', measureMode: 'brut' }, { type: 'bar', measureMode: undefined }, { type: 'line' }, { type: 'line', areaFill: true }]) assert.strictEqual(data.supportsRefLine(tile), true, JSON.stringify(tile));
     for (const tile of [{ type: 'bar', measureMode: 'ytd' }, { type: 'bar', measureMode: 'cumulative' }, { type: 'pie' }, { type: 'kpi' }, { type: 'combo' }, { type: 'histogram' }, { type: 'heatmap' }, { type: 'pivot' }, { type: 'radar' }, null, undefined]) assert.strictEqual(data.supportsRefLine(tile), false, JSON.stringify(tile));

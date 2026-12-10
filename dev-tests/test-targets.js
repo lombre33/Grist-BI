@@ -167,7 +167,7 @@ function wiring(src) {
   ok(!/id="tile-target-agg"[\s\S]*?<option value="count"[\s\S]*?<\/select>/.test(index.slice(index.indexOf('id="tile-target-agg"'), index.indexOf('id="tile-target-dir-field"'))), 'jamais « Comptage » pour un objectif');
   ok(/id="tile-good-pct-label"/.test(index) && /id="tile-warn-pct-label"/.test(index), 'libellés de seuils retrouvables (ils changent avec le sens)');
   // readTileForm : écrit seulement ce qui diffère du défaut, valide les deux sens.
-  ok(/tileData\.targetAgg = hasTarget && targetColumn && targetAgg \? targetAgg : undefined/.test(main), 'targetAgg écrit seulement avec une colonne d’objectifs ET un choix');
+  ok(/tileData\.targetAgg = targetColumn && targetAgg \? targetAgg : undefined/.test(main), 'targetAgg écrit seulement avec une colonne d’objectifs ET un choix');
   ok(/tileData\.targetDir = hasTarget && targetDir === 'atMost' \? 'atMost' : undefined/.test(main), 'targetDir écrit seulement pour « ne pas dépasser »');
   ok(/const thresholdDefaults = GristBI\.data\.defaultThresholds\(targetDir\)/.test(main) && /goodPct !== thresholdDefaults\.good/.test(main) && /warnPct !== thresholdDefaults\.warn/.test(main), 'les seuils se comparent aux défauts DU SENS');
   ok(/tileForm\.error\.thresholdsMax/.test(main) && /goodPct > 0 && goodPct < warnPct/.test(main), 'validation des seuils d’une limite : 0 < vert < orange');
@@ -178,8 +178,8 @@ function wiring(src) {
   // Changement de sens : les seuils encore par défaut suivent, ceux que la personne a modifiés restent.
   ok(/targetDirSelect\.addEventListener\('change'/.test(main) && /Number\(goodPctInput\.value\) === before\.good && Number\(warnPctInput\.value\) === before\.warn/.test(main), 'le changement de sens échange les seuils seulement s’ils sont encore ceux par défaut');
   ok(/targetColumnSelect\.addEventListener\('change', updateFormFieldsForType\)/.test(main), 'choisir une colonne d’objectifs montre son agrégation');
-  ok(/targetAggField\.hidden = !\(\(isKpi \|\| isProgress\) && targetColumnSelect\.value\)/.test(main), 'agrégation visible seulement avec une colonne d’objectifs');
-  ok(/targetDirField\.hidden = !\(isKpi \|\| isProgress\)/.test(main), 'sens visible pour la carte KPI et la Progression seulement');
+  ok(/targetAggField\.hidden = !\(\(own \|\| columnKind\) && targetColumnSelect\.value\)/.test(main), 'agrégation visible seulement avec une colonne d’objectifs');
+  ok(/targetDirField\.hidden = thresholdsField\.hidden = !\(own \|\| \(colorShown && colorTargetCheckbox\.checked\)\)/.test(main), 'sens et seuils : la carte KPI et la Progression, ou des barres colorées selon l’objectif');
   ok(/goodPctLabel\.textContent = t\(atMostForm \? 'tileForm\.goodPctMax\.label' : 'tileForm\.goodPct\.label'\)/.test(main), 'libellés des seuils selon le sens');
   ok(/setTargetDirForm\('atLeast'\)/.test(main) && /targetAggSelect\.value = ''/.test(main), 'ouverture à neuf : défauts');
   // Rendu : la carte et la Progression lisent l'agrégation et le sens.
@@ -268,11 +268,11 @@ mutantData('export : colonne d\'écart absente', "header: ['Mesure', 'Valeur', '
 mutantData('sens inconnu lu comme « ne pas dépasser »', "return tile && tile.targetDir === 'atMost' ? 'atMost' : 'atLeast';", "return tile && tile.targetDir ? 'atMost' : 'atLeast';");
 
 mutantSource('formulaire : sens toujours écrit', 'main', "tileData.targetDir = hasTarget && targetDir === 'atMost' ? 'atMost' : undefined;", "tileData.targetDir = hasTarget ? targetDir : undefined;");
-mutantSource('formulaire : agrégation écrite sans colonne', 'main', "tileData.targetAgg = hasTarget && targetColumn && targetAgg ? targetAgg : undefined;", "tileData.targetAgg = hasTarget && targetAgg ? targetAgg : undefined;");
+mutantSource('formulaire : agrégation écrite sans colonne', 'main', "tileData.targetAgg = targetColumn && targetAgg ? targetAgg : undefined;", "tileData.targetAgg = targetAgg ? targetAgg : undefined;");
 mutantSource('formulaire : seuils comparés aux défauts d\'origine', 'main', 'goodPct !== thresholdDefaults.good', 'goodPct !== GristBI.data.DEFAULT_GOOD_PCT');
 mutantSource('formulaire : seuils d\'une limite non validés', 'main', "goodPct > 0 && goodPct < warnPct", "goodPct > warnPct");
 mutantSource('formulaire : seuils échangés même modifiés', 'main', 'Number(goodPctInput.value) === before.good && Number(warnPctInput.value) === before.warn', 'true');
-mutantSource('formulaire : agrégation toujours visible', 'main', "targetAggField.hidden = !((isKpi || isProgress) && targetColumnSelect.value);", "targetAggField.hidden = !(isKpi || isProgress);");
+mutantSource('formulaire : agrégation toujours visible', 'main', "targetAggField.hidden = !((own || columnKind) && targetColumnSelect.value);", "targetAggField.hidden = !(own || columnKind);");
 mutantSource('formulaire : choix de colonne sans mise à jour', 'main', "targetColumnSelect.addEventListener('change', updateFormFieldsForType);", '');
 mutantSource('formulaire : sens non relu à la modification', 'main', 'setTargetDirForm(tile.targetDir);', "setTargetDirForm('atLeast');");
 mutantSource('rendu KPI : cible agrégée comme la mesure', 'charts', 'computeAggregateSingle(rows, tile.targetColumn, targetAggOf(tile))', 'computeAggregateSingle(rows, tile.targetColumn, tile.aggFn)');

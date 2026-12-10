@@ -361,5 +361,5 @@
     return option;
   }
 
-  Object.assign(parts, { CATEGORICAL_PALETTE, setDuckDbThreshold, useDuckDb, bumpSeq, chartInstances, chartTheme, clamp, computeAggregateSingle, computeGroupBy, computePivot, computeScatterSplit, computeSeriesGroups, finalizeOption, fmtFor, getOrCreateChartInstance, isStale, liveTile, loadingInstances, measureText, numericGrid, renderSeq, trackLoading, trackPending, whenSettled });
+  Object.assign(parts, { CATEGORICAL_PALETTE, setDuckDbThreshold, useDuckDb, bumpSeq, chartInstances, chartTheme, clamp, computeAggregateSingle, computeGroupBy, computePivot, computeScatterSplit, computeSeriesGroups, cssVar, finalizeOption, fmtFor, getOrCreateChartInstance, isStale, liveTile, loadingInstances, measureText, numericGrid, renderSeq, trackLoading, trackPending, whenSettled });
 })(window);

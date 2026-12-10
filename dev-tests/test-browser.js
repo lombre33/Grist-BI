@@ -4234,6 +4234,288 @@ async function targetsScenario(browser, origin, { framed }) {
 }
 
 /**
+ * Objectifs et cibles, lot 2 (10/12/2026) : « Colonne d'objectifs » dans la ligne de repère d'un graphique (un trait par catégorie, agrégé par catégorie avec
+ * l'agrégation de l'objectif) et « Colorer les barres selon l'objectif ». Joué comme une personne : formulaire, VRAI clic sur « Ajouter », VRAI clic sur une barre.
+ *  - le formulaire : « Colonne d'objectifs » dans Ligne de repère, colonne et agrégation dans les Options avancées, case de couleur seulement avec UNE série
+ *    (pas avec une colonne de séries), sens et seuils seulement quand la case est cochée ;
+ *  - la tuile posée porte `refLine: 'column'`, `targetColumn`, `targetAgg: 'max'`, `colorByTarget: true` et AUCUN seuil écrit (ce sont les défauts) ;
+ *  - le graphique : série « Objectif » (un trait par barre, au bon endroit : un pixel lu dans l'image), barres colorées par niveau (jetons `--good` / `--caution` /
+ *    `--critical`), la catégorie sans objectif (cible vide) sans trait ni couleur, infobulle « Réel · Objectif · % de l'objectif » ;
+ *  - l'agrégation : sans `targetAgg` la cible recopiée sur 9 lignes est SOMMÉE (9 x), avec `max` elle est lue une fois ;
+ *  - un VRAI clic sur une barre pose le filtre croisé : les traits des autres catégories s'estompent, et une AUTRE tuile lit la cible des lignes filtrées ;
+ *  - barres horizontales (trait vertical) et courbe (escalier pointillé, trou là où il n'y a pas d'objectif, jamais de couleur) ;
+ *  - « Modifier » relit tous les champs.
+ */
+function targetBarsFixture() {
+  const table = salesTable();
+  const sums = {};
+  table.Region.forEach((r, i) => { sums[r] = (sums[r] || 0) + table.Montant[i]; });
+  const wanted = { Nord: 120, Sud: 75, Est: 40 }; // % de l'objectif voulus : vert, orange, rouge ; Ouest n'a PAS d'objectif (cellule vide)
+  const cible = {};
+  Object.keys(wanted).forEach((r) => { cible[r] = Math.round(sums[r] * 100 / wanted[r]); });
+  table.Cible = table.Region.map((r) => (r in cible ? cible[r] : null)); // la cible de la région, RECOPIÉE sur chacune de ses 9 lignes
+  return { fixture: { Ventes: table }, sums, cible, wanted };
+}
+
+async function targetBarsScenario(browser, origin, { framed }) {
+  const problems = [];
+  const verified = [];
+  const { fixture, sums, cible, wanted } = targetBarsFixture();
+  const context = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+  await context.addInitScript((f) => { window.__gristStubPreseed = f; }, fixture);
+  await context.addInitScript(() => {
+    document.addEventListener('securitypolicyviolation', (e) => { console.error('[CSP] ' + e.violatedDirective + ' bloqué : ' + (e.blockedURI || e.sample || '')); });
+  });
+  await context.route((u) => u.hostname !== '127.0.0.1', (route) => {
+    const u = new URL(route.request().url());
+    if (u.hostname === 'docs.getgrist.com' && u.pathname === '/grist-plugin-api.js') route.fulfill({ status: 200, contentType: 'text/javascript', body: gristApiBody() });
+    else { problems.push('requête vers un autre site : ' + u.origin + u.pathname); route.abort(); }
+  });
+  const page = await context.newPage();
+  page.on('console', (m) => { if (m.type() === 'error') problems.push('console : ' + m.text().slice(0, 240)); });
+  page.on('pageerror', (e) => problems.push('exception de page : ' + String(e.message || e).slice(0, 240)));
+  page.on('requestfailed', (r) => {
+    if (new URL(r.url()).hostname !== '127.0.0.1') return;
+    const text = (r.failure() && r.failure().errorText) || 'cause inconnue';
+    if (text !== 'net::ERR_ABORTED') problems.push('requête échouée : ' + r.url().replace(origin, '') + ' (' + text + ')');
+  });
+  page.on('response', (r) => { if (r.status() >= 400) problems.push('réponse ' + r.status() + ' : ' + r.url().replace(origin, '')); });
+  try {
+    await page.goto(origin + (framed ? '/__frame.html' : '/index.html'), { waitUntil: 'load' });
+    let frame = page.mainFrame();
+    if (framed) { await page.waitForSelector('#app'); frame = await (await page.$('#app')).contentFrame(); }
+    await frame.waitForFunction(() => window.GristBI && GristBI.store && GristBI.store.getState().rows.length > 0, null, { timeout: 25000 });
+    await frame.evaluate(() => { GristBI.i18n.setLang('fr'); if (document.body.dataset.mode !== 'edit') document.getElementById('mode-toggle').click(); });
+    const visible = (id) => frame.evaluate((i) => !document.getElementById(i).hidden, id);
+    const pickColumn = async (id, text) => { await frame.click('#' + id); await frame.press('#' + id, 'Control+A'); await frame.type('#' + id, text); await frame.press('#' + id, 'Enter'); };
+    const settle = async () => { await frame.evaluate(async () => { await GristBI.charts.whenSettled(); }); await frame.waitForTimeout(1300); };
+    // Ce que dessine une tuile : séries, couleurs des barres, objectifs, estompage, légende, lus dans l'option ECharts vivante.
+    const readChart = (id) => frame.evaluate((tileId) => {
+      const el = document.querySelector('.tile[data-tile-id="' + tileId + '"] .tile-chart');
+      const inst = el && echarts.getInstanceByDom(el);
+      if (!inst) return null;
+      const opt = inst.getOption();
+      const horizontal = !!(opt.yAxis && opt.yAxis[0] && opt.yAxis[0].type === 'category');
+      const axis = (horizontal ? opt.yAxis : opt.xAxis)[0];
+      const colorOf = (d) => (d && typeof d === 'object' && d.itemStyle && d.itemStyle.color) || null;
+      const opacityOf = (d) => (d && typeof d === 'object' && d.itemStyle && d.itemStyle.opacity != null ? d.itemStyle.opacity : 1);
+      const bars = opt.series[0];
+      const mark = opt.series.find((s) => s.name === 'Objectif') || null;
+      return {
+        categories: (axis.data || []).map(String), horizontal,
+        types: opt.series.map((s) => s.type + (s.step ? ':' + s.step : '')),
+        barColors: Array.isArray(bars.data) ? bars.data.map(colorOf) : [],
+        barOpacity: Array.isArray(bars.data) ? bars.data.map(opacityOf) : [],
+        markData: mark && Array.isArray(mark.data) ? mark.data.map((d) => (d && typeof d === 'object' && !Array.isArray(d) ? d.value : d)) : null,
+        markDashed: !!(mark && mark.lineStyle && mark.lineStyle.type === 'dashed'),
+        legend: (opt.legend && opt.legend[0] && opt.legend[0].data) || null,
+        tokens: ['--good', '--caution', '--critical'].map((k) => getComputedStyle(document.documentElement).getPropertyValue(k).trim().toLowerCase())
+      };
+    }, id);
+    const sameColor = (a, b) => !!a && !!b && String(a).trim().toLowerCase() === String(b).trim().toLowerCase();
+    const readForm = () => frame.evaluate(() => ({
+      refLine: document.getElementById('tile-refline').value,
+      column: document.getElementById('tile-target-column').value,
+      agg: document.getElementById('tile-target-agg').value,
+      color: document.getElementById('tile-color-target').checked,
+      dir: document.getElementById('tile-target-dir').value,
+      good: document.getElementById('tile-good-pct').value, warn: document.getElementById('tile-warn-pct').value
+    }));
+
+    // ---- Le formulaire --------------------------------------------------------------------------------------------------------------------------
+    await frame.evaluate(() => { GristBI.openTilePanel({ type: 'bar' }); });
+    await frame.waitForSelector('#tile-dimension', { state: 'visible', timeout: 8000 });
+    await pickColumn('tile-dimension', 'region');
+    await pickColumn('tile-measure', 'montant');
+    await frame.selectOption('#tile-agg', 'sum');
+    await frame.evaluate(() => { document.getElementById('tile-advanced').open = true; });
+    if (!(await visible('tile-refline-field'))) problems.push('formulaire : la ligne de repère est absente d\'un graphique en barres');
+    const options = await frame.evaluate(() => Array.from(document.getElementById('tile-refline').options).map((o) => o.value));
+    if (!options.includes('column')) problems.push('formulaire : « Colonne d\'objectifs » manque à la ligne de repère (' + options.join(',') + ')');
+    if (await visible('tile-target-column-field') || await visible('tile-color-target-field')) problems.push('formulaire : colonne d\'objectifs ou case de couleur visibles sans repère');
+    await frame.selectOption('#tile-refline', 'column');
+    if (!(await visible('tile-target-column-field'))) problems.push('formulaire : « Colonne d\'objectifs » ne montre pas le champ de la colonne');
+    if (await visible('tile-target-agg-field')) problems.push('formulaire : l\'agrégation de l\'objectif est visible avant le choix d\'une colonne');
+    if (!(await visible('tile-color-target-field'))) problems.push('formulaire : la case « Colorer les barres selon l\'objectif » est absente avec une seule série');
+    if (await visible('tile-target-dir-field') || await visible('tile-thresholds-field')) problems.push('formulaire : sens et seuils visibles alors que la case de couleur n\'est pas cochée');
+    await pickColumn('tile-target-column', 'cible');
+    if (!(await visible('tile-target-agg-field'))) problems.push('formulaire : l\'agrégation de l\'objectif reste masquée avec une colonne d\'objectifs');
+    await frame.selectOption('#tile-target-agg', 'max');
+    await frame.check('#tile-color-target');
+    if (!(await visible('tile-target-dir-field')) || !(await visible('tile-thresholds-field'))) problems.push('formulaire : cocher la couleur ne montre pas le sens et les seuils de l\'objectif');
+    const inSlot = await frame.evaluate(() => document.getElementById('tile-target-slot').contains(document.getElementById('tile-target-column')));
+    if (!inSlot) problems.push('formulaire : les champs d\'objectif ne sont pas déplacés dans les Options avancées pour un graphique');
+    // Avec une colonne de séries, la case de couleur disparaît (un graphique à plusieurs séries n'a pas de couleur de niveau).
+    await pickColumn('tile-series', 'produit');
+    if (await visible('tile-color-target-field')) problems.push('formulaire : la case de couleur reste visible avec une colonne de séries');
+    await frame.evaluate(() => { const s = document.getElementById('tile-series'); s.value = ''; s.dispatchEvent(new Event('change', { bubbles: true })); });
+    if (!(await visible('tile-color-target-field'))) problems.push('formulaire : la case de couleur ne revient pas quand la colonne de séries est vidée');
+    await frame.check('#tile-color-target');
+    verified.push('formulaire : « Colonne d\'objectifs » dans la ligne de repère, colonne et agrégation dans les Options avancées, case de couleur seulement avec une série unique, sens et seuils seulement une fois la case cochée');
+
+    // ---- Un VRAI clic pose la tuile ---------------------------------------------------------------------------------------------------------------
+    await frame.click('#submit-tile');
+    const added = await frame.waitForFunction(() => GristBI.store.getState().tiles.some((tl) => tl.type === 'bar'), null, { timeout: 8000 }).then(() => true, () => false);
+    if (!added) { problems.push('le graphique en barres n\'a pas été ajouté'); return { problems, verified }; }
+    const saved = await frame.evaluate(() => JSON.parse(JSON.stringify(GristBI.store.getState().tiles.find((tl) => tl.type === 'bar'))));
+    if (saved.refLine !== 'column' || saved.targetColumn !== 'Cible' || saved.targetAgg !== 'max' || saved.colorByTarget !== true) problems.push('tuile posée : ' + JSON.stringify(saved));
+    const extra = Object.keys(saved).filter((k) => ['goodPct', 'warnPct', 'targetDir', 'target', 'refValue'].includes(k));
+    if (extra.length) problems.push('tuile posée : champs écrits en trop « ' + extra.join() + ' » (seuils, sens et valeur ne s\'écrivent que s\'ils diffèrent du défaut)');
+    verified.push('un vrai clic pose la tuile avec refLine « column », targetColumn, targetAgg « max » et colorByTarget, sans seuil écrit');
+    await settle();
+
+    // ---- Le graphique : traits, couleurs, infobulle, pixel ---------------------------------------------------------------------------------------------
+    const first = await readChart(saved.id);
+    if (!first) { problems.push('graphique : aucune instance ECharts pour la tuile posée'); return { problems, verified }; }
+    if (first.types.join() !== 'bar,custom') problems.push('graphique : séries « ' + first.types.join() + ' » au lieu de « bar,custom »');
+    const index = Object.fromEntries(first.categories.map((c, i) => [c, i]));
+    const [good, caution, critical] = first.tokens;
+    const wantColor = { Nord: good, Sud: caution, Est: critical };
+    Object.keys(wantColor).forEach((r) => { if (!sameColor(first.barColors[index[r]], wantColor[r])) problems.push('couleurs : ' + r + ' à ~' + wanted[r] + ' % est « ' + first.barColors[index[r]] + ' » au lieu de « ' + wantColor[r] + ' »'); });
+    if (first.barColors[index.Ouest] && [good, caution, critical].some((c) => sameColor(first.barColors[index.Ouest], c))) problems.push('couleurs : Ouest (sans objectif) porte la couleur d\'un niveau : « ' + first.barColors[index.Ouest] + ' »');
+    if (!first.legend || first.legend.join() !== 'Objectif') problems.push('graphique : la légende d\'une série unique devrait dire « Objectif » : ' + JSON.stringify(first.legend));
+    const markFor = (chart) => chart.categories.map((c, i) => chart.markData && chart.markData.find((d) => Array.isArray(d) && d[0] === i));
+    const marks = markFor(first);
+    Object.keys(cible).forEach((r) => { const m = marks[index[r]]; if (!m || Math.abs(m[1] - cible[r]) > 0.5) problems.push('traits : ' + r + ' vaut ' + (m ? m[1] : 'absent') + ' au lieu de ' + cible[r] + ' (Max : la cible recopiée est lue UNE fois)'); });
+    if (marks[index.Ouest]) problems.push('traits : Ouest (cible vide) porte un trait à ' + marks[index.Ouest][1]);
+    verified.push('graphique : un trait par catégorie à la cible lue une fois (Max), barres vert / orange / rouge selon le niveau, aucune couleur ni trait pour la catégorie sans objectif, légende « Objectif »');
+
+    // L'infobulle dit le réel, l'objectif et le pourcentage : la couleur n'est jamais seule.
+    const tipText = async (category) => {
+      await frame.evaluate(({ id, i }) => {
+        const inst = echarts.getInstanceByDom(document.querySelector('.tile[data-tile-id="' + id + '"] .tile-chart'));
+        inst.dispatchAction({ type: 'showTip', seriesIndex: 0, dataIndex: i });
+      }, { id: saved.id, i: index[category] });
+      await frame.waitForTimeout(400);
+      return frame.evaluate((id) => document.querySelector('.tile[data-tile-id="' + id + '"] .tile-chart').innerText.replace(/\s+/g, ' '), saved.id);
+    };
+    for (const r of ['Nord', 'Sud', 'Est']) {
+      const text = await tipText(r);
+      const pct = (text.match(/(\d+(?:[.,]\d+)?)\s*%\s*de l/) || [])[1];
+      if (!/Réel/.test(text) || !/Objectif/.test(text) || pct == null || Math.abs(parseFloat(pct.replace(',', '.')) - wanted[r]) > 1.5) problems.push('infobulle : ' + r + ' devrait dire « Réel », « Objectif » et ~' + wanted[r] + ' % de l\'objectif : « ' + text.slice(0, 160) + ' »');
+    }
+    const ouestTip = await tipText('Ouest');
+    if (/Objectif/.test(ouestTip.replace('Objectif', '')) && /% de l/.test(ouestTip)) problems.push('infobulle : Ouest (sans objectif) affiche un pourcentage : « ' + ouestTip.slice(0, 160) + ' »');
+    await frame.evaluate((id) => { echarts.getInstanceByDom(document.querySelector('.tile[data-tile-id="' + id + '"] .tile-chart')).dispatchAction({ type: 'hideTip' }); }, saved.id);
+    verified.push('infobulle : « Réel », « Objectif » et le pourcentage de l\'objectif pour chaque catégorie qui en a un');
+
+    // Le trait est vraiment DESSINÉ à la hauteur de la cible : un pixel foncé de l'image du graphique à (catégorie, cible), clair juste à côté.
+    const strokeAt = (id, category, target, horizontal) => frame.evaluate(async ({ id: tileId, category: cat, target: val, horizontal: h }) => {
+      const inst = echarts.getInstanceByDom(document.querySelector('.tile[data-tile-id="' + tileId + '"] .tile-chart'));
+      const [x, y] = inst.convertToPixel({ xAxisIndex: 0, yAxisIndex: 0 }, h ? [val, cat] : [cat, val]);
+      const url = inst.getDataURL({ pixelRatio: 1, backgroundColor: '#ffffff' });
+      const img = new Image(); img.src = url; await img.decode();
+      const canvas = document.createElement('canvas'); canvas.width = img.width; canvas.height = img.height;
+      const ctx = canvas.getContext('2d', { willReadFrequently: true }); ctx.drawImage(img, 0, 0);
+      const lum = (px, py) => { const d = ctx.getImageData(Math.round(px), Math.round(py), 1, 1).data; return 0.2126 * d[0] + 0.7152 * d[1] + 0.0722 * d[2]; };
+      let darkest = 255;
+      for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) darkest = Math.min(darkest, lum(x + dx, y + dy));
+      // Un point 9 px plus loin le long de la direction de la valeur (au-dessus de la cible pour des barres verticales) est ou le fond de la barre ou le fond blanc, jamais le trait.
+      const aside = h ? lum(x + 9, y) : lum(x, y - 9);
+      return { x: Math.round(x), y: Math.round(y), darkest: Math.round(darkest), aside: Math.round(aside) };
+    }, { id, category, target, horizontal });
+    const stroke = await strokeAt(saved.id, 'Nord', cible.Nord, false);
+    if (stroke.darkest > 90) problems.push('pixel : aucun trait sombre au point (Nord, ' + cible.Nord + ') = (' + stroke.x + ', ' + stroke.y + ') : le plus sombre vaut ' + stroke.darkest);
+    verified.push('pixel : le trait de Nord est dessiné au point (catégorie, cible) du graphique (luminance ' + stroke.darkest + ')');
+
+    // ---- L'agrégation : sans `targetAgg` la cible recopiée est sommée ----------------------------------------------------------------------------------
+    await frame.evaluate(() => GristBI.store.addTile({ id: 'bars-somme', type: 'bar', title: 'Sans agrégation', dimension: 'Region', measure: 'Montant', aggFn: 'sum', refLine: 'column', targetColumn: 'Cible' }));
+    await settle();
+    const sumChart = await readChart('bars-somme');
+    const sumMarks = markFor(sumChart);
+    if (!sumMarks[index.Nord] || Math.abs(sumMarks[index.Nord][1] - cible.Nord * 9) > 1) problems.push('agrégation : sans targetAgg le trait de Nord vaut ' + (sumMarks[index.Nord] ? sumMarks[index.Nord][1] : 'absent') + ' au lieu de ' + (cible.Nord * 9) + ' (9 lignes sommées, comme avant ce lot)');
+    if (sumChart.barColors.some((c) => c)) problems.push('couleurs : une tuile sans colorByTarget a des barres colorées par niveau');
+    // Un objectif très au-dessus des barres reste DANS le cadre : l'axe des valeurs s'étend jusqu'à lui.
+    const axisTop = await frame.evaluate(() => {
+      const inst = echarts.getInstanceByDom(document.querySelector('.tile[data-tile-id="bars-somme"] .tile-chart'));
+      return inst.getModel().getComponent('yAxis', 0).axis.scale.getExtent()[1];
+    });
+    if (!(axisTop >= cible.Est * 9)) problems.push('cadre : l\'axe des valeurs s\'arrête à ' + axisTop + ' alors que le trait d\'Est est à ' + (cible.Est * 9) + ' (hors cadre)');
+    verified.push('agrégation : sans targetAgg la cible recopiée est sommée (9 x), avec Max elle est lue une fois ; sans colorByTarget aucune barre n\'est colorée');
+
+    // ---- Un VRAI clic sur une barre : filtre croisé, traits estompés, autre tuile qui lit les lignes filtrées -------------------------------------------
+    await frame.evaluate(() => GristBI.store.addTile({ id: 'bars-produit', type: 'bar', title: 'Par produit', dimension: 'Produit', measure: 'Montant', aggFn: 'sum', refLine: 'column', targetColumn: 'Cible', targetAgg: 'max' }));
+    await settle();
+    const before = markFor(await readChart('bars-produit')).map((m) => m && m[1]);
+    const maxCible = Math.max(...Object.values(cible));
+    if (before.some((v) => v == null || Math.abs(v - maxCible) > 0.5)) problems.push('suit les filtres : sans filtre, la cible par produit devrait être le max de toutes les régions (' + maxCible + ') : ' + JSON.stringify(before));
+    const sudPoint = await frame.evaluate(({ id, value }) => {
+      const inst = echarts.getInstanceByDom(document.querySelector('.tile[data-tile-id="' + id + '"] .tile-chart'));
+      const [x, y] = inst.convertToPixel({ xAxisIndex: 0, yAxisIndex: 0 }, ['Sud', value]);
+      return { x, y };
+    }, { id: saved.id, value: sums.Sud / 2 });
+    await frame.click('.tile[data-tile-id="' + saved.id + '"] .tile-chart', { position: sudPoint });
+    const filtered = await frame.waitForFunction(() => GristBI.store.getState().activeFilters.some((f) => f.column === 'Region' && f.value === 'Sud'), null, { timeout: 5000 }).then(() => true, () => false);
+    if (!filtered) problems.push('clic : un vrai clic sur la barre de Sud n\'a pas posé le filtre croisé');
+    await settle();
+    const dimmed = await readChart(saved.id);
+    const markOpacity = await frame.evaluate((id) => {
+      const inst = echarts.getInstanceByDom(document.querySelector('.tile[data-tile-id="' + id + '"] .tile-chart'));
+      const mark = inst.getOption().series.find((s) => s.name === 'Objectif');
+      return mark.data.map((d) => (Array.isArray(d) ? [d[0], d[2]] : null)).filter(Boolean);
+    }, saved.id);
+    markOpacity.forEach(([i, o]) => {
+      const want = i === index.Sud ? 1 : 0.3;
+      if (Math.abs(o - want) > 0.01) problems.push('estompage : le trait de ' + dimmed.categories[i] + ' a l\'opacité ' + o + ' au lieu de ' + want + ' après le filtre sur Sud');
+    });
+    dimmed.barOpacity.forEach((o, i) => { const want = i === index.Sud ? 1 : 0.3; if (Math.abs(o - want) > 0.01) problems.push('estompage : la barre de ' + dimmed.categories[i] + ' a l\'opacité ' + o + ' au lieu de ' + want); });
+    const after = markFor(await readChart('bars-produit')).map((m) => m && m[1]);
+    if (after.some((v) => v == null || Math.abs(v - cible.Sud) > 0.5)) problems.push('suit les filtres : après le filtre sur Sud la cible par produit devrait valoir ' + cible.Sud + ' : ' + JSON.stringify(after));
+    verified.push('un vrai clic sur Sud pose le filtre croisé : barres et traits des autres catégories estompés, la tuile voisine lit la cible des seules lignes de Sud');
+    await frame.evaluate(() => GristBI.store.clearFilter());
+
+    // ---- Barres horizontales : le trait devient vertical -----------------------------------------------------------------------------------------------
+    await frame.evaluate((id) => GristBI.store.updateTile(id, { horizontal: true }), saved.id);
+    await settle();
+    const horiz = await readChart(saved.id);
+    const nordIdx = horiz.categories.indexOf('Nord');
+    if (!horiz.horizontal || horiz.types.join() !== 'bar,custom') problems.push('horizontal : séries « ' + horiz.types.join() + ' », horizontal ' + horiz.horizontal);
+    const hStroke = await strokeAt(saved.id, 'Nord', cible.Nord, true);
+    if (hStroke.darkest > 90) problems.push('horizontal : aucun trait sombre au point (cible ' + cible.Nord + ', Nord) = (' + hStroke.x + ', ' + hStroke.y + ') : luminance ' + hStroke.darkest);
+    if (nordIdx < 0) problems.push('horizontal : Nord absent des catégories');
+    await frame.evaluate((id) => GristBI.store.updateTile(id, { horizontal: undefined }), saved.id);
+    await settle();
+    verified.push('barres horizontales : le trait d\'objectif est vertical, à la cible, au bon endroit');
+
+    // ---- Courbe : escalier pointillé, trou sans objectif, jamais de couleur ----------------------------------------------------------------------------
+    await frame.evaluate(() => GristBI.store.addTile({ id: 'ligne-cible', type: 'line', title: 'Courbe', dimension: 'Region', measure: 'Montant', aggFn: 'sum', refLine: 'column', targetColumn: 'Cible', targetAgg: 'max' }));
+    await settle();
+    const line = await readChart('ligne-cible');
+    if (line.types.join() !== 'line,line:middle') problems.push('courbe : séries « ' + line.types.join() + ' » au lieu de « line,line:middle »');
+    if (!line.markDashed) problems.push('courbe : l\'escalier d\'objectif n\'est pas pointillé');
+    const lineMarks = line.categories.map((c, i) => line.markData && line.markData[i]);
+    Object.keys(cible).forEach((r) => { const v = lineMarks[line.categories.indexOf(r)]; if (v == null || Math.abs(v - cible[r]) > 0.5) problems.push('courbe : le palier de ' + r + ' vaut ' + v + ' au lieu de ' + cible[r]); });
+    if (lineMarks[line.categories.indexOf('Ouest')] != null) problems.push('courbe : Ouest (sans objectif) a un palier : ' + lineMarks[line.categories.indexOf('Ouest')]);
+    if (line.barColors.some((c) => c)) problems.push('courbe : des points sont colorés par niveau (la couleur est réservée aux barres)');
+    verified.push('courbe : escalier pointillé aux cibles de chaque catégorie, trou (jamais 0) là où il n\'y en a pas, aucune couleur de niveau');
+
+    // ---- « Modifier » relit les champs -----------------------------------------------------------------------------------------------------------------
+    await frame.evaluate((id) => { GristBI.mainParts.startEditTile(GristBI.store.getState().tiles.find((tl) => tl.id === id)); }, saved.id);
+    await frame.waitForSelector('#tile-target-column', { state: 'attached', timeout: 8000 });
+    await frame.waitForTimeout(400);
+    await frame.evaluate(() => { document.getElementById('tile-advanced').open = true; });
+    const reread = await readForm();
+    if (reread.refLine !== 'column' || reread.column !== 'Cible' || reread.agg !== 'max' || !reread.color || reread.dir !== 'atLeast' || reread.good !== '90' || reread.warn !== '60') problems.push('Modifier : le formulaire relit ' + JSON.stringify(reread));
+    if (!(await visible('tile-target-dir-field'))) problems.push('Modifier : le sens de l\'objectif est masqué alors que la tuile est colorée');
+    await frame.evaluate(() => { GristBI.closeTilePanel(false); });
+    // Une tuile d'avant ce lot (barres à valeur fixe) s'ouvre sans colonne d'objectifs ni couleur.
+    await frame.evaluate(() => GristBI.store.addTile({ id: 'ancienne', type: 'bar', dimension: 'Region', measure: 'Montant', aggFn: 'sum', refLine: 'value', refValue: 5000 }));
+    await frame.evaluate(() => { GristBI.mainParts.startEditTile(GristBI.store.getState().tiles.find((tl) => tl.id === 'ancienne')); });
+    await frame.waitForSelector('#tile-refline', { state: 'attached', timeout: 8000 });
+    await frame.waitForTimeout(400);
+    const old = await readForm();
+    if (old.refLine !== 'value' || old.column !== '' || old.color) problems.push('Modifier (tuile d\'avant ce lot) : le formulaire relit ' + JSON.stringify(old));
+    await frame.evaluate(() => { GristBI.closeTilePanel(false); });
+    verified.push('« Modifier » relit repère, colonne, agrégation, couleur, sens et seuils ; une tuile d\'avant ce lot s\'ouvre sans objectif');
+  } catch (e) {
+    problems.push('exception du scénario : ' + String(e && e.message || e).split('\n')[0]);
+  } finally {
+    await context.close();
+  }
+  return { problems, verified };
+}
+
+/**
  * Thème et couleurs (lot 3 de « Aligner l'habillage sur GFS », 03/12/2026) : les deux choix PERSONNELS de Réglages (Automatique / Clair / Sombre ; Grist Factory / Grist),
  * rejoués avec de vrais clics sur les vrais radios, puis la MATRICE des priorités face aux trois thèmes de Grist (`dev-tests/fixtures/grist-themes.json`, relevés dans
  * grist-static 0.1.6 ; ce que grist-plugin-api.js pose sur <html> est posé À LA MAIN comme il le fait : le faux Grist du dépôt ne le fait pas), et le contraste (4,5:1)
@@ -4943,6 +5225,12 @@ async function appearanceHostedScenario(browser, origin) {
       report('objectifs et cibles (cadre isolé)', await targetsScenario(browser, origin, { framed: true }), { violations: 'aucune erreur de console' });
       await browser.close(); server.close(); process.exit(failed ? 1 : 0);
     }
+    // `TEST_BROWSER_ONLY=targetbars` : seulement les traits et barres colorées d'objectif (lot 2 de l'étude du 19/11/2026). Jamais pour fusionner.
+    if (process.env.TEST_BROWSER_ONLY === 'targetbars') {
+      report('objectifs sur les graphiques (page directe)', await targetBarsScenario(browser, origin, { framed: false }), { violations: 'aucune erreur de console' });
+      report('objectifs sur les graphiques (cadre isolé)', await targetBarsScenario(browser, origin, { framed: true }), { violations: 'aucune erreur de console' });
+      await browser.close(); server.close(); process.exit(failed ? 1 : 0);
+    }
     // `TEST_BROWSER_ONLY=mode` : seulement le mode de couleur unique (consigne GFS 035), pour travailler son étape. Jamais pour fusionner.
     if (process.env.TEST_BROWSER_ONLY === 'mode') {
       report('un seul mode de couleur (page directe)', await modeScenario(browser, origin, { framed: false }), { violations: 'aucune erreur de console' });
@@ -5043,6 +5331,9 @@ async function appearanceHostedScenario(browser, origin) {
     // Objectifs et cibles (lot 1 de l'étude du 19/11/2026) : agrégation de la cible, sens, écart, place dans les cinq dispositions.
     report('objectifs et cibles (page directe) : vrais gestes, Max et « ne pas dépasser », écart, cinq dispositions', await targetsScenario(browser, origin, { framed: false }), { violations: 'aucune erreur de console' });
     report('objectifs et cibles (cadre isolé)', await targetsScenario(browser, origin, { framed: true }), { violations: 'aucune erreur de console' });
+    // Objectifs et cibles, lot 2 : un trait d'objectif par catégorie et des barres colorées selon leur niveau, de la saisie au clic sur une barre.
+    report('objectifs sur les graphiques (page directe) : vrais gestes, traits, couleurs, infobulle, pixel, filtre croisé, horizontal, courbe', await targetBarsScenario(browser, origin, { framed: false }), { violations: 'aucune erreur de console' });
+    report('objectifs sur les graphiques (cadre isolé)', await targetBarsScenario(browser, origin, { framed: true }), { violations: 'aucune erreur de console' });
     // L'export Excel, rouvert pour la bêta (10/12/2026) : vrai clic, vrai téléchargement, classeur relu avec le vrai ExcelJS.
     report('export Excel (page directe) : vrai clic, téléchargement, 2 onglets, images, tableaux nommés', await excelScenario(browser, origin, { framed: false }), { violations: 'aucune erreur de console' });
     report('export Excel (cadre isolé, allow-downloads) : même classeur', await excelScenario(browser, origin, { framed: true }), { violations: 'aucune erreur de console' });

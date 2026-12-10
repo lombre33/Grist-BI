@@ -24,6 +24,8 @@ const CHAMPS_AGREGAT = ['aggFn', 'aggFnY', 'aggFnSize'];
 const CHAMPS_BOOLEENS = [
   'horizontal', 'areaFill', 'stacked', 'stackPercent', 'smallMultiples', 'valueLabels', 'donut', 'showPct', 'pivotHeat', 'kpiSparkline', 'wordCloudSplit',
   'drillCrossFilter', 'radarCompareAverage',
+  // `colorByTarget` (Grist BI, 10/12/2026) : colorer les barres selon l'objectif (vert / orange / rouge) ; un aspect, jamais une donnée.
+  'colorByTarget',
   // `total` (nouveau) : une dernière marche de cascade qui va de zéro au cumul final.
   'total',
 ];
