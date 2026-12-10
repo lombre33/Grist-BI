@@ -69,6 +69,8 @@ const barres = (extra = {}) => ({ type: 'bar', dimension: 'Region', measure: 'Mo
       null, {}, { decimals: 2 }, { decimals: 1, maxDecimals: 3 }, { maxDecimals: 4 }, { numMode: 'currency', currency: 'USD' }, { numMode: 'currency' }, { numMode: 'currency', currency: 'EUR', decimals: 0 },
       { numMode: 'percent' }, { numMode: 'percent', decimals: 1 }, { numMode: 'scientific' }, { numMode: 'scientific', decimals: 2 }, { decimals: 2, numSign: 'parens' }, { numMode: 'decimal' },
     ];
+    // Des échelles d'entiers (années, 0-100, bornes à quatre chiffres, négatives), tout juste au seuil, à décimales, trop larges, avec des bornes absentes ou en texte.
+    const ECHELLES = [[1990, 2010], [0, 100], [-50, 50], [0, 9999], [0, 10000], [0.5, 12], [0, 1234.5], [100000, 200000], [null, 5], ['3', '40'], [2010, 2010]];
     let compares = 0;
     for (const langue of ['fr', 'en']) {
       for (const reglage of reglages) {
@@ -82,6 +84,17 @@ const barres = (extra = {}) => ({ type: 'bar', dimension: 'Region', measure: 'Mo
             for (const nom of ['format', 'axis', 'percent']) {
               assert.strictEqual(obtenu[nom](v), nom === 'format' && v === 12n ? attendu[nom](v) : attendu[nom](v), `${nom}(${String(v)}) ${langue} ${JSON.stringify(reglage)} ${JSON.stringify(f)}`);
               compares += 1;
+            }
+          }
+          // Les libellés d'une échelle de classes (histogramme) : mêmes règles que `forScale` de js/format.js (entiers de moins de 5 chiffres en toutes lettres, jamais « 2 010 »).
+          for (const [bas, haut] of ECHELLES) {
+            const a = attendu.forScale(bas, haut);
+            const o = obtenu.forScale(bas, haut);
+            for (const v of valeurs) {
+              for (const nom of ['format', 'axis']) {
+                assert.strictEqual(o[nom](v), a[nom](v), `forScale(${bas}, ${haut}).${nom}(${String(v)}) ${langue} ${JSON.stringify(reglage)} ${JSON.stringify(f)}`);
+                compares += 1;
+              }
             }
           }
         }
@@ -291,7 +304,7 @@ const barres = (extra = {}) => ({ type: 'bar', dimension: 'Region', measure: 'Mo
   {
     const echarts = fauxEcharts();
     const g = m.creerGraphique({ echarts, langue: 'fr', theme: { texte: '#ffffff', texteDiscret: '#aaaaaa', fond: '#000000', grille: '#333333' } });
-    assert.deepStrictEqual(g.formes, ['bar', 'line', 'pie', 'scatter', 'combo', 'funnel', 'waterfall']);
+    assert.deepStrictEqual(g.formes, ['bar', 'line', 'pie', 'scatter', 'combo', 'funnel', 'waterfall', 'histogram']);
     const element = fauxElement();
     const toiles = element.canvases.slice();
     const r = g.image(barres(), source(), { largeur: 480, hauteur: 300, ratio: 3, element });
@@ -473,7 +486,7 @@ const barres = (extra = {}) => ({ type: 'bar', dimension: 'Region', measure: 'Mo
     assert.strictEqual(office(barres(), { lignes: beaucoup }).modele.categories.length, 3000);
     // Sans équivalent Office : image seule ; pas encore dessiné : dessin ; refus du plan sinon.
     for (const forme of ['treemap', 'sunburst', 'sankey', 'calendar', 'gantt', 'wordcloud', 'kpi', 'gauge', 'progress', 'pivot', 'heatmap', 'table', 'text', 'box']) assert.deepStrictEqual(office({ type: forme }), { ok: false, raison: 'image-seule' }, forme);
-    for (const forme of ['radar', 'histogram']) assert.strictEqual(office({ type: forme }).raison, 'dessin', forme);
+    for (const forme of ['radar']) assert.strictEqual(office({ type: forme }).raison, 'dessin', forme);
     assert.strictEqual(office(barres(), source([])).raison, 'vide');
     assert.strictEqual(office(barres({ dimension: 'Zzz' })).raison, 'colonne');
     assert.strictEqual(office({ v: 1, type: 'bar' }).raison, 'v1');

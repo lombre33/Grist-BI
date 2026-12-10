@@ -107,6 +107,31 @@ function formaterPositif(st, a) {
   return intl(st.locale, { minimumFractionDigits: st.minFD, maximumFractionDigits: st.maxFD }).format(n);
 }
 
+// Une échelle d'ENTIERS de moins de 5 chiffres (des années, une colonne entière) s'écrit en toutes lettres : « 2010 » n'est jamais « 2 010 » ni « 2,01 k ». Décidé sur l'échelle entière (ses deux bouts),
+// jamais valeur par valeur : sur un même axe, « 1000 » à côté de « 1,5 k » se lirait comme deux unités différentes.
+const ECHELLE_ENTIERE_SOUS = 10000;
+function echelleEntiere(bas, haut) {
+  const b = nombre(bas);
+  const h = nombre(haut);
+  return b !== null && h !== null && Number.isInteger(b) && Number.isInteger(h) && Math.max(Math.abs(b), Math.abs(h)) < ECHELLE_ENTIERE_SOUS;
+}
+
+// Les libellés d'une ÉCHELLE connue de `bas` à `haut` (bornes de classes d'un histogramme) : ceux de `axis` et `format`, sauf pour une échelle entière de moins de 5 chiffres. Un pourcentage, une devise ou
+// des décimales choisies gardent leur format ; un non-entier garde `axis`. Même règle que `forScale` de `js/format.js`.
+function echelle(st, base, bas, haut) {
+  if (st.kind === 'percent' || !echelleEntiere(bas, haut)) return base;
+  const entier = (n) => intl(st.locale, { useGrouping: false, maximumFractionDigits: 0 }).format(n === 0 ? 0 : n);
+  const formatSimple = st.kind === 'decimal' && st.notation === 'standard' && st.useAuto && !st.parens;
+  return {
+    axis: (valeur) => { const n = nombre(valeur); return n !== null && Number.isInteger(n) ? entier(n) : base.axis(valeur); },
+    format: (valeur) => {
+      const n = nombre(valeur);
+      if (!formatSimple || n === null || Math.abs(n) < 1000) return base.format(valeur);
+      return intl(st.locale, { useGrouping: false, ...optionsAuto(n) }).format(propre(n));
+    },
+  };
+}
+
 // Les trois formateurs d'un style. `format` : la valeur complète (`''` sans valeur : l'appelant choisit son tiret) ; `axis` : compact, 3 chiffres significatifs, jamais deux graduations voisines
 // identiques ; `percent` : une variation DÉJÀ en pour cent (1,5 veut dire 1,5 %).
 export function creerFormateur(st) {
@@ -129,7 +154,7 @@ export function creerFormateur(st) {
     const n = nombre(valeur);
     return n === null ? '' : intl(st.locale, { style: 'percent', maximumFractionDigits: 1 }).format(propre(n) / 100);
   };
-  return { format, axis, percent, style: st };
+  return { format, axis, percent, forScale: (bas, haut) => echelle(st, { format, axis }, bas, haut), style: st };
 }
 
 // Le formateur de la valeur d'une colonne (`colonneId`) pour une définition : un comptage n'est la valeur d'AUCUNE colonne, il n'a jamais le format de celle-ci.

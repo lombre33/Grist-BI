@@ -9,6 +9,8 @@
  *    cumulée tombe sur 100 exactement, « aucun » est refusé, pas de modèle Office (`image-seule`), le clic rend les lignes de la catégorie quelle que soit la série.
  *  - entonnoir (`funnel`) : le même agrégat que le camembert, l'ordre des étapes est celui des données (ou du tri choisi), jamais celui d'ECharts ; libellés à droite sur deux lignes, infobulle avec la part de la 1re
  *    étape (noms échappés), traits entre les étapes aux couleurs du thème, pas de modèle Office.
+ *  - histogramme (`histogram`) : les classes, leur pas, leur total et leurs lignes sont celles de js/data.js (`histogramBins`, `histogramFilter`) sur dix jeux de données et treize nombres de classes voulus ; libellés d'échelle
+ *    entière (jamais « 2 010 »), comptage sans le format de la colonne, pluriel de la langue, refus `vide` quand aucune valeur n'est numérique, clic avec la plage à poser en filtre, modèle Office.
  * `node dev-tests/test-graphique-formes.js`
  */
 'use strict';
@@ -574,6 +576,179 @@ const nuage = (extra = {}) => ({ type: 'scatter', dimension: 'Produit', measure:
     ]);
     assert.deepStrictEqual(g.modeleOffice(cascade(), source()), { ok: false, raison: 'image-seule' });
     console.log('OK cascade — séries de Grist BI sur 5 définitions, marches calculées à la main, cumul sous zéro réparti de part et d\'autre, total, infobulle (échappée), refus, volume, clic');
+  }
+
+  // --- Histogramme -----------------------------------------------------------------------------------------------------------------
+  {
+    const blanc = (texteLu) => texteLu.replace(/\s/g, ' ');
+    const histo = (extra = {}) => ({ type: 'histogram', measure: 'Prix', ...extra });
+    const plan = (def, src = source(), langue = 'fr') => { const p = preparer(def, src, langue); assert.strictEqual(p.ok, true, JSON.stringify(p)); return p; };
+    const option = (def, src = source(), langue = 'fr', taille = { largeur: 480, hauteur: 300 }) => construireOption(plan(def, src, langue), { theme: THEME_CLAIR, ...taille, animer: true });
+    const { calculerHistogramme, pasRond, nombreDeCellule, rangsDeLaClasse } = await charger('serie-histogramme.js');
+    const lignesDe = (valeurs, colonne = 'Prix') => valeurs.map((v, i) => ({ id: i + 1, [colonne]: v }));
+    let rang = 12345;
+    const alea = () => { rang = (rang * 1103515245 + 12345) % 2147483648; return rang / 2147483648; };
+    const jeux = {
+      annees: Array.from({ length: 200 }, (_, i) => 1990 + ((i * 7) % 35)),
+      decimales: Array.from({ length: 60 }, (_, i) => Math.round((0.1 + i * 0.05) * 100) / 100).concat([0.1 + 0.2, 0.3, 0.30000000000000004]),
+      une_valeur: [7, 7, 7, 7],
+      deux_valeurs: [3, 9],
+      negatives: Array.from({ length: 101 }, (_, i) => i - 50),
+      sales: [5, 12, null, '', true, false, 'abc', '12', 30n, NaN, Infinity, 7.5, undefined, 44, 'x1', 18],
+      grands: Array.from({ length: 80 }, (_, i) => 1e6 + i * 98765),
+      minuscules: Array.from({ length: 40 }, (_, i) => 0.0001 + i * 0.00002),
+      hasard: Array.from({ length: 500 }, () => Math.round(alea() * 1000) / 10),
+      entiers_serres: Array.from({ length: 50 }, (_, i) => i % 4),
+    };
+    // Les classes sont EXACTEMENT celles de Grist BI (histogramBins) : bornes, comptes, pas, total, valeurs laissées de côté ; avec un nombre de classes demandé ou non.
+    let compares = 0;
+    for (const [nom, valeurs] of Object.entries(jeux)) {
+      for (const demande of [undefined, 2, 5, 7, 20, 60, 100, 'abc', 1, 0, '8', 3.6, -4]) {
+        const lignes = lignesDe(valeurs);
+        const attendu = data.histogramBins(lignes, lignes, 'Prix', demande);
+        const lu = calculerHistogramme({ measure: 'Prix', bins: demande }, lignes);
+        // Mêmes classes, au bruit de flottant près sur la dernière borne (le module l'étend au maximum des données : voir serie-histogramme.js).
+        const proche = (a, b) => a === b || Math.abs(a - b) <= 1e-12 * Math.max(1, Math.abs(a), Math.abs(b));
+        assert.strictEqual(lu.classes.length, attendu.bins.length, `${nom} bins=${String(demande)} : le nombre de classes`);
+        lu.classes.forEach((c, i) => {
+          const b = attendu.bins[i];
+          assert.ok(proche(c.lo, b.lo) && proche(c.hi, b.hi) && c.count === b.count && c.last === b.last, `${nom} bins=${String(demande)} classe ${i} : ${JSON.stringify(c)} contre ${JSON.stringify(b)}`);
+          if (i > 0 && i < lu.classes.length - 1) assert.deepStrictEqual(c, b, `${nom} classe ${i} : les classes du milieu sont exactement celles de Grist BI`);
+        });
+        assert.deepStrictEqual([lu.pas, lu.total, lu.ignorees], [attendu.step, attendu.total, attendu.ignored], `${nom} bins=${String(demande)} : pas, total, ignorées`);
+        compares += 1;
+        // Les lignes d'une classe sont celles que son filtre de plage retient, et leur nombre est son compte.
+        lu.classes.forEach((classe, i) => {
+          const filtre = data.histogramFilter(classe);
+          // (Le filtre de plage de Grist BI laisse passer un booléen que son histogramme ignore : les lignes du module suivent les comptes, un booléen n'est jamais dans une classe.)
+          const voulues = lignes.map((l, r) => (nombreDeCellule(l.Prix) !== null && data.matchesFilter(l.Prix, filtre) ? r : -1)).filter((r) => r >= 0);
+          assert.deepStrictEqual(rangsDeLaClasse(lignes, 'Prix', classe), voulues, `${nom} classe ${i} : mêmes lignes que le filtre de plage`);
+          assert.strictEqual(voulues.length, classe.count, `${nom} classe ${i} : compte = lignes`);
+        });
+      }
+    }
+    // Propriété : sur 300 jeux au hasard (décimales, entiers, négatifs, échelles minuscules et énormes), les comptes ne perdent aucune ligne, et les lignes de chaque classe sont exactement son compte.
+    for (let essai = 0; essai < 300; essai += 1) {
+      const echelle = [1e-4, 1, 1, 10, 1e6][essai % 5];
+      const decimales = [0, 2, 4, 7][essai % 4];
+      const brutes = Array.from({ length: 5 + Math.floor(alea() * 80) }, () => Math.round((alea() - 0.3) * 1000 * echelle * Math.pow(10, decimales)) / Math.pow(10, decimales));
+      const lignes = lignesDe(brutes);
+      const lu = calculerHistogramme({ measure: 'Prix', bins: [undefined, 3, 12, 60][essai % 4] }, lignes);
+      assert.strictEqual(lu.classes.reduce((a, c) => a + c.count, 0), brutes.length, `essai ${essai} : aucune ligne perdue`);
+      const vues = new Set();
+      lu.classes.forEach((classe, i) => {
+        const rangs = rangsDeLaClasse(lignes, 'Prix', classe);
+        assert.strictEqual(rangs.length, classe.count, `essai ${essai} classe ${i} : compte = lignes (${JSON.stringify(classe)})`);
+        rangs.forEach((r) => { assert.ok(!vues.has(r), `essai ${essai} : la ligne ${r} est dans deux classes`); vues.add(r); });
+      });
+      assert.strictEqual(vues.size, brutes.length, `essai ${essai} : toute ligne est dans une classe`);
+    }
+    // Le bruit de flottant du maximum (0,0001 + 39 x 0,00002 = 0,0008800000000000001) ne fait pas sortir une ligne de sa classe : la dernière borne englobe le maximum.
+    const bruit = lignesDe(jeux.minuscules);
+    const classeFinale = calculerHistogramme({ measure: 'Prix', bins: 60 }, bruit).classes.slice(-1)[0];
+    assert.ok(classeFinale.hi >= Math.max(...jeux.minuscules) && rangsDeLaClasse(bruit, 'Prix', classeFinale).length === classeFinale.count);
+    // Le pas rond de Grist BI.
+    for (const brut of [0, -1, NaN, Infinity, 0.0003, 0.07, 1, 1.4, 1.5, 2.9, 3, 6.9, 7, 13, 250, 8e5]) assert.strictEqual(pasRond(brut), data.niceStep(brut), `pas rond de ${brut}`);
+    // À la main : 1 à 10, quatre classes voulues -> pas de 2 : [0 ; 2[, [2 ; 4[, [4 ; 6[, [6 ; 8[, [8 ; 10] (la dernière fermée, le maximum y entre).
+    const dix = calculerHistogramme({ measure: 'Prix', bins: 4 }, lignesDe([1, 2, 3, 4, 5, 6, 7, 8, 9, 10]));
+    assert.deepStrictEqual(dix.classes.map((c) => [c.lo, c.hi, c.count, c.last]), [[0, 2, 1, false], [2, 4, 2, false], [4, 6, 2, false], [6, 8, 2, false], [8, 10, 3, true]]);
+    // Une valeur pile sur une borne est dans la classe qui COMMENCE par elle, jamais dans les deux ; sauf le maximum.
+    assert.deepStrictEqual(calculerHistogramme({ measure: 'Prix', bins: 2 }, lignesDe([0, 5, 10])).classes.map((c) => c.count), [1, 2]);
+    // Des entiers : jamais de classe plus étroite que 1 ; une seule valeur distincte : une seule classe fermée.
+    assert.ok(calculerHistogramme({ measure: 'Prix', bins: 60 }, lignesDe([1, 2, 3, 4])).classes.every((c) => c.hi - c.lo >= 1));
+    assert.deepStrictEqual(calculerHistogramme({ measure: 'Prix' }, lignesDe([7, 7, 7])).classes, [{ lo: 7, hi: 7, count: 3, last: true }]);
+    // Ce qui n'est pas un nombre est laissé de côté et compté, jamais lu comme 0 (un texte d'espaces non plus : une différence voulue avec Grist BI, qui le lit 0).
+    for (const rien of [null, undefined, '', ' ', '  ', true, false, 'abc', NaN, Infinity, -Infinity, {}, '1,5x']) assert.strictEqual(nombreDeCellule(rien), null, String(rien));
+    for (const [cellule, voulu] of [[12, 12], ['12', 12], [' 12 ', 12], [7n, 7], [0, 0], ['0', 0], [-3.5, -3.5], ['1e3', 1000]]) assert.strictEqual(nombreDeCellule(cellule), voulu, String(cellule));
+    const sale = calculerHistogramme({ measure: 'Prix' }, lignesDe([1, 2, ' ', null, 'abc', 3]));
+    assert.deepStrictEqual([sale.total, sale.ignorees], [3, 3]);
+    assert.strictEqual(sale.classes.reduce((a, c) => a + c.count, 0), 3);
+    // Aucune valeur numérique : pas de classe.
+    assert.deepStrictEqual(calculerHistogramme({ measure: 'Prix' }, lignesDe(['a', null, ''])).classes, []);
+
+    // L'option : une barre par classe, classes contiguës, libellés « bas – haut », comptes en entiers, palette choisie.
+    const lignesAnnees = lignesDe(jeux.annees, 'Annee');
+    const srcAnnees = { lignes: lignesAnnees, colonnes: [{ id: 'id', genre: 'number' }, { id: 'Annee', genre: 'number' }], reglages: { locale: 'fr-FR', currency: 'EUR' } };
+    const defAnnees = histo({ measure: 'Annee', palette: 'okabe' });
+    const pa = plan(defAnnees, srcAnnees);
+    const oa = construireOption(pa, { theme: THEME_CLAIR, largeur: 480, hauteur: 300, animer: true });
+    const attenduAnnees = data.histogramBins(lignesAnnees, lignesAnnees, 'Annee', undefined);
+    const echelleBI = format.forTile({ aggFn: undefined }, 'Annee', 'fr').forScale(attenduAnnees.bins[0].lo, attenduAnnees.bins[attenduAnnees.bins.length - 1].hi);
+    const courtBI = (b) => (b.lo === b.hi ? echelleBI.axis(b.lo) : `${echelleBI.axis(b.lo)} – ${echelleBI.axis(b.hi)}`);
+    assert.deepStrictEqual(oa.xAxis.data, attenduAnnees.bins.map(courtBI), 'libellés comme Grist BI');
+    assert.ok(oa.xAxis.data.every((l) => /^\d{4} – \d{4}$/.test(l)), `des années en toutes lettres, jamais « 2,01 k » ni « 2 010 » : ${oa.xAxis.data.join(' | ')}`);
+    assert.deepStrictEqual([oa.xAxis.axisLabel.width, oa.xAxis.axisLabel.interval, oa.xAxis.axisLabel.overflow], [84, 'auto', 'truncate'], 'largeur de libellé fixée : l\'habillage ne la tronque pas à la largeur d\'une barre');
+    assert.deepStrictEqual([oa.yAxis.type, oa.yAxis.minInterval], ['value', 1]);
+    const comptageBI = format.forTile({ aggFn: 'count' }, 'Annee', 'fr');
+    assert.strictEqual(oa.yAxis.axisLabel.formatter(1234567), comptageBI.axis(1234567));
+    assert.deepStrictEqual(oa.series.map((x) => [x.type, x.barCategoryGap, x.data]), [['bar', '8%', attenduAnnees.bins.map((b) => b.count)]]);
+    assert.deepStrictEqual(oa.color, data.PALETTES.okabe);
+    assert.strictEqual(oa.grid.containLabel, true);
+    // L'infobulle : la classe en entier, le comptage au pluriel de la langue, la part du total.
+    const total = attenduAnnees.total;
+    const partBI = (n) => format.forTile({ aggFn: undefined }, 'Annee', 'fr').percent((n * 100) / total);
+    const classe0 = attenduAnnees.bins[0];
+    assert.strictEqual(blanc(oa.tooltip.formatter([{ dataIndex: 0 }])), blanc(`${echelleBI.format(classe0.lo)} – ${echelleBI.format(classe0.hi)}<br/>${comptageBI.format(classe0.count)} ${classe0.count <= 1 ? 'ligne' : 'lignes'} (${partBI(classe0.count)})`));
+    assert.strictEqual(oa.tooltip.formatter([{ dataIndex: 999 }]), '', 'une classe qui n\'existe pas');
+    assert.deepStrictEqual(oa.tooltip.axisPointer, { type: 'shadow' });
+    // Le pluriel suit la règle de la langue : en français 0 et 1 sont au singulier, en anglais seul 1.
+    const { ecrireLignes } = await charger('option-histogramme.js');
+    const compte = plan(histo(), source()).formateurs[0];
+    assert.deepStrictEqual([0, 1, 2, 1234].map((n) => blanc(ecrireLignes(n, compte, 'fr'))), ['0 ligne', '1 ligne', '2 lignes', '1 234 lignes']);
+    assert.deepStrictEqual([0, 1, 2].map((n) => ecrireLignes(n, compte, 'en')), ['0 rows', '1 row', '2 rows']);
+    // Un comptage n'a jamais le format de la colonne (la devise de « Prix » ne s'écrit pas sur « 12 lignes »), les bornes l'ont.
+    const srcDevise = source(LIGNES, { colonnes: COLONNES.map((c) => (c.id === 'Prix' ? { ...c, format: { numMode: 'currency', currency: 'EUR', decimals: 2 } } : c)) });
+    const pd = plan(histo({ numberFormat: { mode: 'column' } }), srcDevise);
+    assert.ok(!/€/.test(blanc(pd.formateurs[0].format(12))), 'un comptage sans devise');
+    assert.ok(/€/.test(pd.formateurs[1].format(12)), 'une borne avec la devise de la colonne');
+    // Une colonne en euros : les BORNES de classes ont la devise, le comptage de l'infobulle non (« 1 ligne », jamais « 1,00 € ligne »).
+    const lignesEuros = lignesDe([0.25, 0.5, 0.75, 1, 1.25, 1.5, 0.3, 0.9]);
+    const srcEuros = { lignes: lignesEuros, colonnes: [{ id: 'id', genre: 'number' }, { id: 'Prix', genre: 'number', format: { numMode: 'currency', currency: 'EUR', decimals: 2 } }], reglages: { locale: 'fr-FR', currency: 'EUR' } };
+    const oe = option(histo({ numberFormat: { mode: 'column' }, bins: 5 }), srcEuros);
+    const infoEuros = blanc(oe.tooltip.formatter([{ dataIndex: 0 }]));
+    assert.ok(/^0,\d\d € – 0,\d\d €<br\/>\d+ lignes? \(/.test(infoEuros), `bornes en euros, comptage sans devise : ${infoEuros}`);
+    // Une classe unique (une seule valeur) : un seul libellé, la valeur ; la tuile ne casse pas avec une colonne constante.
+    const ou = option(histo(), source(lignesDe([7, 7, 7]), { colonnes: [{ id: 'id', genre: 'number' }, { id: 'Prix', genre: 'number' }] }));
+    assert.deepStrictEqual([ou.xAxis.data, ou.series[0].data], [['7'], [3]]);
+    // La définition n'a ni dimension ni agrégat : sans dimension elle se dessine, avec (une tuile d'avant) la dimension est ignorée.
+    assert.strictEqual(preparer({ type: 'histogram', measure: 'Prix' }, source(), 'fr').ok, true);
+    assert.strictEqual(preparer({ type: 'histogram', measure: 'Prix', dimension: 'Produit', aggFn: 'sum' }, source(), 'fr').ok, true);
+    assert.strictEqual(preparer({ type: 'histogram' }, source(), 'fr').champ, 'measure', 'la colonne mesurée est obligatoire');
+    // Refus : aucune valeur numérique (vide, avec la raison), colonne absente, colonne de texte, cumul sur l'année (sens différent).
+    const nul = preparer(histo(), source(lignesDe([null, '', 'abc'])), 'fr');
+    assert.deepStrictEqual([nul.ok, nul.raison, nul.detail], [false, 'vide', 'valeurs']);
+    assert.strictEqual(preparer(histo({ measure: 'Absente' }), source(), 'fr').colonne, 'Absente');
+    const texteRefus = preparer(histo({ measure: 'Produit' }), source(), 'fr');
+    assert.deepStrictEqual([texteRefus.raison, texteRefus.detail], ['colonne', 'genre']);
+    assert.strictEqual(preparer(histo({ measureMode: 'ytd' }), source(), 'fr').champ, 'measureMode');
+    // Jamais de volume : une seule passe sur les lignes, au plus 60 classes quel que soit le nombre de lignes.
+    const gros = lignesDe(Array.from({ length: 300000 }, (_, i) => (i * 37) % 10007));
+    const debut = Date.now();
+    const pg = plan(histo(), source(gros, { colonnes: [{ id: 'id', genre: 'number' }, { id: 'Prix', genre: 'number' }] }));
+    assert.ok(Date.now() - debut < 2000, `300 000 lignes : ${Date.now() - debut} ms`);
+    assert.ok(pg.calcul.classes.length <= 60);
+    // Le clic : les lignes de la classe (rangs de la source), son libellé complet, son compte et la plage à poser en filtre (borne haute exclue sauf la dernière classe).
+    const echarts = fauxEcharts();
+    const g = m.creerGraphique({ echarts, langue: 'fr' });
+    assert.ok(g.formes.includes('histogram'));
+    const lignesDix = lignesDe([1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
+    const monte = g.monter(fauxElement(), { definition: histo({ bins: 4 }), source: source(lignesDix, { colonnes: [{ id: 'id', genre: 'number' }, { id: 'Prix', genre: 'number' }] }) });
+    assert.strictEqual(monte.ok, true, JSON.stringify(monte));
+    const recus = [];
+    monte.vue.surMarque((marque) => recus.push(marque));
+    const clic = (dataIndex) => echarts.journal.instances[0].handlers.click({ componentType: 'series', seriesType: 'bar', seriesIndex: 0, dataIndex, name: 'x', value: 0 });
+    clic(1);
+    clic(4);
+    clic(99);
+    assert.deepStrictEqual(recus.map((x) => [x.rangs, x.categorie, x.valeur, x.plage]), [
+      [[1, 2], '2 – 4', 2, { min: 2, max: 4, maxExclusif: true }],
+      [[7, 8, 9], '8 – 10', 3, { min: 8, max: 10, maxExclusif: false }],
+    ]);
+    // Le modèle Office : une série « Lignes » sous les libellés des classes, la couleur de la palette.
+    const off = g.modeleOffice(histo({ bins: 4, title: 'Prix' }), { ...source(lignesDix, { colonnes: [{ id: 'id', genre: 'number' }, { id: 'Prix', genre: 'number' }] }) });
+    assert.deepStrictEqual(off.modele, { type: 'bar', categories: ['0 – 2', '2 – 4', '4 – 6', '6 – 8', '8 – 10'], series: [{ nom: 'Lignes', valeurs: [1, 2, 2, 2, 3], couleur: '#2a78d6' }], titre: 'Prix' });
+    assert.strictEqual(g.modeleOffice(histo({ bins: 4 }), source(lignesDix), { langue: 'en' }).modele.series[0].nom, 'Rows');
+    console.log(`OK histogramme — ${compares} calculs comparés à js/data.js (classes, pas, total, ignorées, lignes de chaque classe), calculs à la main, valeurs sales, libellés d'échelle entière, infobulle au pluriel de la langue, comptage sans devise, refus (vide, colonne, genre), 300 000 lignes, clic avec sa plage, modèle Office`);
   }
 
   console.log('\nTous les essais des formes du module graphique sont passés.');

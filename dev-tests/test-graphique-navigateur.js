@@ -82,9 +82,13 @@ const TUILES = [
   ['entonnoir par produit, ordre des données', { type: 'funnel', dimension: 'Produit', measure: 'Quantite', aggFn: 'sum', palette: 'blue' }],
   ['cascade des écarts par mois (hausses puis baisses)', { type: 'waterfall', dimension: 'Mois', measure: 'Ecart', aggFn: 'sum' }],
   ['cascade des quantités par produit (que des hausses)', { type: 'waterfall', dimension: 'Produit', measure: 'Quantite', aggFn: 'sum' }],
+  ['histogramme des montants (décimales, classes automatiques)', { type: 'histogram', measure: 'Montant' }],
+  ['histogramme des quantités en 6 classes, palette verte (entiers)', { type: 'histogram', measure: 'Quantite', bins: 6, palette: 'green' }],
+  ['histogramme des écarts (négatifs), bornes compactes', { type: 'histogram', measure: 'Ecart', numberFormat: { mode: 'custom', decimals: 'auto', notation: 'compact' } }],
+  ['histogramme des années (échelle d\'entiers en toutes lettres)', { type: 'histogram', measure: 'Annee' }],
 ];
-// Les tuiles rejouées avec l'agrégation par DuckDB côté Grist BI : barres, séries, pile, courbe, aire, camembert, les bulles à une couleur par produit, puis les barres + courbe, les Pareto, l'entonnoir et la cascade.
-const TUILES_DUCKDB = [0, 3, 4, 5, 6, 8, 12, 13, 14, 15, 16, 17, 18, 19, 20];
+// Les tuiles rejouées avec l'agrégation par DuckDB côté Grist BI : barres, séries, pile, courbe, aire, camembert, les bulles à une couleur par produit, puis les barres + courbe, les Pareto, l'entonnoir, la cascade et un histogramme (qui reste en JS côté Grist BI : un calcul à tout volume).
+const TUILES_DUCKDB = [0, 3, 4, 5, 6, 8, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21];
 
 // Ce que la page exécute : tout y vit (le module, ECharts, le harnais de Grist BI).
 const DANS_LA_PAGE = {};
