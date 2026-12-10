@@ -4,6 +4,9 @@
  *  - nuage de points et bulles : les points sont ceux de js/data.js (`groupByAggregate`, `splitBySeries`, `bubblePoints`) sur plusieurs définitions, l'aire d'une bulle suit la taille (`bubbleDiameters`),
  *    une taille nulle n'est pas une bulle, une couleur = une série et une entrée de légende, « aucun » = un point par ligne (échantillon dit), le clic rend les rangs de la source, le redimensionnement
  *    recalcule les diamètres, pas de modèle Office (`image-seule`), refus à codes stables (colonne de mesure absente ou de texte, trop de points).
+ *  - barres + courbe à double axe et Pareto (`combo`) : les catégories, les barres et la courbe sont celles de js/data.js (`groupByAggregate`, `sortGroups`, `comboSeries`, `paretoSeries`), la courbe est
+ *    alignée sur les barres PAR NOM (une catégorie sans valeur est un trou), deux axes (celui de droite fixe de 0 à 100 % en Pareto, avec le repère à 80 %), chaque série au format de SA colonne, la part
+ *    cumulée tombe sur 100 exactement, « aucun » est refusé, pas de modèle Office (`image-seule`), le clic rend les lignes de la catégorie quelle que soit la série.
  * `node dev-tests/test-graphique-formes.js`
  */
 'use strict';
@@ -253,6 +256,136 @@ const nuage = (extra = {}) => ({ type: 'scatter', dimension: 'Produit', measure:
     assert.strictEqual(image.ok, true);
     assert.strictEqual(Math.max(...echarts.journal.instances.at(-1).option.series[0].data.map((d) => d.symbolSize)) <= 56, true);
     console.log('OK clic — rangs de la source, catégorie, série ; un point inconnu n\'est pas une marque');
+  }
+
+  // --- Barres + courbe à double axe, Pareto ------------------------------------------------------------------------------------
+  {
+    const combo = (extra = {}) => ({ type: 'combo', dimension: 'Produit', measure: 'Prix', aggFn: 'sum', measureY: 'Quantite', ...extra });
+    const plan = (def, src = source(), langue = 'fr') => { const p = preparer(def, src, langue); assert.strictEqual(p.ok, true, JSON.stringify(p)); return p; };
+    const option = (def, src = source(), langue = 'fr') => construireOption(plan(def, src, langue), { theme: THEME_CLAIR, largeur: 480, hauteur: 300, animer: true });
+    const PLEINES = LIGNES.filter((l) => l.Marge !== null);
+    const nomsDe = (calcul) => calcul.categories.map((c) => String(c));
+
+    // Les catégories, les barres et la courbe sont celles de Grist BI (comboSeries sur des groupes triés comme le rendu les trie).
+    const attendu = (def, lignes) => {
+      const tuile = { ...def };
+      const barres = data.groupByAggregate(lignes, def.dimension, def.measure, def.aggFn);
+      const triables = def.comboMode !== 'pareto';
+      const groupes = triables ? data.sortGroups(barres, def.sortMode) : barres;
+      const courbe = def.comboMode === 'pareto' ? null : data.groupByAggregate(lignes, def.dimension, def.measureY, def.aggFnY || def.aggFn);
+      return data.comboSeries(tuile, groupes, courbe);
+    };
+    const definitions = [
+      combo(), combo({ aggFn: 'avg', aggFnY: 'sum' }), combo({ aggFnY: 'count' }), combo({ sortMode: 'value-desc' }), combo({ sortMode: 'value-asc' }), combo({ sortMode: 'label' }),
+      combo({ dimension: 'Famille' }), combo({ measureY: 'Prix', aggFnY: 'avg' }), combo({ measureY: 'Prix', aggFnY: 'max', aggFn: 'min' }),
+      combo({ comboMode: 'pareto' }), combo({ comboMode: 'pareto', aggFn: 'count', measure: undefined }), combo({ comboMode: 'pareto', measure: 'Quantite' }), combo({ comboMode: 'pareto', dimension: 'Famille' }),
+    ];
+    for (const def of definitions) {
+      const p = plan(def, source(PLEINES));
+      const voulu = attendu(def, PLEINES);
+      assert.deepStrictEqual(nomsDe(p.calcul), voulu.categories.map(String), `catégories de ${JSON.stringify(def)}`);
+      assert.deepStrictEqual(p.calcul.bars, voulu.bars, `barres de ${JSON.stringify(def)}`);
+      assert.deepStrictEqual(p.calcul.line, voulu.line, `courbe de ${JSON.stringify(def)}`);
+    }
+
+    // Une valeur calculée à la main : 50, 30, 15, 5 -> 50, 80, 95, 100 % ; le dernier point est 100 EXACTEMENT, et l'ordre est celui du plus grand au plus petit quel que soit celui des lignes.
+    const lignesP = [['b', 30], ['a', 50], ['d', 5], ['c', 15]].map(([Produit, Prix], i) => ({ id: i + 1, Produit, Prix }));
+    const colP = [{ id: 'id', genre: 'number' }, { id: 'Produit', genre: 'text' }, { id: 'Prix', genre: 'number' }];
+    const pareto = plan(combo({ comboMode: 'pareto', measureY: undefined }), { lignes: lignesP, colonnes: colP });
+    assert.deepStrictEqual(pareto.calcul.categories, ['a', 'b', 'c', 'd']);
+    assert.deepStrictEqual(pareto.calcul.bars, [50, 30, 15, 5]);
+    assert.deepStrictEqual(pareto.calcul.line, [50, 80, 95, 100]);
+    assert.strictEqual(pareto.calcul.total, 100);
+    // 0,4 + 0,2 + 0,1 : en flottants la dernière part vaut 99,99999999999999 (0,7 x 100 / 0,7000000000000001) ; le dernier point est EXACTEMENT 100, sinon « 100,0 % » s'afficherait sans l'être.
+    const tiers = plan(combo({ comboMode: 'pareto', measureY: undefined }), { lignes: [{ id: 1, Produit: 'a', Prix: 0.4 }, { id: 2, Produit: 'b', Prix: 0.2 }, { id: 3, Produit: 'c', Prix: 0.1 }], colonnes: colP });
+    assert.strictEqual(tiers.calcul.line[2], 100);
+    assert.ok(Math.abs(tiers.calcul.line[0] - 57.142857142857146) < 1e-9 && Math.abs(tiers.calcul.line[1] - 85.71428571428571) < 1e-9);
+    // Une valeur négative ou absente compte pour 0 dans le total ; un total nul ne donne jamais NaN.
+    const mele = plan(combo({ comboMode: 'pareto', aggFn: 'avg', measureY: undefined }), { lignes: [{ id: 1, Produit: 'a', Prix: 10 }, { id: 2, Produit: 'b', Prix: -5 }, { id: 3, Produit: 'c', Prix: null }], colonnes: colP });
+    assert.deepStrictEqual(mele.calcul.categories, ['a', 'b', 'c']);
+    assert.deepStrictEqual(mele.calcul.line, [100, 100, 100]);
+    assert.deepStrictEqual(mele.calcul.bars, [10, -5, null], 'la barre négative reste négative, la barre absente est un trou');
+    const nul = plan(combo({ comboMode: 'pareto', measureY: undefined }), { lignes: [{ id: 1, Produit: 'a', Prix: 0 }, { id: 2, Produit: 'b', Prix: 0 }], colonnes: colP });
+    assert.deepStrictEqual(nul.calcul.line, [0, 0]);
+    // La courbe est alignée PAR NOM : une catégorie sans valeur pour la courbe y a un trou, jamais le chiffre de sa voisine.
+    const trous = plan(combo({ aggFnY: 'avg', measureY: 'Marge' }), source());
+    const parCat = Object.fromEntries(trous.calcul.categories.map((c, i) => [String(c), trous.calcul.line[i]]));
+    assert.strictEqual(parCat.Chaise, null, 'Chaise n\'a aucune marge : un trou, pas 0');
+    assert.strictEqual(parCat.Table, 0.2);
+    // Tri par abscisse sur un axe de nombres : l'ordre des nombres, pas celui des lignes.
+    const parPrix = plan(combo({ dimension: 'Prix', sortMode: 'axis' }), source());
+    assert.deepStrictEqual(parPrix.calcul.categories, [2, 3, 4, 10, 25, 60, 120]);
+
+    // L'option : deux axes de valeurs, barres à gauche et courbe à droite, chacune au format de SA colonne.
+    const o = option(combo({ measure: 'Prix', aggFn: 'sum', measureY: 'Quantite', aggFnY: 'count' }));
+    assert.strictEqual(o.yAxis.length, 2);
+    assert.strictEqual(o.yAxis[1].position, 'right');
+    assert.strictEqual(o.yAxis[1].splitLine.show, false);
+    assert.deepStrictEqual(o.series.map((x) => [x.type, x.yAxisIndex, x.name]), [['bar', 0, 'Prix'], ['line', 1, 'Quantite']]);
+    assert.strictEqual(o.legend.type, 'scroll');
+    assert.strictEqual(o.grid.top, 40);
+    assert.strictEqual(o.yAxis[1].min, undefined, 'hors Pareto l\'axe de droite n\'est pas figé');
+    const formatBarres = o.series[0].tooltip.valueFormatter(1234.5);
+    const formatCourbe = o.series[1].tooltip.valueFormatter(7);
+    assert.ok(/^1\s?235$/.test(formatBarres), formatBarres);
+    assert.strictEqual(formatCourbe, '7', 'un comptage n\'a jamais le format de la colonne (ici une devise)');
+    assert.strictEqual(o.series[1].tooltip.valueFormatter(null), '–', 'un trou s\'écrit « – » dans l\'infobulle');
+    assert.strictEqual(o.series[1].markLine, undefined);
+    // La même colonne des deux côtés : la légende dit l'agrégat pour qu'on distingue les deux séries.
+    const memeCol = option(combo({ measure: 'Prix', aggFn: 'sum', measureY: 'Prix', aggFnY: 'avg' }));
+    assert.deepStrictEqual(memeCol.series.map((x) => x.name), ['Prix (Somme)', 'Prix (Moyenne)']);
+    assert.deepStrictEqual(option(combo({ measure: 'Prix', aggFn: 'sum', measureY: 'Prix', aggFnY: 'avg' }), source(), 'en').series.map((x) => x.name), ['Prix (Sum)', 'Prix (Average)']);
+    // Pareto : l'axe de droite va de 0 à 100 %, un repère pointillé sans étiquette marque 80 %, la courbe s'appelle « Part cumulée ».
+    const op = option(combo({ comboMode: 'pareto', measureY: undefined }));
+    assert.strictEqual(op.yAxis[1].min, 0);
+    assert.strictEqual(op.yAxis[1].max, 100);
+    assert.deepStrictEqual(op.series[1].markLine.data, [{ yAxis: 80 }]);
+    assert.strictEqual(op.series[1].markLine.label.show, false);
+    assert.strictEqual(op.series[1].markLine.lineStyle.type, 'dashed');
+    assert.deepStrictEqual(op.series.map((x) => x.name), ['Prix', 'Part cumulée']);
+    assert.strictEqual(option(combo({ comboMode: 'pareto', measureY: undefined }), source(), 'en').series[1].name, 'Cumulative share');
+    assert.ok(/80/.test(op.yAxis[1].axisLabel.formatter(80)) && /%/.test(op.yAxis[1].axisLabel.formatter(80)), 'la graduation de droite est un pourcentage');
+    assert.ok(/%/.test(op.series[1].tooltip.valueFormatter(66.7)));
+    assert.strictEqual(op.series[1].tooltip.valueFormatter(undefined), '–');
+    // Le nom d'une catégorie est une donnée de la table : dans l'axe, jamais interprété (le texte HTML n'est écrit que par l'infobulle d'ECharts).
+    assert.ok(o.xAxis.data.includes('<b>Gras</b>'));
+
+    // Refus à codes stables : « aucun » (un point par ligne) n'a pas de sens pour des barres et une courbe de mêmes catégories ; un mode de mesure change le sens ; une colonne absente.
+    assert.deepStrictEqual(preparer(combo({ aggFn: 'none' }), source(), 'fr'), { ok: false, raison: 'dessin', detail: 'reglage', champ: 'aggFn' });
+    assert.deepStrictEqual(preparer(combo({ aggFnY: 'none' }), source(), 'fr'), { ok: false, raison: 'dessin', detail: 'reglage', champ: 'aggFn' });
+    assert.strictEqual(preparer(combo({ measureMode: 'cumulative' }), source(), 'fr').champ, 'measureMode');
+    assert.strictEqual(preparer(combo({ measureY: 'Absente' }), source(), 'fr').colonne, 'Absente');
+    assert.strictEqual(preparer(combo({ measureY: undefined }), source(), 'fr').champ, 'measureY', 'sans 2e mesure, hors Pareto : invalide');
+    assert.strictEqual(plan(combo({ comboMode: 'pareto', measureY: 'Absente' })).ok, true, 'en Pareto la 2e mesure n\'est pas lue : une colonne absente ne refuse rien');
+    assert.strictEqual(plan(combo({ aggFn: 'count', measure: undefined, aggFnY: 'count', measureY: undefined })).calcul.bars[0], 2, 'compter des lignes ne demande aucune colonne');
+    const { SEUILS_VOLUME: seuils } = await charger('seuils.js');
+    const avant = { ...seuils };
+    try {
+      seuils.categories = 3;
+      const trop = preparer(combo(), source(), 'fr');
+      assert.deepStrictEqual([trop.raison, trop.detail, trop.plafond], ['volume', 'categories', 3]);
+    } finally { Object.assign(seuils, avant); }
+    // Les colonnes demandées : la courbe est lue hors Pareto seulement.
+    const dependances = (await charger('colonnes.js')).dependancesDeDefinition;
+    assert.deepStrictEqual(dependances(combo()).colonnes.map((c) => c.id).sort(), ['Prix', 'Produit', 'Quantite']);
+
+    // Le clic : les lignes de la catégorie, que l'on clique la barre ou la courbe.
+    const echarts = fauxEcharts();
+    const g = m.creerGraphique({ echarts, langue: 'fr' });
+    assert.ok(g.formes.includes('combo'));
+    const monte = g.monter(fauxElement(), { definition: combo(), source: source() });
+    assert.strictEqual(monte.ok, true);
+    const instance = echarts.journal.instances[0];
+    const recus = [];
+    monte.vue.surMarque((marque) => recus.push(marque));
+    instance.handlers.click({ componentType: 'series', seriesType: 'bar', seriesIndex: 0, dataIndex: 0, name: 'Stylo', value: 160 });
+    instance.handlers.click({ componentType: 'series', seriesType: 'line', seriesIndex: 1, dataIndex: 0, name: 'Stylo', value: 160 });
+    assert.deepStrictEqual(recus.map((x) => [x.rangs, x.categorie]), [[[0, 2], 'Stylo'], [[0, 2], 'Stylo']]);
+    // Office : pas de modèle (axe secondaire à convenir avec Publipostage+), l'image reste possible.
+    assert.deepStrictEqual(g.modeleOffice(combo(), source()), { ok: false, raison: 'image-seule' });
+    assert.deepStrictEqual(g.modeleOffice(combo({ comboMode: 'pareto' }), source()), { ok: false, raison: 'image-seule' });
+    assert.strictEqual(g.image(combo({ comboMode: 'pareto' }), source(), { element: fauxElement(), largeur: 400, hauteur: 200 }).ok, true);
+    console.log('OK barres + courbe et Pareto — comparés à js/data.js sur 13 définitions, deux axes, Pareto à la main (50/30/15/5), négatifs, total nul, trous, refus, clic');
   }
 
   console.log('\nTous les essais des formes du module graphique sont passés.');
