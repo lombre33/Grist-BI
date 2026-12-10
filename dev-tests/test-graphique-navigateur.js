@@ -1,6 +1,6 @@
 /*
  * Le dessin du module graphique (js/graphique/) dans un VRAI navigateur, face à celui de Grist BI :
- *  - PARITÉ : les mêmes tuiles (barres, barres horizontales, séries, pile, courbe, aire, lissée, camembert, anneau, nuage de points, bulles, barres + courbe, Pareto) dessinées par Grist BI (`GristBI.charts.renderTile`, le harnais de dev-tests/)
+ *  - PARITÉ : les mêmes tuiles (barres, barres horizontales, séries, pile, courbe, aire, lissée, camembert, anneau, nuage de points, bulles, barres + courbe, Pareto, entonnoir, cascade) dessinées par Grist BI (`GristBI.charts.renderTile`, le harnais de dev-tests/)
  *    et par `graphique.image()` à la même taille, au même thème, avec le vrai ECharts du dépôt ; les pixels sont comparés (tolérance par canal, part de pixels différents bornée) et les écarts
  *    d'option réellement voulus sont listés ;
  *  - CHARGE : 500 appels de suite à `image()` sur 20 lignes (temps par appel, mémoire du tas avant/après, toiles encore vivantes) ;
@@ -30,7 +30,7 @@ function tableVentes(n) {
   const regions = ['Nord', 'Sud', 'Est', 'Ouest', 'Centre', 'Antilles'];
   const produits = ['Widget A', 'Widget B', 'Widget C', 'Widget D'];
   const mois = ['Janvier', 'Février', 'Mars', 'Avril', 'Mai', 'Juin', 'Juillet', 'Août', 'Septembre', 'Octobre', 'Novembre', 'Décembre'];
-  const t = { id: [], Region: [], Produit: [], Mois: [], Annee: [], Quantite: [], Montant: [], Date: [] };
+  const t = { id: [], Region: [], Produit: [], Mois: [], Annee: [], Quantite: [], Montant: [], Ecart: [], Date: [] };
   for (let i = 0; i < n; i += 1) {
     t.id.push(i + 1);
     t.Region.push(regions[(i * 7) % regions.length]);
@@ -39,6 +39,7 @@ function tableVentes(n) {
     t.Annee.push(2022 + (Math.floor(i / 12) % 3));
     t.Quantite.push(1 + ((i * 13) % 37));
     t.Montant.push(Math.round((100 + ((i * 7919) % 9000) + (i % 12) * 150) * 100) / 100);
+    t.Ecart.push(195 - 30 * (i % 12)); // un écart qui monte puis redescend d'un mois à l'autre : le cumul d'une cascade par mois reste positif (le dessin du module et celui de Grist BI sont alors identiques)
     t.Date.push(`${2022 + (Math.floor(i / 12) % 3)}-${String((i % 12) + 1).padStart(2, '0')}-${String(1 + (i % 28)).padStart(2, '0')}`);
   }
   return t;
@@ -77,9 +78,21 @@ const TUILES = [
   ['barres + courbe, montant et nombre de lignes, tri décroissant', { type: 'combo', dimension: 'Mois', measure: 'Montant', aggFn: 'sum', measureY: 'Quantite', aggFnY: 'count', sortMode: 'value-desc' }],
   ['Pareto des montants par région', { type: 'combo', dimension: 'Region', measure: 'Montant', aggFn: 'sum', comboMode: 'pareto' }],
   ['Pareto du nombre de lignes par produit', { type: 'combo', dimension: 'Produit', measure: 'Quantite', aggFn: 'count', comboMode: 'pareto' }],
+  ['entonnoir par région, tri décroissant', { type: 'funnel', dimension: 'Region', measure: 'Montant', aggFn: 'sum', sortMode: 'value-desc' }],
+  ['entonnoir par produit, ordre des données', { type: 'funnel', dimension: 'Produit', measure: 'Quantite', aggFn: 'sum', palette: 'blue' }],
+  ['cascade des écarts par mois (hausses puis baisses)', { type: 'waterfall', dimension: 'Mois', measure: 'Ecart', aggFn: 'sum' }],
+  ['cascade des quantités par produit (que des hausses)', { type: 'waterfall', dimension: 'Produit', measure: 'Quantite', aggFn: 'sum' }],
+  ['histogramme des montants (décimales, classes automatiques)', { type: 'histogram', measure: 'Montant' }],
+  ['histogramme des quantités en 6 classes, palette verte (entiers)', { type: 'histogram', measure: 'Quantite', bins: 6, palette: 'green' }],
+  ['histogramme des écarts (négatifs), bornes compactes', { type: 'histogram', measure: 'Ecart', numberFormat: { mode: 'custom', decimals: 'auto', notation: 'compact' } }],
+  ['histogramme des années (échelle d\'entiers en toutes lettres)', { type: 'histogram', measure: 'Annee' }],
+  ['radar des montants par région (un polygone)', { type: 'radar', dimension: 'Region', measure: 'Montant', aggFn: 'sum' }],
+  ['radar en colonnes, une région comparée à la moyenne du groupe', { type: 'radar', radarAxisMode: 'columns', radarAxes: ['Quantite', 'Ecart', 'Annee'], radarEntityColumn: 'Region', radarEntityValue: 'Nord', radarCompareAverage: true, title: 'Profil' }],
+  ['radar des quantités moyennes par mois, un produit seul', { type: 'radar', dimension: 'Mois', measure: 'Quantite', aggFn: 'avg', radarEntityColumn: 'Produit', radarEntityValue: 'Widget A' }],
+  ['radar des montants moyens par produit, une région comparée, palette verte', { type: 'radar', dimension: 'Produit', measure: 'Montant', aggFn: 'avg', radarEntityColumn: 'Region', radarEntityValue: 'Sud', radarCompareAverage: true, palette: 'green' }],
 ];
-// Les tuiles rejouées avec l'agrégation par DuckDB côté Grist BI : barres, séries, pile, courbe, aire, camembert, les bulles à une couleur par produit, puis les barres + courbe et les Pareto.
-const TUILES_DUCKDB = [0, 3, 4, 5, 6, 8, 12, 13, 14, 15, 16];
+// Les tuiles rejouées avec l'agrégation par DuckDB côté Grist BI : barres, séries, pile, courbe, aire, camembert, les bulles à une couleur par produit, puis les barres + courbe, les Pareto, l'entonnoir, la cascade, un histogramme (qui reste en JS côté Grist BI : un calcul à tout volume) et les quatre radars.
+const TUILES_DUCKDB = [0, 3, 4, 5, 6, 8, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 25, 26, 27, 28];
 
 // Ce que la page exécute : tout y vit (le module, ECharts, le harnais de Grist BI).
 const DANS_LA_PAGE = {};

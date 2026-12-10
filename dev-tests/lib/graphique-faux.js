@@ -8,9 +8,18 @@ function fauxElement() {
   return { canvases: [{ width: 640, height: 400 }, { width: 640, height: 400 }], querySelectorAll(sel) { return sel === 'canvas' ? this.canvases : []; } };
 }
 function fauxEcharts(options = {}) {
-  const journal = { inits: [], instances: [], rendus: [] };
+  const journal = { inits: [], instances: [], rendus: [], mesures: [] };
   const echarts = {
     journal,
+    // La mesure d'un texte (echarts.format.getTextRect) : `largeurDuSigne` fois la taille de la police par signe (0,5 par défaut), ou une panne (`mesureEchoue`), ou un résultat qui n'est pas un nombre (`mesureFausse`).
+    format: {
+      getTextRect(texte, police) {
+        journal.mesures.push([texte, police]);
+        if (options.mesureEchoue) throw new Error('mesure refusée');
+        if (options.mesureFausse) return { width: NaN };
+        return { width: String(texte).length * (parseFloat(police) || 12) * (options.largeurDuSigne === undefined ? 0.5 : options.largeurDuSigne) };
+      },
+    },
     init(element, theme, opts) {
       if (options.initEchoue) throw new Error('init refusé');
       if (element.instance) throw new Error('instance déjà initialisée sur cet élément');
