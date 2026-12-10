@@ -1,5 +1,5 @@
 // Le thème de l'hôte posé sur une option ECharts, juste avant de la dessiner : sans lui ECharts dessine tout en gris foncé et en fond clair (infobulle blanche, quadrillage blanc éclatant sur fond sombre,
-// contour blanc autour des étiquettes de secteurs). C'est la dernière étape de Grist BI avant `setOption` (`finalizeOption`, js/charts-core.js), sans le style global des tuiles ni le radar.
+// contour blanc autour des étiquettes de secteurs). C'est la dernière étape de Grist BI avant `setOption` (`finalizeOption`, js/charts-core.js), sans le style global des tuiles.
 // Le thème est celui que l'hôte donne : `{ texte, texteDiscret, fond, grille, police? }` en #rrggbb. Le module ne lit pas le CSS. Les réglages que la forme a déjà posés gagnent, jamais l'inverse.
 export const THEME_CLAIR = { texte: '#0b0b0b', texteDiscret: '#52514e', fond: '#ffffff', grille: '#e1e0d9' };
 
@@ -51,6 +51,17 @@ function habillerAxe(axe, th, estX, option, largeur) {
   return Array.isArray(axe) ? axe.map(un) : un(axe);
 }
 
+// Le radar : noms d'axe, cercles et traits aux couleurs du thème (les bandes claires d'ECharts éclairent un fond sombre, on les retire). Les réglages déjà posés par la forme gagnent.
+function habillerRadar(radar, th) {
+  return {
+    ...radar,
+    axisName: { color: th.texteDiscret, ...radar.axisName },
+    axisLine: { lineStyle: { color: th.grille }, ...radar.axisLine },
+    splitLine: { lineStyle: { color: th.grille }, ...radar.splitLine },
+    splitArea: { show: false, ...radar.splitArea },
+  };
+}
+
 // Habille `option` (modifiée sur place et rendue). `largeur` : celle du graphique en pixels (0 si inconnue).
 export function habiller(option, theme, largeur) {
   const th = themeComplet(theme);
@@ -68,10 +79,15 @@ export function habiller(option, theme, largeur) {
   if (option.legend) option.legend = { ...option.legend, textStyle: { color: th.texteDiscret, ...option.legend.textStyle } };
   if (option.xAxis) option.xAxis = habillerAxe(option.xAxis, th, true, option, largeur);
   if (option.yAxis) option.yAxis = habillerAxe(option.yAxis, th, false, option, largeur);
+  if (option.radar) option.radar = habillerRadar(option.radar, th);
   if (Array.isArray(option.series)) {
-    option.series = option.series.map((serie) => (serie && serie.type === 'pie'
-      ? { ...serie, label: { color: th.texte, textBorderWidth: 0, ...serie.label } }
-      : serie));
+    option.series = option.series.map((serie) => {
+      if (!serie || (serie.type !== 'pie' && serie.type !== 'funnel')) return serie;
+      const habille = { ...serie, label: { color: th.texte, textBorderWidth: 0, ...serie.label } };
+      // Les traits entre les étapes d'un entonnoir : le blanc d'ECharts éclairerait un fond sombre.
+      if (serie.type === 'funnel') habille.itemStyle = { borderColor: th.fond, borderWidth: 1, ...serie.itemStyle };
+      return habille;
+    });
   }
   return option;
 }
