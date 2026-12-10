@@ -4665,6 +4665,56 @@ Demande d'Antoine (03/12/2026), carte de décision : « Comme Publipostage+ : Sy
 
 **Pas vérifié** : un vrai Grist, le vrai GFS, Firefox et Safari ; la forme du modèle Office d'un axe secondaire.
 
+## Module graphique commun : l'entonnoir (10/12/2026)
+
+**Fait** : `js/graphique/` dessine `funnel` (`forme-entonnoir.js`, `option-entonnoir.js`) : une étape par catégorie, du plus large au plus étroit selon la valeur, libellés à droite (nom puis valeur compacte), infobulle avec la part de la 1re étape. Troisième forme ajoutée par le registre : un fichier de forme, une ligne du registre, et une ligne de plus dans `habillage.js` pour les couleurs du thème (texte des libellés, traits entre étapes à la couleur du fond).
+
+**Choix** : port fidèle de la branche `funnel` de `js/charts.js`. L'agrégat est celui du camembert (`calculerSecteurs`) donc le tri, le comptage et les catégories vides se comportent pareil. `sort: 'none'` : l'ordre des étapes est celui des données (un parcours Visite, Inscription, Achat) ou du tri choisi, jamais remis à plat par ECharts. La place des libellés suit la largeur (45 % moins le trait, 48 px au moins) ; la hauteur n'entre dans aucun calcul, donc la forme n'est pas `sensibleALaHauteur`. `aggFn: 'none'` donne une étape par ligne, comme le camembert. Pas de modèle Office (`image-seule`) : un entonnoir n'a pas d'équivalent dans le modèle neutre ; à convenir avec Publipostage+.
+
+**Mesuré** (Chromium sous Linux) : 0 pixel de différence avec Grist BI sur 2 tuiles (tri décroissant, ordre des données), à 3 000 lignes en JS et à 8 000 lignes avec l'agrégation DuckDB de Grist BI. `node dev-tests/test-graphique-formes.js` : 9 fautes volontaires de l'entonnoir vues sur 9 (deux n'étaient pas vues au premier essai : la part de la 1re étape à 0 et le libellé compact ; l'essai a gagné un cas pour chacune).
+
+**Pas vérifié** : un vrai Grist, le vrai GFS, Firefox et Safari ; la forme du modèle Office d'un entonnoir.
+
+## Module graphique commun : la cascade (10/12/2026)
+
+**Fait** : `js/graphique/` dessine `waterfall` (`forme-cascade.js`, `serie-cascade.js`, `option-cascade.js`) : une marche par catégorie dans l'ordre des données, hausses en vert, baisses en rouge, base invisible. Quatrième forme ajoutée par le registre.
+
+**Choix** : port de la branche `waterfall` de `js/charts.js` pour tout cumul qui reste positif (0 pixel de différence). L'ordre n'est jamais trié : l'ordre EST le sens du cumul, un `sortMode` laissé dans la définition est ignoré. Hausse et baisse gardent les couleurs fixes de la palette standard, jamais celles de la palette choisie. Un champ `total` (déjà prévu par la définition v2 pour Publipostage+) ajoute une dernière marche de zéro au cumul final.
+
+**Défaut trouvé dans Grist BI** : quand le cumul passe SOUS zéro, `waterfallSeries` donne une base négative et une marche positive ; ECharts empile les valeurs positives et négatives chacune de leur côté de zéro, donc une baisse sous zéro est dessinée AU-DESSUS de zéro (vu sur une capture : sur +10, −25, −5, +30, les trois marches du milieu partent toutes de zéro vers le haut). Le module répartit la base et la marche de part et d'autre de zéro (`marches`, séries `*Bas` ajoutées seulement si le cumul passe sous zéro, donc le dessin d'un cumul positif ne change pas). **Grist BI n'est pas corrigé** : la correction (même répartition dans `waterfallSeries` + `renderChart`) est une PR à part, à proposer.
+
+**Mesuré** (Chromium sous Linux) : 0 pixel de différence avec Grist BI sur 2 tuiles (écarts par mois avec hausses puis baisses, quantités par produit), à 3 000 lignes en JS et à 8 000 lignes avec l'agrégation DuckDB de Grist BI. `node dev-tests/test-graphique-formes.js` : 15 fautes volontaires de la cascade vues sur 15 ; l'essai vérifie en plus, marche par marche sur cinq jeux de valeurs, que ce qui est visible couvre exactement l'intervalle entre le cumul avant et après, de chaque côté de zéro.
+
+**Pas vérifié** : un vrai Grist, le vrai GFS, Firefox et Safari ; la forme du modèle Office d'une cascade ; le dessin de la marche « Total » dans un document réel.
+
+## Module graphique commun : l'histogramme (10/12/2026)
+
+**Fait** : `js/graphique/` dessine `histogram` (`forme-histogramme.js`, `serie-histogramme.js`, `option-histogramme.js`) : la distribution d'UNE colonne numérique, une barre par classe de valeurs. Cinquième forme ajoutée par le registre, et la première SANS colonne de catégorie (`sansDimension`) ni agrégat : la définition ne porte que `measure`, `bins` (facultatif), la palette et le format. Le registre gagne aussi `vide?` (un calcul sans rien à dessiner est refusé `vide` avec son détail, `valeurs`) et `nombres.js` gagne `forScale` (port de `plainScale`/`forScale` de `js/format.js` : une échelle d'entiers de moins de 5 chiffres, années comprises, s'écrit en toutes lettres).
+
+**Choix** : port fidèle de `histogramBins` (pas 1/2/5 x 10^n, 5 à 20 classes, 60 au plus, classes [bas ; haut[ dont la dernière est fermée, bornes arrondies UNE fois puis utilisées pour compter et pour désigner les lignes, entiers jamais en classes plus étroites que 1). Le clic rend, en plus des rangs des lignes de la classe, la **`plage`** `{ min, max, maxExclusif }` : c'est ce que l'hôte pose en filtre, et elle désigne exactement les lignes comptées (propriété vérifiée sur 300 jeux au hasard : aucune ligne perdue, rangs = compte).
+
+**Trois différences voulues avec Grist BI** : (1) la dernière classe englobe le maximum ; (2) la grille suit les lignes que l'hôte passe (Grist BI la tire de TOUTES les lignes pour garder un axe stable quand une autre tuile filtre, puis compte celles qui restent ; ici l'hôte filtre les lignes avant le module, donc l'axe bouge avec elles : à voir avec Publipostage+ si cela gêne) ; (3) un texte d'espaces seulement est ignoré, jamais compté pour 0.
+
+**Défauts trouvés dans Grist BI, non corrigés ici (à reprendre dans une PR à part)** : (a) sur une colonne comme 0,0001 + i x 0,00002, le maximum (0,0008800000000000001) dépasse de 1e-19 la dernière borne arrondie (0,00088) : l'histogramme compte la ligne dans la dernière classe mais son filtre de plage `[min ; max]` ne la retient pas, donc cliquer la classe filtre une ligne de moins que son compte ; (b) le filtre `range` de `matchesFilter` laisse passer les booléens (`Number(true)` = 1) alors que l'histogramme les ignore. Le premier est corrigé dans le module (dernière classe étendue au maximum), pas dans Grist BI.
+
+**Mesuré** (Chromium sous Linux) : 0 pixel de différence avec Grist BI sur quatre tuiles (montants à décimales, quantités en 6 classes à palette verte, écarts négatifs à bornes compactes, années en toutes lettres) à 3 000 lignes, et sur la première à 8 000 lignes ; 500 appels de `image()` de suite sans fuite (tas 12,9 -> 13,5 Mo). `node dev-tests/test-graphique-formes.js` : 130 comparaisons à `histogramBins`/`histogramFilter`, 300 000 lignes en moins de 2 s, **29 fautes volontaires vues sur 29** (quatre mutants équivalents écartés : un plafond de 60 classes que la boucle d'élargissement rend inatteignable, l'échappement des bornes qui sont des nombres déjà formatés, la garde du minimum de la dernière classe). `node dev-tests/test-graphique-dessin.js` compare `forScale` sur les 196 000 combinaisons de format.
+
+**Pas vérifié** : un vrai Grist, le vrai GFS, Firefox et Safari ; la forme du modèle Office d'un histogramme (proposé : un `bar` à une série « Lignes », largeur d'espace nulle côté Office à convenir avec Publipostage+).
+
+## Module graphique commun : le radar (10/12/2026)
+
+**Fait** : `js/graphique/` dessine `radar` (`forme-radar.js`, `serie-radar.js`, `option-radar.js`, `geometrie-radar.js`, `mesure.js`) : un polygone par série sur des axes qui sont soit les valeurs d'une dimension (`radarAxisMode` absent), soit des colonnes numériques (`columns`, moyenne de chaque colonne), avec une entité optionnelle seule ou comparée à la moyenne du groupe. Sixième forme ajoutée par le registre ; `sansDimension` y devient une fonction de la définition (un radar en mode colonnes n'a pas de dimension). Premier module qui MESURE du texte : les noms d'axe se coupent à la place que leur laisse le polygone (`radarNameRoom`), donc l'hôte passe ECharts, que le module interroge par `echarts.format.getTextRect` (police du thème), avec une estimation en repli.
+
+**Choix** : port fidèle de la branche `radar` (échelle commune à tous les axes zéro compris, rayon de 62 % ou placé en pixels sous la légende, noms d'axe coupés à leur place, légende compacte défilante), géométrie comparée à `js/format.js` sur 21 440 combinaisons de taille, de légende et de nombre d'axes.
+
+**Écarts voulus avec Grist BI** : (1) une cellule vide n'est jamais 0 (Grist BI compte les vides pour 0 et divise la moyenne par toutes les lignes) ; un axe que l'entité n'a pas vaut `null`, l'infobulle écrit « – » ; (2) une catégorie vide s'écrit « - » (Grist BI : « null ») ; (3) l'agrégat « aucun » est refusé en mode dimension (un axe par ligne n'a pas de sens ici) ; (4) un clic sur un polygone rend ses lignes (Grist BI n'a aucune interaction sur le radar) ; (5) en mode colonnes sans titre, le polygone du groupe s'appelle « Moyenne du groupe » dès qu'une entité est comparée ; (6) la coupe d'un nom d'axe est mesurée par ECharts, Grist BI le mesure par un canvas : le point de coupure peut différer d'un signe pour une même police.
+
+**Un vrai bug trouvé par l'essai, avant publication** : `vue.mettre({ theme })` levait `ReferenceError: base is not defined` (la mesure du texte se refaisait avec une variable hors de portée) ; corrigé (la vue garde le moteur et refait sa mesure), joué par la section « redimensionnement, thème et police ».
+
+**Mesuré** (Chromium sous Linux) : 0 pixel de différence avec Grist BI sur quatre tuiles (mode dimension à un polygone, entité comparée à la moyenne avec légende, mode colonnes, noms longs dans une petite tuile) à 3 000 lignes en JS et à 8 000 lignes avec l'agrégation DuckDB de Grist BI ; 500 `image()` de suite sans fuite (tas 13,2 -> 13,7 Mo). `node dev-tests/test-graphique-formes.js` : **41 fautes volontaires vues sur 42** ; la 42e (l'infobulle teste `null` ET `undefined` avant d'écrire « – ») est équivalente, le formateur rend du vide pour les deux. Le plafond de 100 axes n'est pas mesuré dans un navigateur (un radar de plus de quelques dizaines d'axes est illisible dans une tuile de 224 px).
+
+**Pas vérifié** : un vrai Grist, le vrai GFS, Firefox et Safari ; la forme du modèle Office d'un radar (`image-seule` pour l'instant, à convenir avec Publipostage+ : PowerPoint sait faire un radar, ce n'est pas dans leur `chart-office.js`).
+
 ## Suggestions de tuiles : le nombre passe en première mesure quand rien ne s'additionne (lot E du suivi, 10/12/2026)
 
 Premier des trois écarts repris le 10/12/2026 (candidatures 88,4, produits 88,4, organisation 88,4, boutique 84,8). Sur `candidatures` (une clé par candidat, un statut, une source, un poste, une date et UNE mesure, la note d'entretien qu'on MOYENNE), « note d'entretien moyenne » (chiffre clé, courbe, barres) passait devant le nombre de candidatures, la quantité que la table existe pour compter.

@@ -18,7 +18,7 @@ export function modeleOffice(definition, source, langue) {
   const forme = formeDe(plan.definition.type);
   if (!forme.office) return { ok: false, raison: 'image-seule' };
   const dessin = forme.office(plan);
-  const modele = { type: dessin.type, categories: plan.calcul.categories.map((c) => nomDeCategorie(c, langue)), series: dessin.series };
+  const modele = { type: dessin.type, categories: dessin.categories || plan.calcul.categories.map((c) => nomDeCategorie(c, langue)), series: dessin.series };
   if (plan.definition.title) modele.titre = plan.definition.title;
   if (!SANS_CATEGORIES.has(dessin.type) && dessin.empile) modele.empile = true;
   if (dessin.horizontal) modele.horizontal = true;

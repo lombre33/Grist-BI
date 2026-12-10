@@ -62,9 +62,14 @@ function verifierColonnes(forme, definition, source) {
   return { ok: true, genres };
 }
 
+// La forme se passe-t-elle de dimension ? Toujours (histogramme) ou selon la définition (radar en mode « colonnes »).
+function sansDimension(forme, definition) {
+  return typeof forme.sansDimension === 'function' ? !!forme.sansDimension(definition) : !!forme.sansDimension;
+}
+
 // Une dimension est obligatoire ; une mesure l'est sauf pour compter des lignes.
 function verifierChamps(forme, definition) {
-  if (typeof definition.dimension !== 'string') return refus('invalide', { detail: 'champ', champ: 'dimension' });
+  if (!sansDimension(forme, definition) && typeof definition.dimension !== 'string') return refus('invalide', { detail: 'champ', champ: 'dimension' });
   const manque = forme.mesures(definition).find((m) => m.agregat !== 'count' && typeof m.colonne !== 'string');
   return manque ? refus('invalide', { detail: 'champ', champ: manque.champ || 'measure' }) : null;
 }
@@ -119,10 +124,12 @@ export function preparer(brute, source, langue) {
   const mesures = forme.mesures(definition);
   const ordre = forme.parLigne(definition) ? rangsEchantillon(source.lignes.length) : null;
   const lignes = avecDerivees(ordre ? ordre.map((rang) => source.lignes[rang]) : source.lignes, colonnesLues(forme, definition));
-  const genres = controle.genres.size ? controle.genres : new Map([[definition.dimension, genreInfere(lignes, definition.dimension)]]);
+  const genres = controle.genres.size || sansDimension(forme, definition) ? controle.genres : new Map([[definition.dimension, genreInfere(lignes, definition.dimension)]]);
   const calcul = forme.calculer(definition, lignes, genres, langue);
   const trop = forme.volume(definition, calcul);
   if (trop) return refus('volume', trop);
+  const rien = forme.vide ? forme.vide(calcul) : null;
+  if (rien) return refus('vide', { detail: rien });
   const sortie = {
     ok: true, definition, langue, calcul, lignes, ordre,
     formateurs: mesures.map((m) => formateurDe({ ...definition, aggFn: m.agregat }, m.colonne, source, langue)),
