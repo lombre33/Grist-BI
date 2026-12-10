@@ -1,8 +1,9 @@
 /*
  * Jointures entre tables : `blendRows` (LEFT JOIN d'une table secondaire sur une colonne, le data blending), `aggregateChildren` (le
- * RÉSUMÉ des lignes liées, le sens inverse d'une Référence, lot 4a de « Colonnes de toutes les tables ») et `applyJoins` (plusieurs
+ * RÉSUMÉ des lignes liées, le sens inverse d'une Référence, lot 4a de « Colonnes de toutes les tables »), `aggregateListed` (le même résumé pour
+ * les lignes qu'une liste de références désigne, lot 4b) et `applyJoins` (plusieurs
  * jointures de suite, celles que js/table-graph.js décrit). Pur JS, sans DOM ni API Grist, testable sous Node (dev-tests/test-data.js,
- * dev-tests/test-child-summaries.js).
+ * dev-tests/test-child-summaries.js, dev-tests/test-list-summaries.js).
  *
  * Ce fichier est la suite de js/data.js (coupé le 10/12/2026, audit `gwaudit` A-TAILLE-01 : un fichier ne dépasse pas 600 lignes
  * de code), au même titre que js/data-tiles.js, js/data-cards.js et js/data-export.js : il reçoit de js/data.js les fonctions communes
@@ -60,6 +61,44 @@
     });
   }
 
+  // Un résumé en cours pour UNE ligne de départ : le nombre de lignes liées et, par résumé demandé, les nombres lus (`cells[i]`, `null` tant qu'aucun).
+  function newSummary(measures) { return { count: 0, cells: new Array(measures.length).fill(null) }; }
+
+  // Ajoute UNE ligne liée au résumé : elle compte pour COUNT(*) et, pour chaque résumé, sa cellule compte si c'est un nombre fini (ou une date ISO pour MIN/MAX).
+  function addToSummary(entry, measures, row) {
+    entry.count += 1;
+    for (let i = 0; i < measures.length; i++) {
+      const fn = measures[i].fn;
+      if (fn === 'COUNT') continue;
+      const v = row[measures[i].column];
+      const isNumber = typeof v === 'number' && Number.isFinite(v);
+      const isDate = !isNumber && (fn === 'MIN' || fn === 'MAX') && parseDateValue(v) !== null;
+      if (!isNumber && !isDate) continue;
+      const cell = entry.cells[i] || (entry.cells[i] = { n: 0, sum: 0, min: null, max: null, dmin: null, dmax: null });
+      if (isNumber) {
+        cell.n += 1;
+        cell.sum += v;
+        if (cell.min === null || v < cell.min) cell.min = v;
+        if (cell.max === null || v > cell.max) cell.max = v;
+      } else {
+        if (cell.dmin === null || v < cell.dmin) cell.dmin = v;
+        if (cell.dmax === null || v > cell.dmax) cell.dmax = v;
+      }
+    }
+  }
+
+  // La valeur du `i`-ième résumé pour une ligne de départ (`entry` = `null` quand aucune ligne ne lui est liée).
+  function summaryValue(m, entry, i) {
+    if (m.fn === 'COUNT') return entry ? entry.count : 0;
+    const cell = entry ? entry.cells[i] : null;
+    if (m.fn === 'SUM') return cell ? cell.sum : 0;
+    if (!cell) return null;
+    if (m.fn === 'AVERAGE') return cell.n ? cell.sum / cell.n : null;
+    if (m.fn === 'MIN') return cell.min !== null ? cell.min : cell.dmin;
+    if (m.fn === 'MAX') return cell.max !== null ? cell.max : cell.dmax;
+    return null;
+  }
+
   // Résumer les lignes liées (chantier « colonnes de toutes les tables », lot 4a, 10/12/2026) : « pour chaque ligne de `primaryRows`, que disent les lignes
   // de `childRows` dont la colonne `join.secondaryColumn` vise cette ligne ? ». Le résumé est calculé AVANT la jointure, une seule fois par ligne
   // liée : chaque ligne de départ reste UNE ligne (jamais multipliée comme le ferait une jointure ordinaire sur une clé qui se répète), et la valeur qu'elle
@@ -82,42 +121,49 @@
       if (raw === null || raw === undefined || raw === '') return;
       const key = String(raw);
       let entry = perKey.get(key);
-      if (!entry) { entry = { count: 0, cells: new Array(measures.length).fill(null) }; perKey.set(key, entry); }
-      entry.count += 1;
-      for (let i = 0; i < measures.length; i++) {
-        const fn = measures[i].fn;
-        if (fn === 'COUNT') continue;
-        const v = row[measures[i].column];
-        const isNumber = typeof v === 'number' && Number.isFinite(v);
-        const isDate = !isNumber && (fn === 'MIN' || fn === 'MAX') && parseDateValue(v) !== null;
-        if (!isNumber && !isDate) continue;
-        const cell = entry.cells[i] || (entry.cells[i] = { n: 0, sum: 0, min: null, max: null, dmin: null, dmax: null });
-        if (isNumber) {
-          cell.n += 1;
-          cell.sum += v;
-          if (cell.min === null || v < cell.min) cell.min = v;
-          if (cell.max === null || v > cell.max) cell.max = v;
-        } else {
-          if (cell.dmin === null || v < cell.dmin) cell.dmin = v;
-          if (cell.dmax === null || v > cell.dmax) cell.dmax = v;
-        }
-      }
+      if (!entry) { entry = newSummary(measures); perKey.set(key, entry); }
+      addToSummary(entry, measures, row);
     });
-    const summarize = (m, entry, i) => {
-      if (m.fn === 'COUNT') return entry ? entry.count : 0;
-      const cell = entry ? entry.cells[i] : null;
-      if (m.fn === 'SUM') return cell ? cell.sum : 0;
-      if (!cell) return null;
-      if (m.fn === 'AVERAGE') return cell.n ? cell.sum / cell.n : null;
-      if (m.fn === 'MIN') return cell.min !== null ? cell.min : cell.dmin;
-      if (m.fn === 'MAX') return cell.max !== null ? cell.max : cell.dmax;
-      return null;
-    };
     return (primaryRows || []).map((row) => {
       const raw = row[join.primaryColumn];
       const entry = raw === null || raw === undefined || raw === '' ? null : perKey.get(String(raw)) || null;
       const merged = Object.assign({}, row);
-      measures.forEach((m, i) => { merged[`${join.alias}.${m.fn}(${m.column})`] = summarize(m, entry, i); });
+      measures.forEach((m, i) => { merged[`${join.alias}.${m.fn}(${m.column})`] = summaryValue(m, entry, i); });
+      return merged;
+    });
+  }
+
+  // Les numéros de ligne d'une cellule de LISTE de références (lot 4b, 10/12/2026) : Grist rend `['L', 3, 5]` (ou une liste nue) ; une cellule vide, une valeur
+  // qui n'est pas une liste ou un élément qui n'est pas un nombre fini ne désignent aucune ligne. Un numéro répété ne compte qu'une fois.
+  function listedRowIds(cell) {
+    if (!Array.isArray(cell)) return [];
+    const seen = new Set();
+    const out = [];
+    (cell[0] === 'L' ? cell.slice(1) : cell).forEach((id) => {
+      if (typeof id !== 'number' || !Number.isFinite(id) || seen.has(id)) return;
+      seen.add(id);
+      out.push(id);
+    });
+    return out;
+  }
+
+  // Résumer les lignes qu'une LISTE de références désigne (`join.kind === 'list'`) : « pour chaque ligne de `primaryRows`, que disent les lignes de
+  // `listedRows` (par leur `id`) que la liste de sa colonne `join.primaryColumn` désigne ? ». Mêmes résumés, mêmes valeurs et mêmes colonnes que
+  // `aggregateChildren` (COUNT(*) = les lignes de la liste qui existent ; une ligne désignée qui n'existe plus ne compte pas) ; une ligne de départ reste UNE ligne.
+  function aggregateListed(primaryRows, listedRows, join) {
+    const measures = Array.isArray(join && join.measures) ? join.measures : [];
+    const byId = new Map();
+    (listedRows || []).forEach((row) => { if (row && typeof row.id === 'number') byId.set(row.id, row); });
+    return (primaryRows || []).map((row) => {
+      let entry = null;
+      listedRowIds(row[join.primaryColumn]).forEach((id) => {
+        const target = byId.get(id);
+        if (!target) return;
+        if (!entry) entry = newSummary(measures);
+        addToSummary(entry, measures, target);
+      });
+      const merged = Object.assign({}, row);
+      measures.forEach((m, i) => { merged[`${join.alias}.${m.fn}(${m.column})`] = summaryValue(m, entry, i); });
       return merged;
     });
   }
@@ -136,14 +182,14 @@
       const first = rows[0];
       const missingKey = first && !Object.prototype.hasOwnProperty.call(first, join.primaryColumn);
       if (!Array.isArray(secondary) || missingKey) { failed.push(join.alias); return; }
-      if (join.kind === 'children') {
+      if (join.kind === 'children' || join.kind === 'list') {
         // Un résumé lit des colonnes précises de l'autre table : si l'une a disparu (renommée, supprimée) toutes les lignes se croiraient SANS ligne liée
         // (« 0 commande » pour tout le monde) — la jointure est sautée et dite, jamais un total faux sans erreur.
         const child = secondary[0];
         const lost = child && ([join.secondaryColumn].concat((join.measures || []).filter((m) => m.fn !== 'COUNT').map((m) => m.column)))
           .some((column) => !Object.prototype.hasOwnProperty.call(child, column));
         if (lost) { failed.push(join.alias); return; }
-        rows = aggregateChildren(rows, secondary, join);
+        rows = join.kind === 'list' ? aggregateListed(rows, secondary, join) : aggregateChildren(rows, secondary, join);
         return;
       }
       rows = blendRows(rows, secondary, join.primaryColumn, join.secondaryColumn, join.alias, columnsByTable ? columnsByTable[join.table] : null);
@@ -151,5 +197,5 @@
     return { rows, failed };
   }
 
-  return { blendRows, aggregateChildren, applyJoins };
+  return { blendRows, aggregateChildren, aggregateListed, listedRowIds, applyJoins };
 });

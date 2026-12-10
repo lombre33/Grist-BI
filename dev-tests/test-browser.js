@@ -2601,6 +2601,197 @@ async function childSummaryScenario(browser, origin, { framed }) {
   return { problems, verified };
 }
 
+// Un document pour les listes de références : `Commandes` (la table de travail) porte `Produits`, une liste (`RefList:Produits`, cellule `['L', 1, 2]`, vide =
+// `null`) ; un numéro répété et un numéro de produit qui n'existe pas y figurent aussi, comme dans un document réel un peu abîmé.
+function listFixture() {
+  const commandes = {
+    id: [1, 2, 3, 4, 5], Reference: ['A', 'B', 'C', 'D', 'E'], Montant: [100, 200, 300, 400, 500],
+    Produits: [['L', 1, 2], ['L', 2], null, ['L', 1, 1, 3], ['L', 9]]
+  };
+  const produits = { id: [1, 2, 3], Libelle: ['Stylo', 'Cahier', 'Sac'], Prix: [2, 5, 40], Stock: [10, 0, 3] };
+  const meta = { id: [1, 2], tableId: ['Commandes', 'Produits'] };
+  const columns = { id: [], parentId: [], colId: [], type: [], widgetOptions: [] };
+  const add = (parent, list) => list.forEach(([colId, type]) => { columns.id.push(columns.id.length + 1); columns.parentId.push(parent); columns.colId.push(colId); columns.type.push(type); columns.widgetOptions.push(''); });
+  add(1, [['Reference', 'Text'], ['Montant', 'Numeric'], ['Produits', 'RefList:Produits']]);
+  add(2, [['Libelle', 'Text'], ['Prix', 'Numeric'], ['Stock', 'Int']]);
+  return { Commandes: commandes, Produits: produits, _grist_Tables: meta, _grist_Tables_column: columns };
+}
+
+/**
+ * Lot 4b « colonnes de toutes les tables » (10/12/2026) : les LISTES de références. `Commandes.Produits` est une liste de produits : choisir « Prix (somme) »
+ * ou « nombre de lignes » dans une liste de colonnes pose une jointure RÉSUMÉ (`kind: 'list'`) — une ligne par commande, les produits de SA liste résumés
+ * (un numéro répété compté une fois, un produit qui n'existe plus ignoré). Vrais gestes : frappe + Entrée dans le champ, clic sur « Ajouter », clic sur la croix
+ * de « Tables liées ».
+ */
+async function listSummaryScenario(browser, origin, { framed }) {
+  const problems = [];
+  const verified = [];
+  const context = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+  // Ce que doivent valoir les résumés : produits DISTINCTS et EXISTANTS de chaque liste (recomptés ici, pas lus du widget).
+  const want = { count: { 1: 2, 2: 1, 3: 0, 4: 2, 5: 0 }, sum: { 1: 7, 2: 5, 3: 0, 4: 42, 5: 0 }, total: 54 };
+  await context.addInitScript((fx) => { window.__gristStubPreseed = fx; }, listFixture());
+  await context.route((u) => u.hostname !== '127.0.0.1', (route) => {
+    const u = new URL(route.request().url());
+    if (u.hostname === 'docs.getgrist.com' && u.pathname === '/grist-plugin-api.js') route.fulfill({ status: 200, contentType: 'text/javascript', body: gristApiBody() });
+    else { problems.push('requête vers un autre site : ' + u.origin + u.pathname); route.abort(); }
+  });
+  const page = await context.newPage();
+  page.on('console', (m) => { if (m.type() === 'error') problems.push('console : ' + m.text().slice(0, 240)); });
+  page.on('pageerror', (e) => problems.push('exception de page : ' + String(e.message || e).slice(0, 240)));
+  page.on('requestfailed', (r) => {
+    if (new URL(r.url()).hostname !== '127.0.0.1') return;
+    const text = (r.failure() && r.failure().errorText) || 'cause inconnue';
+    if (text !== 'net::ERR_ABORTED') problems.push('requête échouée : ' + r.url().replace(origin, '') + ' (' + text + ')');
+  });
+  page.on('response', (r) => { if (r.status() >= 400) problems.push('réponse ' + r.status() + ' : ' + r.url().replace(origin, '')); });
+  let step = 'démarrage';
+  try {
+    await page.goto(origin + (framed ? '/__frame.html' : '/index.html'), { waitUntil: 'load' });
+    let frame = page.mainFrame();
+    if (framed) { await page.waitForSelector('#app'); frame = await (await page.$('#app')).contentFrame(); }
+    await frame.waitForFunction(
+      () => typeof window.grist === 'object' && window.GristBI && GristBI.store && GristBI.store.getState().rows.length > 0 && GristBI.mainParts && GristBI.mainParts.S.linkSchema instanceof Map,
+      null, { timeout: 25000 }
+    );
+    const start = await frame.evaluate(() => ({ table: GristBI.mainParts.S.currentTableId, rows: GristBI.store.getState().rows.length }));
+    if (start.table !== 'Commandes' || start.rows !== 5) problems.push('départ : table « ' + start.table + ' », ' + start.rows + ' ligne(s) au lieu de Commandes et 5');
+
+    step = 'liste des colonnes';
+    await frame.evaluate(() => {
+      if (document.body.dataset.mode !== 'edit') document.getElementById('mode-toggle').click();
+      GristBI.closeTilePanel(false);
+      GristBI.openTilePanel({ type: 'bar' });
+      window.__picks = [];
+      const input = document.getElementById('tile-measure');
+      input.addEventListener('change', () => window.__picks.push({
+        value: input.value, has: 'Produits.SUM(Prix)' in (GristBI.store.getState().rows[0] || {}), joins: GristBI.store.getState().joins.length
+      }));
+    });
+    const listOf = (id) => frame.evaluate((inputId) => {
+      const ul = document.getElementById(inputId).nextElementSibling;
+      return {
+        hidden: ul.hidden,
+        groups: Array.from(ul.querySelectorAll('.combobox-group')).map((li) => li.textContent),
+        options: Array.from(ul.querySelectorAll('.combobox-option')).map((li) => ({ value: li.dataset.value, text: li.textContent.trim(), pending: li.classList.contains('combobox-option-pending'), title: li.title || '' }))
+      };
+    }, id);
+    await frame.click('#tile-measure');
+    const listed = await listOf('tile-measure');
+    const optionOf = (list, value) => list.options.find((o) => o.value === value);
+    const labels = await frame.evaluate(() => ({
+      count: GristBI.i18n.t('joins.agg.count', { column: '*' }), sum: GristBI.i18n.t('joins.agg.sum', { column: 'Prix' }),
+      hint: GristBI.i18n.t('joins.pick.hintList', { table: 'Produits' }),
+      done: GristBI.i18n.t('joins.pick.doneList', { tables: 'Produits' }), via: GristBI.i18n.t('joins.viaList', { column: 'Produits' })
+    }));
+    if (listed.hidden) problems.push('listes : la liste ne s\'ouvre pas au clic');
+    if (listed.groups.join('|') !== 'Commandes|Produits') problems.push('listes : intitulés « ' + listed.groups.join(' | ') + ' » au lieu de « Commandes | Produits »');
+    const sum = optionOf(listed, 'Produits.SUM(Prix)');
+    const cnt = optionOf(listed, 'Produits.COUNT(*)');
+    if (!sum || sum.text !== labels.sum || !sum.pending || sum.title !== labels.hint) problems.push('listes : « Produits.SUM(Prix) » : ' + JSON.stringify(sum) + ' (attendu « ' + labels.sum + ' », à relier, « ' + labels.hint + ' »)');
+    if (!cnt || cnt.text !== labels.count || !cnt.pending) problems.push('listes : « Produits.COUNT(*) » : ' + JSON.stringify(cnt));
+    if (['Produits.AVERAGE(Prix)', 'Produits.MIN(Stock)', 'Produits.MAX(Prix)'].some((v) => !optionOf(listed, v))) problems.push('listes : moyenne, minimum ou maximum manquent');
+    const bad = listed.options.filter((o) => /^Produits\./.test(o.value) && /\((Libelle|id|manualSort)\)/.test(o.value));
+    if (bad.length) problems.push('listes : colonnes proposées à tort : ' + bad.map((o) => o.value).join(', '));
+    if (listed.options.some((o) => /SUM\(|COUNT\(|AVERAGE\(/.test(o.text))) problems.push('listes : un identifiant technique est affiché au lieu du nom');
+
+    step = 'choisir un résumé';
+    await frame.press('#tile-measure', 'Control+A');
+    await frame.type('#tile-measure', 'produits.sum(prix');
+    await frame.press('#tile-measure', 'Enter');
+    const picked = await frame.waitForFunction(() => window.__picks.length === 1 && 'Produits.SUM(Prix)' in (GristBI.store.getState().rows[0] || {}), null, { timeout: 8000 }).then(() => true, () => false);
+    if (!picked) problems.push('listes : le choix de « Prix (somme) » n\'a pas posé la colonne');
+    const after = await frame.evaluate(() => {
+      const st = GristBI.store.getState();
+      const note = document.getElementById('tile-link-note');
+      return {
+        picks: window.__picks, rows: st.rows.length, joins: JSON.parse(JSON.stringify(st.joins)),
+        byId: Object.fromEntries(st.rows.map((r) => [r.id, r['Produits.SUM(Prix)']])), keys: Object.keys(st.rows[0]),
+        note: note.hidden ? '' : note.textContent, value: document.getElementById('tile-measure').value, busy: document.getElementById('tile-measure').hasAttribute('aria-busy')
+      };
+    });
+    if (after.picks.length !== 1 || !after.picks[0].has || after.picks[0].value !== 'Produits.SUM(Prix)') problems.push('listes : le « change » est parti avant que la colonne soit dans les lignes : ' + JSON.stringify(after.picks));
+    const wantJoin = JSON.stringify([{ alias: 'Produits', table: 'Produits', kind: 'list', primaryColumn: 'Produits', secondaryColumn: 'id', measures: [{ fn: 'SUM', column: 'Prix' }] }]);
+    if (JSON.stringify(after.joins) !== wantJoin) problems.push('listes : jointures posées ' + JSON.stringify(after.joins) + ' au lieu de ' + wantJoin);
+    if (after.rows !== 5) problems.push('listes : ' + after.rows + ' lignes après le résumé au lieu de 5 (une ligne par commande, jamais une par produit)');
+    Object.keys(want.sum).forEach((id) => { if (after.byId[id] !== want.sum[id]) problems.push('listes : commande ' + id + ' : somme ' + after.byId[id] + ' au lieu de ' + want.sum[id]); });
+    if (after.keys.some((k) => /^Produits\.(?!SUM\(Prix\))/.test(k))) problems.push('listes : d\'autres colonnes de Produits sont entrées dans les lignes : ' + after.keys.filter((k) => /^Produits\./.test(k)).join(', '));
+    if (after.note !== labels.done) problems.push('listes : la phrase est « ' + after.note + ' » au lieu de « ' + labels.done + ' »');
+    if (after.value !== 'Produits.SUM(Prix)' || after.busy) problems.push('listes : le champ vaut « ' + after.value + ' » (occupé : ' + after.busy + ')');
+
+    step = 'un second résumé';
+    await frame.press('#tile-measure', 'Control+A');
+    await frame.type('#tile-measure', 'produits.count');
+    await frame.press('#tile-measure', 'Enter');
+    const two = await frame.waitForFunction(() => 'Produits.COUNT(*)' in (GristBI.store.getState().rows[0] || {}), null, { timeout: 8000 }).then(() => true, () => false);
+    if (!two) problems.push('listes : le nombre de lignes n\'a pas été posé');
+    const merged = await frame.evaluate(() => ({ joins: JSON.parse(JSON.stringify(GristBI.store.getState().joins)), counts: Object.fromEntries(GristBI.store.getState().rows.map((r) => [r.id, r['Produits.COUNT(*)']])) }));
+    if (merged.joins.length !== 1 || merged.joins[0].measures.length !== 2) problems.push('listes : le second résumé n\'a pas rejoint la même jointure : ' + JSON.stringify(merged.joins));
+    Object.keys(want.count).forEach((id) => { if (merged.counts[id] !== want.count[id]) problems.push('listes : commande ' + id + ' : ' + merged.counts[id] + ' produit(s) au lieu de ' + want.count[id]); });
+
+    step = 'une tuile';
+    // Une VRAIE tuile : « Somme de Prix par Reference », envoyée par le bouton du formulaire.
+    await frame.press('#tile-measure', 'Control+A');
+    await frame.type('#tile-measure', 'produits.sum(prix');
+    await frame.press('#tile-measure', 'Enter');
+    await frame.selectOption('#tile-agg', 'sum');
+    await frame.click('#tile-dimension');
+    await frame.press('#tile-dimension', 'Control+A');
+    await frame.type('#tile-dimension', 'reference');
+    await frame.press('#tile-dimension', 'Enter');
+    await frame.click('#submit-tile');
+    const added = await frame.waitForFunction(() => GristBI.store.getState().tiles.some((t) => t.measure === 'Produits.SUM(Prix)'), null, { timeout: 8000 }).then(() => true, () => false);
+    if (!added) problems.push('listes : le formulaire n\'a pas ajouté la tuile sur « Produits.SUM(Prix) »');
+    const tile = await frame.evaluate(async () => {
+      await GristBI.charts.whenSettled();
+      const st = GristBI.store.getState();
+      const t = st.tiles.find((x) => x.measure === 'Produits.SUM(Prix)');
+      const rows = t ? GristBI.data.rowsForTile(t, st) : [];
+      return { dimension: t && t.dimension, aggFn: t && t.aggFn, rows: rows.length, total: rows.reduce((s, r) => s + r['Produits.SUM(Prix)'], 0), table: t && t.table };
+    });
+    if (tile.dimension !== 'Reference' || tile.aggFn !== 'sum' || tile.table) problems.push('listes : la tuile ajoutée est ' + JSON.stringify(tile));
+    if (tile.rows !== 5) problems.push('listes : la tuile lit ' + tile.rows + ' ligne(s) au lieu de 5');
+    if (tile.total !== want.total) problems.push('listes : le total des sommes par commande est ' + tile.total + ' au lieu de ' + want.total);
+
+    step = 'enregistrement';
+    let saved = null;
+    for (let i = 0; i < 100 && !saved; i++) {
+      saved = await frame.evaluate(async () => {
+        const t = await grist.docApi.fetchTable('BI_Dashboard_Config');
+        const found = (t.ConfigJSON || []).map((j) => { try { return JSON.parse(j); } catch (e) { return null; } }).find((c) => c && Array.isArray(c.joins) && c.joins.some((j) => j.kind === 'list'));
+        return found ? found.joins : null;
+      }).catch(() => null);
+      if (!saved) await frame.waitForTimeout(400);
+    }
+    if (!saved) problems.push('listes : la jointure de liste n\'est pas enregistrée avec le rapport (champ joins)');
+    else if (JSON.stringify(saved) !== JSON.stringify([{ alias: 'Produits', table: 'Produits', kind: 'list', primaryColumn: 'Produits', secondaryColumn: 'id', measures: [{ fn: 'SUM', column: 'Prix' }, { fn: 'COUNT', column: '*' }] }])) {
+      problems.push('listes : jointure enregistrée ' + JSON.stringify(saved));
+    }
+
+    step = 'Tables liées';
+    await frame.evaluate(() => { GristBI.closeTilePanel(false); document.getElementById('data-pill').click(); });
+    await frame.waitForSelector('#joins-list .views-item-delete[data-alias="Produits"]', { state: 'visible', timeout: 5000 }).catch(() => {});
+    const listedJoins = await frame.evaluate(() => Array.from(document.querySelectorAll('#joins-list .joins-item')).map((li) => li.textContent.replace(/\s+/g, ' ').trim()));
+    if (listedJoins.length !== 1 || listedJoins[0].indexOf('Produits') !== 0 || listedJoins[0].indexOf(labels.via) === -1) problems.push('« Tables liées » : « ' + listedJoins.join(' | ') + ' » (attendu « Produits … ' + labels.via + ' »)');
+    await frame.click('#joins-list .views-item-delete[data-alias="Produits"]');
+    await frame.waitForTimeout(500);
+    const refused = await frame.evaluate(() => ({ joins: GristBI.store.getState().joins.length, note: document.getElementById('joins-note').textContent, has: 'Produits.SUM(Prix)' in GristBI.store.getState().rows[0] }));
+    if (refused.joins !== 1 || !refused.has) problems.push('« Tables liées » : retirer le résumé que la tuile lit n\'a pas été refusé (' + JSON.stringify(refused) + ')');
+    if (!/Produits/.test(refused.note) || !/1 tuile/.test(refused.note)) problems.push('« Tables liées » : le refus ne dit pas ce qui lit le résumé : « ' + refused.note + ' »');
+    await frame.evaluate(() => { GristBI.store.removeTile(GristBI.store.getState().tiles.find((t) => t.measure === 'Produits.SUM(Prix)').id); });
+    await frame.click('#joins-list .views-item-delete[data-alias="Produits"]');
+    const gone = await frame.waitForFunction(() => GristBI.store.getState().joins.length === 0 && !('Produits.SUM(Prix)' in GristBI.store.getState().rows[0]) && !('Produits.COUNT(*)' in GristBI.store.getState().rows[0]), null, { timeout: 8000 }).then(() => true, () => false);
+    if (!gone) problems.push('« Tables liées » : retirer le résumé (plus lu par personne) n\'a pas retiré la jointure et ses colonnes');
+    const final = await frame.evaluate(() => ({ rows: GristBI.store.getState().rows.length, barHidden: document.getElementById('joins-bar').hidden }));
+    if (final.rows !== 5 || !final.barHidden) problems.push('« Tables liées » : après le retrait : ' + JSON.stringify(final));
+    if (!problems.length) verified.push('résumés des listes de références : Commandes en table de travail, « Prix (somme) » et « nombre de lignes » proposés à relier (jamais une colonne de texte ni un numéro), un VRAI choix (frappe + Entrée) pose UNE jointure `list` AVANT l\'événement change, cinq lignes pour cinq commandes, chaque somme égale à celle recomptée ici (un numéro répété compté une fois, un produit absent ignoré), un second résumé rejoint la même jointure, une vraie tuile, enregistrée avec le rapport, « Tables liées » dit la liste, retrait refusé tant qu\'une tuile le lit puis accepté');
+  } catch (e) {
+    problems.push('essai interrompu (' + step + ') : ' + String((e && e.message) || e).slice(0, 300));
+  } finally {
+    await context.close();
+  }
+  return { problems, verified };
+}
+
 /**
  * Un document dont le rapport d'`Alpha` a deux pages (« Vue générale », « Analyse »), celui de `Beta` une seule (le plus récent), et trois sections de
  * `_grist_Views_section` : la nôtre (7, aucun réglage), une AUTRE vue du même widget (8, avec ses propres réglages) et un autre widget (9).
@@ -4391,6 +4582,12 @@ async function appearanceHostedScenario(browser, origin) {
       report('résumés des lignes liées (cadre isolé)', await childSummaryScenario(browser, origin, { framed: true }), { violations: 'aucune erreur de console' });
       await browser.close(); server.close(); process.exit(failed ? 1 : 0);
     }
+    // `TEST_BROWSER_ONLY=lists` : seulement les résumés des listes de références (lot 4b), pour travailler leur étape. Jamais pour fusionner.
+    if (process.env.TEST_BROWSER_ONLY === 'lists') {
+      report('résumés des listes de références (page directe)', await listSummaryScenario(browser, origin, { framed: false }), { violations: 'aucune erreur de console' });
+      report('résumés des listes de références (cadre isolé)', await listSummaryScenario(browser, origin, { framed: true }), { violations: 'aucune erreur de console' });
+      await browser.close(); server.close(); process.exit(failed ? 1 : 0);
+    }
     // `TEST_BROWSER_ONLY=birth` : seulement la naissance de la table de configuration (consigne GFS 033), pour travailler son étape. Jamais pour fusionner.
     if (process.env.TEST_BROWSER_ONLY === 'birth') {
       report('table de configuration (page directe)', await birthScenario(browser, origin, { framed: false }), { violations: 'aucune erreur de console' });
@@ -4503,6 +4700,10 @@ async function appearanceHostedScenario(browser, origin) {
     // Les résumés des lignes qui visent la table de travail (lot 4a, 10/12/2026) : le sens inverse d'une Référence.
     report('résumés des lignes liées (page directe) : une jointure résumé, une ligne par client, aucune vente comptée deux fois, un vrai clic', await childSummaryScenario(browser, origin, { framed: false }), { violations: 'aucune erreur de console' });
     report('résumés des lignes liées (cadre isolé)', await childSummaryScenario(browser, origin, { framed: true }), { violations: 'aucune erreur de console' });
+
+    // Les résumés des listes de références (lot 4b, 10/12/2026) : `Commandes.Produits` désigne plusieurs produits, résumés commande par commande.
+    report('résumés des listes de références (page directe) : une jointure `list`, une ligne par commande, un numéro répété compté une fois, un vrai choix', await listSummaryScenario(browser, origin, { framed: false }), { violations: 'aucune erreur de console' });
+    report('résumés des listes de références (cadre isolé)', await listSummaryScenario(browser, origin, { framed: true }), { violations: 'aucune erreur de console' });
 
     // La page d'ouverture d'une vue de Grist (30/11/2026) : réglée depuis les Réglages, enregistrée par le widget lui-même, pour tous.
     report('page d\'ouverture d\'une vue (page directe) : un vrai clic enregistre, la page rechargée s\'ouvre dessus, « Retirer »', await openingScenario(browser, origin, { mode: 'direct' }), { violations: 'aucune erreur de console' });
