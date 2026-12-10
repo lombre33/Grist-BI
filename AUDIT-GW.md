@@ -12,11 +12,19 @@ voulu, ce qui reste et pourquoi. Le rapport de l'outil lit le code **tel qu'il e
 
 ```bash
 git clone https://github.com/lombre33/Grist-widget-audit && cd Grist-widget-audit && npm install
-git -C <Grist-BI> submodule update --init     # l'outil ne récupère pas les sous-modules : sans `kit/`, des 404 faussent l'axe D
+# Le dossier audité DOIT avoir `kit/` rempli : l'outil ne récupère pas les sous-modules.
+git clone --recurse-submodules https://github.com/lombre33/Grist-BI    # ou, dans un clone existant : git -C <Grist-BI> submodule update --init
+test -f <Grist-BI>/kit/js/gfs-link.js || echo "kit/ vide : l'audit serait faussé (voir ci-dessous)"
 GWAUDIT_CHROMIUM_PATH=/opt/pw-browsers/chromium GWAUDIT_CHROMIUM_SANS_SANDBOX=1 \
   node bin/gwaudit.js <Grist-BI> --json --sans-reseau --sortie <dossier>
 node bin/gwaudit.js --diff <avant>/rapport.json <apres>/rapport.json
 ```
+
+**Pourquoi `kit/` doit être rempli** (les trois erreurs 404 de l'axe D, vues le 19/11/2026) : `index.html` charge `kit/css/windows.css`, `kit/js/ambiance.js` et `kit/js/gfs-link.js`
+(par `js/modules.js`). Dans un clone sans sous-modules le dossier `kit/` existe mais est vide : ces trois adresses répondent 404, l'outil les compte (D-CONSOLE-01, D passe de 100 à 97) et les fenêtres du
+kit retombent sur les boîtes du navigateur, muettes dans GFS. Ce n'est pas un défaut du code : c'est un clone incomplet. Même chose pour le dépôt publié sur GitHub Pages : `kit/` doit y être
+(GitHub Pages récupère les sous-modules d'un dépôt public en `https://`, mais vérifier le résultat une fois, `kit/js/gfs-link.js` doit répondre 200). Dans ce cloud, `NODE_PATH=/opt/node22/lib/node_modules` est nécessaire pour que
+l'outil trouve Playwright.
 
 `GWAUDIT_CHROMIUM_PATH` et `GWAUDIT_CHROMIUM_SANS_SANDBOX` ne servent que dans le cloud (Chromium déjà installé, session `root`) :
 sur un poste, `npx playwright install chromium` suffit. `--sans-reseau` coupe `npm audit` (ce dépôt n'a aucun `package.json`).
@@ -36,6 +44,25 @@ Le Chromium lancé sans bac à sable exécute le widget audité : à ne faire qu
 | Lot 4 bis (`data.js`, `charts.js` et `main.js` coupés en fichiers de moins de 600 lignes de code, `58db90c` + découpage de `main.js`) | 56 | CONFORME SOUS RÉSERVE (aucun bloquant) | 19 | 88 | 1 | 100 | 93 | 85 |
 | Lot 5 (sécurité : assainisseur de balisage, chargeur unique de code, ECharts nettoyé, adresse des pièces jointes ; `527b00d` + ce lot) | 57 | CONFORME SOUS RÉSERVE (aucun bloquant) | 22 | 85 | 6 | 100 | 93 | 85 |
 | Lot 5 bis (politique de sécurité du contenu, C-CSP-01 ; `6e71a2f` + ce lot) | 57 | CONFORME SOUS RÉSERVE (aucun bloquant) | 22 | 85 | 6 | 100 | 93 | 85 |
+| **10/12/2026, `108d89a`** (`main` avant la bêta, `kit/` rempli par `git submodule update --init`, kit 0.32.0) | 55 | CONFORME SOUS RÉSERVE (aucun bloquant) | 12 | 85 | 5 | 100 | 93 | 85 |
+
+**Ce que la mesure du 10/12/2026 apprend sur l'outil** (lue dans son code, pas devinée ; elle corrige les gains que le plan bêta du 19/11 annonçait) :
+
+- **Le barème.** Note d'un axe = `100 − pénalité` tant que la pénalité reste sous 92, puis `8·exp(−(pénalité − 92)/40)`. Dans une règle, les occurrences sont classées par gravité et la k-ième pèse
+  `gravité × (f(k) − f(k−1))` avec `f(n) = min(1 + ln n, 2,5)` : une règle ne coûte jamais plus que 2,5 × sa gravité (critique 35, majeur 12, mineur 3), et dès qu'elle a 5 constats majeurs elle plafonne. Réduire le
+  nombre d'occurrences d'une règle déjà au plafond ne rapporte rien.
+- **A-FONC-01 (fonctions longues, 67 constats) et A-FONC-02 (fonctions trop ramifiées, 61)** : les modules sont des scripts classiques enveloppés dans `(function (root, factory) { … })` ou une fonction
+  auto-appelée ; l'outil compte chaque enveloppe comme UNE fonction (« fonction anonyme, 1 700 lignes »). Tant qu'un seul de ces modules existe la règle reste à son plafond (30 points chacune). La faire disparaître
+  demanderait de passer une cinquantaine de fichiers en modules ES, ce que le chargement par `<script>` dans le cadre isolé de GFS ne permet pas aujourd'hui (voir CLAUDE.md §7 piège n°49) : **ce n'est pas un gain de score
+  réaliste**. Refactorer les quatre pires fonctions (`readTileForm`, `adviceForTile`, `defaultsForType`, `renderChart`) reste utile pour la lecture, mais la note de A n'y bougera pas.
+- **A-TAILLE-01** : cinq fichiers au-dessus de 600 lignes de code (`js/advice.js` 1 338, `js/i18n.js` 1 191, `js/data.js` 940, `js/main-panel.js` 798, `js/grist-api.js` 795) ; les ramener tous sous 600 rapporte
+  environ 16 points sur A (12 → ~28). C'est le seul lot de qualité dont le gain est réel et mesurable.
+- **A-DUP-01** : un seul constat, majeur tant que les doublons entre fichiers dépassent 5 (114 blocs, dont 39 entre fichiers, surtout des aides recopiées d'un fichier de test à l'autre) ; sous ce seuil il devient
+  mineur (3 points au lieu de 12).
+- **C-EXFIL-05 (chargeur)** : l'outil ne replie que les chaînes littérales et leurs concaténations ; une table gelée (`el.src = TABLE[nom].src`) reste « dynamique ». L'extension de GFS donne son adresse à
+  l'exécution : le constat ne disparaît donc pas en l'état. Un `src` littéral hors du site avec empreinte serait même classé plus grave (critique, 35) s'il vise jsDelivr.
+- **Axe C** : le kit de GFS (C-INVISIBLE-01 sur ses fichiers `synchro`, depuis le kit 0.32.0), DuckDB (C-PM-01, C-EXFIL-02) et les deux `fetch` de `js/grist-api.js` pèsent ensemble plus que ce que ce dépôt peut retirer seul ; la
+  note reste sous son plancher doux.
 
 Les lignes ne se comparent pas toutes entre elles : entre le lot 3 et le lot 4, des dizaines de fonctions et trois fichiers de plus de
 600 lignes sont arrivés avec les nouveaux types de tuile et l'export Excel refait, ce qui a ramené A de 18 à 6 et B de 94 à 85 *avant*
@@ -199,8 +226,8 @@ liste du combobox).
 
 ## Reste à faire
 
-- **A-TAILLE-01** (3 fichiers, seuil mineur) : `js/advice.js` 979 lignes de code, `js/data.js` 897 et `js/i18n.js` 883. Plus aucun fichier au-dessus du seuil majeur
-  (1 200). Le découpage de `advice.js` suivrait le même schéma que `data.js` ; `i18n.js` est surtout un dictionnaire, ce qui est une donnée plutôt qu'un code à couper.
+- **A-TAILLE-01** (mesure du 10/12/2026 : 5 fichiers, dont `js/advice.js` en majeur) : `js/advice.js` 1 338 lignes de code, `js/i18n.js` 1 191, `js/data.js` 940, `js/main-panel.js` 798 et `js/grist-api.js` 795. Les ramener
+  sous 600 est le lot de qualité au gain réel (≈ 16 points sur A) ; il suit le schéma des découpages de `data.js`, `charts.js` et `main.js` (fichiers qui se partagent un objet interne, vérifiés à l'écran).
 - **A-FONC-01 / A-FONC-02 / A-FONC-03** : 46 fonctions longues, 50 trop ramifiées, une imbrication de profondeur 6 (`captureTileImages`). Les plus lourdes sont `readTileForm`
   (135 chemins), `adviceForTile` (103), `defaultsForType` (82), `renderChart` (73) : ce sont les fonctions que chaque nouveau type de tuile modifie. Ces deux règles sont
   déjà au plafond de leur pénalité (30 points chacune) : il faut les faire disparaître *toutes* pour gagner, pas en réduire le nombre. Une table de correspondance par type
