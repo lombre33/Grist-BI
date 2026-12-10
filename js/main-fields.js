@@ -96,13 +96,26 @@
     const joins = graph.allJoins(state.blend, state.joins);
     let virtual = [];
     if (S.linkSchema instanceof Map && S.currentTableId) {
-      virtual = graph.virtualColumns(S.linkSchema, S.currentTableId, joins, Object.keys(rows[0]));
+      const present = Object.keys(rows[0]);
+      // Les tables liées par une Référence vers l'avant (leurs colonnes) puis celles qui visent la table de travail (leurs lignes RÉSUMÉES : lot 4a).
+      virtual = graph.virtualColumns(S.linkSchema, S.currentTableId, joins, present).concat(graph.childColumns(S.linkSchema, S.currentTableId, joins, present));
       if (kind) virtual = virtual.filter((v) => graph.kindOfType(v.type) === kind);
     }
     const typeOf = new Map(virtual.map((v) => [v.id, v.type]));
-    return graph.groupColumns(plain, virtual, joins, S.currentTableId || '').map((o) => (
-      typeof o === 'object' && o.pending ? Object.assign({}, o, { title: t('joins.pick.hint', { table: o.table }), kind: graph.kindOfType(typeOf.get(o.value)) }) : o
-    ));
+    // Les résumés se nomment dans la langue de l'interface (« Montant (somme) »), jamais par l'identifiant technique de la colonne (`SUM(Montant)`).
+    const summaries = graph.measureIndex(joins);
+    virtual.forEach((v) => { if (v.aggregate) summaries.set(v.id, { alias: v.alias, fn: v.aggregate.fn, column: v.aggregate.column }); });
+    return graph.groupColumns(plain, virtual, joins, S.currentTableId || '').map((o) => {
+      if (typeof o !== 'object') return o;
+      const named = summaries.has(o.value) ? Object.assign({}, o, { label: summaryLabel(summaries.get(o.value)) }) : o;
+      if (!o.pending) return named;
+      return Object.assign({}, named, { title: t(o.aggregate ? 'joins.pick.hintChildren' : 'joins.pick.hint', { table: o.table }), kind: graph.kindOfType(typeOf.get(o.value)) });
+    });
+  }
+
+  // Le nom d'un résumé dans une liste de colonnes : « nombre de lignes », « Montant (somme) ».
+  function summaryLabel(summary) {
+    return t('joins.agg.' + summary.fn.toLowerCase(), { column: summary.column });
   }
 
   // Colonnes proposables comme CLÉ DE JOINTURE pour le data blending (voir applyBlend/
