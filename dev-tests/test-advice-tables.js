@@ -32,7 +32,7 @@ const advice = require('../js/advice.js');
 const complete = require('../js/advice-complete.js');
 const i18n = require('../js/i18n.js');
 const corpus = require('./lib/advice-corpus.js');
-const { read, readMain } = require('./lib/helpers.js');
+const { read, readMain, readI18n, readPanel } = require('./lib/helpers.js');
 
 let checks = 0;
 const ok = (cond, msg) => { checks += 1; assert.ok(cond, msg); };
@@ -391,8 +391,8 @@ console.log(`OK versions fautives — ${seen} versions de js/advice-tables.js vu
 // 8. CÂBLAGE lu dans les sources
 // ---------------------------------------------------------------------------------------------------------------------
 {
-  const panel = read('js', 'main-panel.js');
-  const session = read('js', 'main-session.js');
+  const panel = readPanel();
+  const session = read('js', 'main-tables.js') + '\n' + read('js', 'main-session.js'); // la lecture des autres tables est dans main-tables.js
   const index = read('index.html');
   const harness = read('dev-tests', 'harness.html');
   const css = read('css', 'style.css');
@@ -431,11 +431,12 @@ console.log(`OK versions fautives — ${seen} versions de js/advice-tables.js vu
   ok(/store\.getState\(\)\.workingTable !== epoch/.test(suggestionBody), 'une réponse venue après un changement de table de travail n\'écrit rien');
   ok(/readColumnFormats\(table\)/.test(suggestionBody), 'les types Grist de la table lue sont les siens');
   ok(/Array\.isArray\(known\)/.test(suggestionBody), 'une table que le store connaît déjà n\'est pas relue');
-  same((session.match(/suggestionTables\.clear\(\)/g) || []).length, 2, 'vidée au rechargement des données et au changement de table de travail');
+  same((session.match(/(?<!function )forgetTileTables\(\);/g) || []).length, 2, 'vidée au rechargement des données et au changement de table de travail (forgetTileTables)');
+  ok(/function forgetTileTables\(\) \{\s*tileTablesAsked\.clear\(\);\s*suggestionTables\.clear\(\);/.test(session), 'forgetTileTables vide les demandes des tuiles ET les lectures des suggestions');
   ok(/suggestionTables\.has\(table\) \? await suggestionTables\.get\(table\)/.test(session), 'une tuile qui demande ensuite la même table réutilise ces lignes');
   ok(/Object\.assign\(parts, \{[^}]*suggestionTable/.test(session) || /suggestionTable,/.test(session), 'exportée vers le panneau');
   // Textes et styles.
-  const i18nSource = read('js', 'i18n.js');
+  const i18nSource = readI18n();
   ['tilePanel.complete.table', 'tilePanel.complete.addAriaTable'].forEach((k) => {
     const entry = new RegExp(`'${k.replace(/\./g, '\\.')}': \\{ fr: '([^']+)', en: '([^']+)' \\}`).exec(i18nSource);
     ok(entry && entry[1].indexOf('{table}') !== -1 && entry[2].indexOf('{table}') !== -1, `${k} : fr et en nomment la table`);

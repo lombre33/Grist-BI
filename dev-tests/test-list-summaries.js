@@ -3,7 +3,7 @@
  * `RefList:Produits`, une cellule vaut `['L', 3, 5]` (ou `null` quand elle est vide). Comme pour les lignes qui visent la table (lot 4a), on ne JOINT jamais
  * la table de la liste (une ligne par produit multiplierait chaque commande et ses montants) : on RÉSUME les produits de la liste de chaque commande AVANT
  * la jointure (`COUNT(*)`, `SUM(Prix)`…), une ligne par commande. Ce qui est essayé ici : `js/table-graph.js` (routes de liste, résumés possibles, alias,
- * ce qu'un choix change aux jointures, nettoyage d'une configuration hostile), `js/data.js:aggregateListed` et `applyJoins` (le calcul, recompté par un
+ * ce qu'un choix change aux jointures, nettoyage d'une configuration hostile), `js/data-joins.js:aggregateListed` et `applyJoins` (le calcul, recompté par un
  * oracle indépendant, puis comparé au résumé des lignes qui visent la table sur la MÊME relation), le câblage lu dans les sources et les textes fr/en.
  * Chaque bloc est rejoué sur des versions FAUTIVES du fichier qu'il garde.
  * Lancer : node dev-tests/test-list-summaries.js
@@ -229,7 +229,7 @@ GRAPH_MUTANTS.forEach(([label, from, to]) => {
 });
 console.log(`OK listes — ${graphSeen} versions fautives de js/table-graph.js vues par les vérifications`);
 
-// ---- 3. Le calcul : js/data.js ---------------------------------------------------------------------------------------------------------------
+// ---- 3. Le calcul : js/data-joins.js ---------------------------------------------------------------------------------------------------------------
 // Les produits : de quoi tester chaque cas qui trompe un résumé (prix en texte, NaN, booléen, date illisible, infini).
 const PRODUITS = [
   { id: 1, Prix: 10, Stock: 2, Lancement: '2024-01-01' },
@@ -394,11 +394,28 @@ function dataChecks(d) {
   eq(d.applyJoins([], [list], tables), { rows: [], failed: [] }, 'aucune ligne de départ : rien à résumer, rien d\'échoué');
   eq(d.applyJoins(lignes, [forward], tables).rows.map((r) => r['Clients.Nom']), ['Ada', 'Bob', null], 'une jointure vers l\'avant seule : comme avant');
 }
-const dataSource = read('js', 'data.js');
-dataChecks(loadModule('data.js'));
+// Le calcul des jointures vit dans js/data-joins.js (suite de js/data.js, coupé le 10/12/2026) : une version fautive remplace CE fichier dans le cache de
+// `require`, le temps de charger un js/data.js neuf qui le lit, puis le remet.
+const dataSource = read('js', 'data-joins.js');
+function loadData(transform) {
+  const joinsPath = path.join(__dirname, '..', 'js', 'data-joins.js');
+  const saved = require.cache[joinsPath];
+  if (transform) {
+    const mutated = new Module(joinsPath, null);
+    mutated.filename = joinsPath;
+    mutated.paths = Module._nodeModulePaths(path.dirname(joinsPath));
+    mutated._compile(transform(fs.readFileSync(joinsPath, 'utf8')), joinsPath);
+    mutated.loaded = true;
+    require.cache[joinsPath] = mutated;
+  }
+  try { return loadModule('data.js'); } finally {
+    if (transform) { if (saved) require.cache[joinsPath] = saved; else delete require.cache[joinsPath]; }
+  }
+}
+dataChecks(loadData());
 console.log(`OK listes — le calcul : une ligne par commande, 0 contre vide, cellules qui trompent, même relation par deux chemins, jointures cumulées (${checks} vérifications)`);
 
-// ---- 4. Versions FAUTIVES de js/data.js (celles qui touchent aux listes) ----------------------------------------------------------------------
+// ---- 4. Versions FAUTIVES de js/data-joins.js (celles qui touchent aux listes) ----------------------------------------------------------------------
 const DATA_MUTANTS = [
   ['une cellule qui n\'est pas une liste lue comme une liste', 'if (!Array.isArray(cell)) return [];', "if (!cell) return [];\n    if (typeof cell === 'object' && !Array.isArray(cell)) return Object.keys(cell).map(Number);"],
   ['le premier numéro perdu', "(cell[0] === 'L' ? cell.slice(1) : cell)", "(cell[0] === 'L' ? cell.slice(2) : cell)"],
@@ -418,13 +435,13 @@ const DATA_MUTANTS = [
 ];
 let dataSeen = 0;
 DATA_MUTANTS.forEach(([label, from, to]) => {
-  assert.ok(dataSource.includes(from), `version fautive « ${label} » : le texte à remplacer n'est plus dans js/data.js`);
+  assert.ok(dataSource.includes(from), `version fautive « ${label} » : le texte à remplacer n'est plus dans js/data-joins.js`);
   let caught = false;
-  try { dataChecks(loadModule('data.js', (src) => src.replace(from, to))); } catch (e) { caught = true; }
+  try { dataChecks(loadData((src) => src.replace(from, to))); } catch (e) { caught = true; }
   assert.ok(caught, `version fautive non vue : ${label}`);
   dataSeen += 1;
 });
-console.log(`OK listes — ${dataSeen} versions fautives de js/data.js vues par les vérifications`);
+console.log(`OK listes — ${dataSeen} versions fautives de js/data-joins.js vues par les vérifications`);
 
 // ---- 5. La configuration et le store : un résumé de liste s'enregistre avec le rapport, tel quel ----------------------------------------------
 const configDone = (async () => {

@@ -3,7 +3,7 @@
  * `Clients` est la table de travail, `Commandes.Client` est une Référence vers elle : on ne joint JAMAIS les commandes aux clients (une ligne de client
  * par commande multiplierait chaque client et ses montants), on RÉSUME les commandes de chaque client AVANT la jointure (`COUNT(*)`, `SUM(Montant)`…),
  * une ligne par client. Ce qui est essayé ici : `js/table-graph.js` (routes inverses, résumés possibles, alias, ce qu'un choix change aux jointures,
- * nettoyage d'une configuration hostile), `js/data.js:aggregateChildren` et `applyJoins` (le calcul, jamais comparé à l'horloge), puis le câblage lu
+ * nettoyage d'une configuration hostile), `js/data-joins.js:aggregateChildren` et `applyJoins` (le calcul, jamais comparé à l'horloge), puis le câblage lu
  * dans les sources et les textes fr/en. Chaque bloc est rejoué sur des versions FAUTIVES du fichier qu'il garde.
  * Lancer : node dev-tests/test-child-summaries.js
  * Ce qui ne se joue QUE dans un navigateur (un vrai clic sur un résumé, la liste « Tables liées », le cadre isolé) : `dev-tests/test-browser.js`, pas 13.
@@ -265,7 +265,7 @@ GRAPH_MUTANTS.forEach(([label, from, to]) => {
 });
 console.log(`OK résumés — ${graphSeen} versions fautives de js/table-graph.js vues par les vérifications`);
 
-// ---- 3. Le calcul : js/data.js ---------------------------------------------------------------------------------------------------------------
+// ---- 3. Le calcul : js/data-joins.js ---------------------------------------------------------------------------------------------------------------
 // Les commandes : de quoi tester chaque cas qui trompe un résumé (clé en texte, clé vide, clé orpheline, montant en texte, NaN, booléen, date illisible).
 const CLIENTS = [{ id: 1, Nom: 'Ada' }, { id: 2, Nom: 'Bob' }, { id: 3, Nom: 'Cy' }, { id: 4, Nom: 'Di' }];
 const COMMANDES = [
@@ -389,11 +389,28 @@ function dataChecks(d) {
   // Les jointures ordinaires ne sont pas touchées.
   eq(d.applyJoins(lignes, [forward], { Pays: pays }).rows.map((r) => r['Pays.Nom']), ['France', 'Chili', null], 'une jointure vers l\'avant seule : comme avant');
 }
-const dataSource = read('js', 'data.js');
-dataChecks(loadModule('data.js'));
+// Le calcul des jointures vit dans js/data-joins.js (suite de js/data.js, coupé le 10/12/2026) : une version fautive remplace CE fichier dans le cache de
+// `require`, le temps de charger un js/data.js neuf qui le lit, puis le remet.
+const dataSource = read('js', 'data-joins.js');
+function loadData(transform) {
+  const joinsPath = path.join(__dirname, '..', 'js', 'data-joins.js');
+  const saved = require.cache[joinsPath];
+  if (transform) {
+    const mutated = new Module(joinsPath, null);
+    mutated.filename = joinsPath;
+    mutated.paths = Module._nodeModulePaths(path.dirname(joinsPath));
+    mutated._compile(transform(fs.readFileSync(joinsPath, 'utf8')), joinsPath);
+    mutated.loaded = true;
+    require.cache[joinsPath] = mutated;
+  }
+  try { return loadModule('data.js'); } finally {
+    if (transform) { if (saved) require.cache[joinsPath] = saved; else delete require.cache[joinsPath]; }
+  }
+}
+dataChecks(loadData());
 console.log(`OK résumés — le calcul : une ligne par client, 0 contre vide, clés et cellules qui trompent, jointures cumulées, table illisible ou colonne disparue (${checks} vérifications)`);
 
-// ---- 4. Versions FAUTIVES de js/data.js -------------------------------------------------------------------------------------------------------
+// ---- 4. Versions FAUTIVES de js/data-joins.js -------------------------------------------------------------------------------------------------------
 const DATA_MUTANTS = [
   ['la clé comparée sans la passer en texte', 'const key = String(raw);', 'const key = raw;'],
   ['la clé du client lue sans la passer en texte', 'perKey.get(String(raw)) || null', 'perKey.get(raw) || null'],
@@ -419,13 +436,13 @@ const DATA_MUTANTS = [
 ];
 let dataSeen = 0;
 DATA_MUTANTS.forEach(([label, from, to]) => {
-  assert.ok(dataSource.includes(from), `version fautive « ${label} » : le texte à remplacer n'est plus dans js/data.js`);
+  assert.ok(dataSource.includes(from), `version fautive « ${label} » : le texte à remplacer n'est plus dans js/data-joins.js`);
   let caught = false;
-  try { dataChecks(loadModule('data.js', (src) => src.replace(from, to))); } catch (e) { caught = true; }
+  try { dataChecks(loadData((src) => src.replace(from, to))); } catch (e) { caught = true; }
   assert.ok(caught, `version fautive non vue : ${label}`);
   dataSeen += 1;
 });
-console.log(`OK résumés — ${dataSeen} versions fautives de js/data.js vues par les vérifications`);
+console.log(`OK résumés — ${dataSeen} versions fautives de js/data-joins.js vues par les vérifications`);
 
 // ---- 5. La configuration et le store : un résumé s'enregistre avec le rapport, tel quel ------------------------------------------------------
 const configDone = (async () => {

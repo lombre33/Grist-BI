@@ -15,7 +15,7 @@
 'use strict';
 const assert = require('assert');
 const vm = require('vm');
-const { read, readMain } = require('./lib/helpers.js');
+const { read, readApi, readMain } = require('./lib/helpers.js');
 const data = require('../js/data.js');
 const i18n = require('../js/i18n.js');
 
@@ -88,7 +88,7 @@ function loadApi(doc, source) {
   sandbox.GristBI = { data, i18n, state: require('../js/state.js') };
   vm.runInNewContext(read('js', 'config-names.js'), sandbox);
   sandbox.grist = doc.grist;
-  vm.runInNewContext(source || read('js', 'grist-api.js'), sandbox);
+  vm.runInNewContext(source || readApi(), sandbox);
   return sandbox.GristBI.api;
 }
 
@@ -246,12 +246,12 @@ function loadCommentReportId(source, state) {
     const main = readMain();
     const dialogs = read('js', 'main-dialogs.js');
     const session = read('js', 'main-session.js');
-    const api = read('js', 'grist-api.js');
+    const api = readApi();
     assert.ok(/const reportId = await commentReportId\(\);\s*const comment = await GristBI\.api\.addComment\([^)]*reportId\)/.test(dialogs), 'le formulaire attend le numéro du rapport AVANT d\'écrire le commentaire, et le passe');
     assert.ok(/if \(!reportId && GristBI\.api\.commentsCarryReportId\(\)\) showNotice\(t\('comments\.noReport'\)\)/.test(dialogs), 'un rapport sans ligne est dit à la personne (seulement si la colonne existe : sinon il n\'y a rien à dire)');
     assert.ok(/async function commentReportId\(\) \{\s*await flushPendingSave\(\);/.test(session), 'commentReportId écrit la sauvegarde en attente avant de lire le numéro');
     assert.ok(/commentReportId, switchTable/.test(session) && /parts\.commentReportId/.test(dialogs), 'commentReportId est partagée par parts, résolue à l\'appel');
-    assert.ok(/reportRowId, commentsCarryReportId/.test(api), 'reportRowId et commentsCarryReportId sont exposées');
+    assert.ok(/GristBI\.api = \{[^}]*\breportRowId\b/.test(api) && /Object\.assign\(GristBI\.api, \{[^}]*\bcommentsCarryReportId\b/.test(api), 'reportRowId (cœur) et commentsCarryReportId (commentaires) sont exposées');
     // ReportId n'est écrite qu'à un seul endroit, gardée par l'existence de la colonne.
     const writes = api.replace(/\/\/[^\n]*/g, '').match(/ReportId/g) || [];
     assert.ok(/if \(_commentsHaveReportId && Number\.isInteger\(reportId\) && reportId > 0\) fields\.ReportId = reportId;/.test(api), 'l\'écriture de ReportId est gardée par l\'existence de la colonne et par un numéro valide');
@@ -269,7 +269,7 @@ function loadCommentReportId(source, state) {
 
   // --- 4. fautes volontaires ----------------------------------------------------------------------------------------------------------------------------
   {
-    const source = read('js', 'grist-api.js');
+    const source = readApi();
     const mutate = (from, to) => { assert.ok(source.includes(from), `à remplacer : ${from}`); return source.split(from).join(to); };
     const faults = {
       'ReportId absente des colonnes': mutate("{ id: 'ReportId', type: 'Int' }", "{ id: 'Unused', type: 'Int' }"),

@@ -12,12 +12,12 @@
     autoMode, availableColumns, blendJoinColumns, blendPrimaryColumnInput, blendSecondaryColumnInput,
     blendSecondaryTableInput, joinsBarEl, joinsListEl, joinsNoteEl, tileLinkNoteEl, closeTilePanel, currentReportAuthorLabel, fillCombobox, genTileId, refreshColumnSelects,
     render, renderConnectionStatus, resetColumnTable, retryConnectBtn, saveErrorWarning, setConnectionState, sharedReadOnlyWarning, showError, showNotice,
-    store, tableSelectInput, withDateHierarchies
+    store, tableSelectInput, withDateHierarchies, ensureTileTables, forgetTileTables
   } = parts;
   const { escapeHtml } = GristBI.data;
   Object.assign(parts, {
     connectToFirstTable, ensureColumnJoined, joinColumn, flushPendingSave, offerMergeConfigNames, openBlankReport, openModelById, openReportById, refreshBlendPicker,
-    linkTable, refreshTablePicker, reloadWorkingTable, runNamesUpdate, scheduleSave, commentReportId, switchTable, ensureTileTables, ensureAllTileTables, ensureTableRows, loadTileTable, suggestionTable, closeAfterFlush
+    linkTable, refreshTablePicker, reloadWorkingTable, runNamesUpdate, scheduleSave, commentReportId, switchTable, closeAfterFlush
   });
 
   // Rapport actuellement ouvert, au sens de la consigne GFS 007 point 2/3 : une LIGNE précise de
@@ -282,98 +282,6 @@
     return joinTableCache.get(tableId);
   }
 
-  // Les autres tables que lisent des tuiles (`tile.table`, lot 2 de « colonnes de toutes les tables », 26/11/2026). Chaque table est lue UNE fois
-  // par rapport ouvert, à la demande : dès qu'une tuile de la page affichée la nomme (`ensureTileTables`, appelée par `render()`). Les lignes
-  // vont dans le store (`setTableRows`) : un tableau, ou `null` quand la table est illisible — la tuile le dit par son badge, et il n'y a pas
-  // de nouvel essai avant un rechargement (sinon `render()` relirait sans fin une table qu'une règle d'accès interdit). Une réponse qui arrive
-  // après un changement de table de travail n'écrit rien (`epoch`). Seules les tables que `listAvailableTables` rend sont lues : ni une
-  // table système (`_grist_*`), ni une table interne de ce widget, ni un nom forgé dans une configuration.
-  const tileTablesAsked = new Map(); // table -> la promesse de sa lecture (la même pour tous ceux qui l'attendent : le formulaire de tuile aussi)
-  async function loadTileTable(table, epoch) {
-    let rows = null;
-    try {
-      // Des lignes déjà lues pour les suggestions (`suggestionTable`) servent telles quelles : une table n'est jamais lue deux fois.
-      const early = suggestionTables.has(table) ? await suggestionTables.get(table) : null;
-      if (early && Array.isArray(early.rows)) rows = early.rows;
-      else {
-        const available = await GristBI.api.listAvailableTables();
-        if (available.indexOf(table) === -1) throw new Error(`"${table}" n'est pas une table du document`);
-        const res = await GristBI.api.loadTable(table);
-        rows = withDateHierarchies(res.rows);
-      }
-    } catch (e) {
-      console.error(`[GristBI] table "${table}" illisible pour une tuile`, e);
-      rows = null;
-    }
-    if (store.getState().workingTable !== epoch) return; // une autre table de travail est ouverte entre-temps
-    if (rows === null) showError(t('tileTable.failed', { table }));
-    store.setTableRows(table, rows);
-  }
-
-  // Les lignes d'une autre table pour les SUGGESTIONS (lot 3, `js/advice-tables.js`) : lues en silence (une table illisible n'ouvre aucune fenêtre,
-  // elle n'est simplement pas proposée) et SANS passer par le store — chaque `setTableRows` ferait redessiner toutes les tuiles pour une lecture que
-  // personne n'a demandée à l'écran. Une table que le store connaît déjà n'est jamais relue, et une tuile qui la demande ensuite réutilise ces lignes
-  // (`loadTileTable`). Rend `{ rows, columnInfo }` : `rows` = `null` si la table est illisible ou n'est pas une table du document, `columnInfo` = les
-  // types Grist de SES colonnes (`{}` si illisibles : le profil juge alors les valeurs) — jamais ceux de la table de travail.
-  const suggestionTables = new Map(); // table -> la promesse de sa lecture
-  function suggestionTable(table) {
-    if (!suggestionTables.has(table)) {
-      const epoch = store.getState().workingTable;
-      suggestionTables.set(table, (async () => {
-        let rows = null;
-        let columnInfo = {};
-        try {
-          const known = store.getState().tableRows[table];
-          if (Array.isArray(known)) rows = known;
-          else {
-            const available = await GristBI.api.listAvailableTables();
-            if (available.indexOf(table) === -1) throw new Error(`"${table}" n'est pas une table du document`);
-            rows = withDateHierarchies((await GristBI.api.loadTable(table)).rows);
-          }
-          const info = GristBI.api.readColumnFormats ? await GristBI.api.readColumnFormats(table) : null;
-          if (info && info.columns && typeof info.columns === 'object') columnInfo = info.columns;
-        } catch (e) {
-          console.warn(`[GristBI] table "${table}" illisible pour les suggestions`, e);
-          if (!Array.isArray(rows)) rows = null;
-        }
-        if (store.getState().workingTable !== epoch) return { rows: null, columnInfo: {} }; // une autre table de travail est ouverte entre-temps
-        return { rows, columnInfo };
-      })());
-    }
-    return suggestionTables.get(table);
-  }
-
-  // Lit la table `table` si elle ne l'est pas encore (une seule lecture, quel que soit le nombre de demandeurs) ; la promesse rendue se termine quand
-  // les lignes — ou l'échec — sont dans le store.
-  function ensureTableRows(table) {
-    const state = store.getState();
-    if (GristBI.data.tableRowsStatus(state, table) !== 'loading') return Promise.resolve();
-    if (!tileTablesAsked.has(table)) tileTablesAsked.set(table, loadTileTable(table, state.workingTable));
-    return tileTablesAsked.get(table);
-  }
-
-  // Toutes les tables que lisent les tuiles du rapport, toutes pages comprises (un export les veut toutes) : se termine quand chacune est lue ou
-  // en échec.
-  function ensureAllTileTables() {
-    const state = store.getState();
-    const tables = new Set();
-    state.pages.forEach((page) => (page.tiles || []).forEach((tile) => {
-      const table = GristBI.data.tileTable(tile, state);
-      if (table) tables.add(table);
-    }));
-    return Promise.all(Array.from(tables).map(ensureTableRows));
-  }
-
-  // Demande les tables des tuiles de la page affichée qui n'ont pas encore été lues. Sans effet pendant le chargement d'un rapport (les tuiles
-  // de l'ancien rapport ne doivent rien faire lire) : `switchTable` la rappelle une fois le rapport prêt.
-  function ensureTileTables(state) {
-    if (!S.dashboardReady || !state.workingTable) return;
-    state.tiles.forEach((tile) => {
-      const table = GristBI.data.tileTable(tile, state);
-      if (table) ensureTableRows(table);
-    });
-  }
-
   // Les colonnes de chaque table jointe d'après le schéma des liens, pour qu'une table SANS ligne apporte quand même les siennes (les lignes seules
   // ne les disent pas) ; rien tant que le schéma n'est pas lu.
   function columnsOfTables(tables) {
@@ -410,8 +318,7 @@
     await refreshColumnFormats(tableId, false);
     await applyBlend(currentBlend);
     // Les tuiles qui lisent une autre table la redemandent (les données ont pu changer).
-    tileTablesAsked.clear();
-    suggestionTables.clear();
+    forgetTileTables();
     resetColumnTable(); // « Que faire avec cette colonne ? » : les lignes lues de l'autre table ne sont plus celles du document
     store.clearTableRows();
     ensureTileTables(store.getState());
@@ -452,7 +359,7 @@
     S.currentTableId = tableId;
     currentPrimaryRows = rows;
     if (isNewTable) joinTableCache.clear();
-    if (isNewTable) { tileTablesAsked.clear(); suggestionTables.clear(); S.formTable = ''; S.filterTable = ''; resetColumnTable(); store.setWorkingTable(tableId); } // les autres tables lues appartenaient à l'autre rapport
+    if (isNewTable) { forgetTileTables(); S.formTable = ''; S.filterTable = ''; resetColumnTable(); store.setWorkingTable(tableId); } // les autres tables lues appartenaient à l'autre rapport
     // Les lectures qui ne dépendent que de la table (types et formats des colonnes, schéma des liens, configuration du rapport) partent ENSEMBLE : en file, elles
     // faisaient une dizaine d'allers-retours vers Grist avant la première tuile (30/11/2026, fil « Accélérer le premier affichage »). Aucune ne peut échouer
     // (chacune rattrape ses erreurs), et le tableau de bord n'est posé qu'une fois toutes revenues : les formats sont donc prêts au premier dessin, comme avant.

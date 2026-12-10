@@ -423,7 +423,7 @@ const render = read('js/main-render.js');
 const dialogsJs = read('js/dialogs.js');
 const indexHtml = read('index.html');
 const harnessHtml = read('dev-tests/harness.html');
-const i18nSource = read('js/i18n.js');
+const i18nSource = require('./lib/helpers.js').readI18n(); // le dictionnaire est coupé en trois fichiers de données (lot 3 de la bêta)
 const css = read('css/style.css');
 
 function mutate(source, from, to) {

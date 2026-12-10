@@ -12,7 +12,7 @@ const fs = require('fs');
 const path = require('path');
 const Module = require('module');
 const i18n = require('../js/i18n.js');
-const { read, readMain, readCharts } = require('./lib/helpers.js');
+const { read, readMain, readCharts, readPanel } = require('./lib/helpers.js');
 
 let checks = 0;
 const ok = (cond, msg) => { checks += 1; assert.ok(cond, msg); };
@@ -290,10 +290,10 @@ console.log(`OK tuile et table — ${seen} versions fautives vues par les vérif
 // ---- 3. Câblage lu dans les sources ----------------------------------------------------------------------------------------------------
 {
   const main = readMain();
-  const session = read('js', 'main-session.js');
+  const session = read('js', 'main-tables.js') + '\n' + read('js', 'main-session.js'); // la lecture des autres tables est dans main-tables.js
   const form = read('js', 'main-form.js');
   const fields = read('js', 'main-fields.js');
-  const panel = read('js', 'main-panel.js');
+  const panel = readPanel();
   const render = read('js', 'main-render.js');
   const charts = readCharts();
   const index = read('index.html');
@@ -305,7 +305,7 @@ console.log(`OK tuile et table — ${seen} versions fautives vues par les vérif
   ok(/if \(store\.getState\(\)\.workingTable !== epoch\) return;/.test(session), 'une réponse qui arrive après un changement de table de travail n\'écrit rien');
   ok(/rows = null;[\s\S]{0,200}showError\(t\('tileTable\.failed', \{ table \}\)\)/.test(session) || /if \(rows === null\) showError\(t\('tileTable\.failed'/.test(session), 'une table illisible : le message, une fois, et `null` dans le store');
   ok(/if \(!S\.dashboardReady \|\| !state\.workingTable\) return;/.test(session), 'rien n\'est lu pendant le chargement d\'un rapport (les tuiles de l\'ancien ne lisent rien)');
-  ok((session.match(/tileTablesAsked\.clear\(\)/g) || []).length >= 2, 'les demandes sont oubliées à un changement de table et à un rechargement des données');
+  ok((session.match(/(?<!function )forgetTileTables\(\);/g) || []).length >= 2 && /function forgetTileTables\(\) \{\s*tileTablesAsked\.clear\(\);/.test(session), 'les demandes sont oubliées à un changement de table et à un rechargement des données (forgetTileTables, de main-tables.js)');
   ok(/store\.setWorkingTable\(tableId\)/.test(session) && /S\.formTable = '';/.test(session), 'la table de travail est posée dans le store et le formulaire repart d\'elle');
   ok(/store\.clearTableRows\(\);\s*ensureTileTables\(store\.getState\(\)\);/.test(session), 'un rechargement des données relit les autres tables');
   ok(/ensureTileTables\(store\.getState\(\)\);/.test(session) && /ensureTileTables\(state\);/.test(render), 'les tables des tuiles sont demandées à l\'affichage et une fois le rapport prêt');
@@ -370,7 +370,7 @@ console.log(`OK tuile et table — ${seen} versions fautives vues par les vérif
   const index = read('index.html');
   const harness = read('dev-tests', 'harness.html');
   const css = read('css', 'style.css');
-  const session = read('js', 'main-session.js');
+  const session = read('js', 'main-tables.js') + '\n' + read('js', 'main-session.js'); // la lecture des autres tables est dans main-tables.js
   const core = read('js', 'main-core.js');
 
   const FILTER_CHECKS = [

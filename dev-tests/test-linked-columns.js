@@ -12,7 +12,7 @@ const vm = require('vm');
 const fs = require('fs');
 const path = require('path');
 const i18n = require('../js/i18n.js');
-const { read, readMain } = require('./lib/helpers.js');
+const { read, readMain, readPanel } = require('./lib/helpers.js');
 
 let checks = 0;
 const ok = (cond, msg) => { checks += 1; assert.ok(cond, msg); };
@@ -322,7 +322,7 @@ async function asyncChecks(combobox) {
   const fields = read('js', 'main-fields.js');
   const form = read('js', 'main-form.js');
   const session = read('js', 'main-session.js');
-  const panel = read('js', 'main-panel.js');
+  const panel = readPanel();
   const css = fs.readFileSync(path.join(__dirname, '..', 'css', 'style.css'), 'utf8');
 
   // Chaque combobox de colonne passe `prepare` ; les listes de VALEURS (valeurs d'une colonne choisie) n'en proposent jamais.
