@@ -1227,6 +1227,14 @@ Jeu d'audit (scratchpad, non committé) : une tuile par type et par cas limite (
 - [x] Pas de bug réel trouvé dans ce lot : les échecs rencontrés étaient des écarts de l'essai (une attente `aggregate.list` oubliée dans le lot 4a, `listedRowIds` non exporté pour l'essai) et un trou de couverture (la colonne de la table désignée portant le même nom que la liste n'était pas vérifiée : le cas a été ajouté).
 - [ ] ⬜ Un vrai Grist (point 29 de `HYPOTHESES.md`).
 
+### `js/advice-join.js` (comptage) + `js/main-suggest.js:renderJoin` — « Compter les lignes liées » (lot 4c, 10/12/2026)
+
+- [x] `node dev-tests/test-advice-join-counts.js` : candidats (seulement `COUNT`, une par route, rien au plafond de 12 jointures, `opts.blend` compté, la table elle-même permise), portes aux valeurs limites (4/5 parents, 9/10 liens, 0,7/0,8 de couverture, nombre constant, jamais plus d'un), branche liste (identifiants répétés comptés une fois, orphelins ignorés), propositions (deux au plus, ordre, accord avec `applyJoins`), robustesse (entrées hostiles, phrases fr/en, 100 000 lignes), câblage lu dans les sources.
+- [x] **21 versions fautives de `js/advice-join.js` et 21 du câblage vues sur 42.** Écarts d'essai corrigés en route, pas des défauts du produit : fixtures sous un seuil (9 liens au lieu de 10, 8 lignes enfants), couverture comptée sur des identifiants non dédoublonnés dans l'essai, entrées déjà modifiées par un appel précédent, un mutant qui tombait sur la 1re de DEUX occurrences.
+- [x] 🌐 `dev-tests/test-browser.js` pas 15 (page directe ET cadre isolé, `TEST_BROWSER_ONLY=counts`) : deux cartes (Commandes de 0 à 4, liste Favoris de 0 à 4), `Retours` (toujours 2) jamais proposé, le bloc « Analyser par nom » reste masqué, nom accessible du bouton, un VRAI clic sur chacune pose une jointure `children` puis `list` avec leurs valeurs recomptées dans l'essai (dix lignes, jamais une par commande), la phrase de confirmation prend la place de la carte, le focus reste dans le panneau, enregistré avec le rapport, rien reproposé à la réouverture, la croix de « Tables liées » rend la proposition ; **vu échouer avec la porte `flat` retirée (`Retours` proposé), la confirmation jamais posée et le bloc non masqué à la fermeture**.
+- [x] Pas de bug réel trouvé dans ce lot.
+- [ ] ⬜ Un vrai Grist (point 31 de `HYPOTHESES.md`).
+
 ### `js/combobox.js` (options-objets, `group`, `pending`, `prepare`) + `js/table-graph.js:groupColumns` + `js/main-fields.js:columnOptions` + `js/main-session.js:ensureColumnJoined` — colonnes des tables liées dans les listes de choix (lot 1b de « Colonnes de toutes les tables », 26/11/2026 ; Node avec faux DOM ; Playwright contre le vrai `index.html` + `dev-tests/grist-stub.js`, page directe ET `<iframe sandbox="allow-scripts allow-downloads">`)
 
 - [x] Une liste de chaînes (ou d'objets sans groupe) donne EXACTEMENT le balisage d'avant : pas d'intitulé, pas de retrait, 50 options au plus, option « (aucun) » en tête ✅ (Node)

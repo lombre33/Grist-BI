@@ -2792,6 +2792,198 @@ async function listSummaryScenario(browser, origin, { framed }) {
   return { problems, verified };
 }
 
+// Un document pour « Compter les lignes liées » (lot 4c) : `Clients` (la table de travail, 10 lignes) est visée par `Commandes.Client` (de 0 à 4 commandes par
+// client) et par `Retours.Client` (exactement 2 par client : un nombre qui ne varie pas, jamais proposé) ; sa colonne `Favoris` est une liste de produits
+// (de 0 à 4 par client : un numéro répété compté une fois, un numéro qui n'existe pas ignoré).
+function countFixture() {
+  const clients = {
+    id: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10], Nom: ['Ada', 'Bruno', 'Chloé', 'Dario', 'Eva', 'Farid', 'Gaia', 'Hugo', 'Iris', 'Jules'],
+    Favoris: [null, ['L', 1], ['L', 1, 2], ['L', 1, 2, 3], ['L', 2], ['L', 3, 3], ['L', 99], ['L', 1, 2, 3, 4], ['L', 2, 4], ['L', 4]]
+  };
+  const produits = { id: [1, 2, 3, 4, 5], Libelle: ['Stylo', 'Cahier', 'Sac', 'Règle', 'Gomme'] };
+  const perClient = [2, 0, 3, 1, 4, 2, 2, 3, 1, 0];
+  const commandes = { id: [], Client: [], Montant: [] };
+  perClient.forEach((n, i) => { for (let k = 0; k < n; k++) { commandes.id.push(commandes.id.length + 1); commandes.Client.push(i + 1); commandes.Montant.push(10 * (commandes.id.length)); } });
+  const retours = { id: [], Client: [], Motif: [] };
+  for (let i = 1; i <= 10; i++) for (let k = 0; k < 2; k++) { retours.id.push(retours.id.length + 1); retours.Client.push(i); retours.Motif.push(k ? 'Défaut' : 'Taille'); }
+  const meta = { id: [1, 2, 3, 4], tableId: ['Clients', 'Produits', 'Commandes', 'Retours'] };
+  const columns = { id: [], parentId: [], colId: [], type: [], widgetOptions: [] };
+  const add = (parent, list) => list.forEach(([colId, type]) => { columns.id.push(columns.id.length + 1); columns.parentId.push(parent); columns.colId.push(colId); columns.type.push(type); columns.widgetOptions.push(''); });
+  add(1, [['Nom', 'Text'], ['Favoris', 'RefList:Produits']]);
+  add(2, [['Libelle', 'Text']]);
+  add(3, [['Client', 'Ref:Clients'], ['Montant', 'Numeric']]);
+  add(4, [['Client', 'Ref:Clients'], ['Motif', 'Text']]);
+  return {
+    fixture: { Clients: clients, Produits: produits, Commandes: commandes, Retours: retours, _grist_Tables: meta, _grist_Tables_column: columns },
+    // Ce que doivent valoir les colonnes posées (recomptées ici, pas lues du widget) : commandes par client ; produits DISTINCTS et EXISTANTS de chaque liste.
+    want: { orders: Object.fromEntries(perClient.map((n, i) => [i + 1, n])), listed: { 1: 0, 2: 1, 3: 2, 4: 3, 5: 1, 6: 1, 7: 0, 8: 4, 9: 2, 10: 1 } }
+  };
+}
+
+/**
+ * Lot 4c « colonnes de toutes les tables » (10/12/2026) : « Compter les lignes liées ». Dans le panneau « Ajouter une visualisation », quand d'autres lignes
+ * visent celles de la table de travail (une Référence qui les vise, ou une liste qui les désigne) et que leur nombre VARIE, une carte propose d'ajouter ce
+ * nombre comme colonne. `Clients` est visée par `Commandes` (de 0 à 4 par client) et par `Retours` (toujours 2 : jamais proposé) ; sa liste `Favoris` désigne de 0
+ * à 4 produits. Vrais gestes : un clic sur chaque carte, clic sur la croix de « Tables liées ».
+ */
+async function countCardScenario(browser, origin, { framed }) {
+  const problems = [];
+  const verified = [];
+  const context = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+  const { fixture, want } = countFixture();
+  await context.addInitScript((fx) => { window.__gristStubPreseed = fx; }, fixture);
+  await context.route((u) => u.hostname !== '127.0.0.1', (route) => {
+    const u = new URL(route.request().url());
+    if (u.hostname === 'docs.getgrist.com' && u.pathname === '/grist-plugin-api.js') route.fulfill({ status: 200, contentType: 'text/javascript', body: gristApiBody() });
+    else { problems.push('requête vers un autre site : ' + u.origin + u.pathname); route.abort(); }
+  });
+  const page = await context.newPage();
+  page.on('console', (m) => { if (m.type() === 'error') problems.push('console : ' + m.text().slice(0, 240)); });
+  page.on('pageerror', (e) => problems.push('exception de page : ' + String(e.message || e).slice(0, 240)));
+  page.on('requestfailed', (r) => {
+    if (new URL(r.url()).hostname !== '127.0.0.1') return;
+    const text = (r.failure() && r.failure().errorText) || 'cause inconnue';
+    if (text !== 'net::ERR_ABORTED') problems.push('requête échouée : ' + r.url().replace(origin, '') + ' (' + text + ')');
+  });
+  page.on('response', (r) => { if (r.status() >= 400) problems.push('réponse ' + r.status() + ' : ' + r.url().replace(origin, '')); });
+  let step = 'démarrage';
+  try {
+    await page.goto(origin + (framed ? '/__frame.html' : '/index.html'), { waitUntil: 'load' });
+    let frame = page.mainFrame();
+    if (framed) { await page.waitForSelector('#app'); frame = await (await page.$('#app')).contentFrame(); }
+    await frame.waitForFunction(
+      () => typeof window.grist === 'object' && window.GristBI && GristBI.store && GristBI.store.getState().rows.length > 0 && GristBI.mainParts && GristBI.mainParts.S.linkSchema instanceof Map,
+      null, { timeout: 25000 }
+    );
+    const start = await frame.evaluate(() => ({ table: GristBI.mainParts.S.currentTableId, rows: GristBI.store.getState().rows.length }));
+    if (start.table !== 'Clients' || start.rows !== 10) problems.push('départ : table « ' + start.table + ' », ' + start.rows + ' ligne(s) au lieu de Clients et 10');
+
+    step = 'les cartes';
+    await frame.evaluate(() => {
+      if (document.body.dataset.mode !== 'edit') document.getElementById('mode-toggle').click();
+      GristBI.closeTilePanel(false);
+      GristBI.openTilePanel({ step: 'choose' });
+    });
+    const offered = await frame.waitForSelector('#tile-count-list button[data-count]', { state: 'visible', timeout: 15000 }).then(() => true, () => false);
+    if (!offered) problems.push('comptage : aucune carte après l\'ouverture du panneau');
+    await frame.waitForTimeout(500); // les tables sont lues : les deux cartes sont posées d'un coup
+    const labels = await frame.evaluate(() => ({
+      title: GristBI.i18n.t('tilePanel.count.title'),
+      done: GristBI.i18n.t('joins.pick.doneChildren', { tables: 'Commandes' }), doneList: GristBI.i18n.t('joins.pick.doneList', { tables: 'Produits' })
+    }));
+    const cards = () => frame.evaluate(() => Array.from(document.querySelectorAll('#tile-count-list .complete-card')).map((c) => ({
+      title: c.querySelector('.complete-card-title').textContent, reason: c.querySelector('.complete-card-reason').textContent, button: c.querySelector('button[data-count]').textContent,
+      aria: c.querySelector('button[data-count]').getAttribute('aria-label'), index: Number(c.querySelector('button[data-count]').dataset.count)
+    })));
+    const first = await cards();
+    const state0 = await frame.evaluate(() => ({
+      heading: document.getElementById('tile-count-title').textContent, sectionHidden: document.getElementById('tile-count').hidden, joinHidden: document.getElementById('tile-join').hidden,
+      joins: GristBI.store.getState().joins.length, keys: Object.keys(GristBI.store.getState().rows[0]), rows: GristBI.store.getState().rows.length
+    }));
+    if (state0.sectionHidden || state0.heading !== labels.title) problems.push('comptage : le bloc n\'est pas affiché ou son titre est « ' + state0.heading + ' »');
+    if (!state0.joinHidden) problems.push('comptage : le bloc « Analyser par nom » s\'affiche alors qu\'aucune Référence n\'est à relier');
+    if (state0.joins || state0.keys.some((k) => /COUNT/.test(k))) problems.push('comptage : une jointure ou une colonne existe avant le clic');
+    if (first.length !== 2) problems.push('comptage : ' + first.length + ' carte(s) au lieu de deux (Commandes et Produits ; Retours est toujours 2, jamais proposé) : ' + first.map((c) => c.title).join(' / '));
+    const orders = first.find((c) => /Commandes/.test(c.title));
+    const listed = first.find((c) => /Produits/.test(c.title));
+    if (first.some((c) => /Retours/.test(c.title + c.reason + c.button))) problems.push('comptage : « Retours » est proposé alors que chaque client en a exactement 2');
+    if (!orders || !/0/.test(orders.reason) || !/4/.test(orders.reason) || !/Client/.test(orders.reason) || !/Commandes/.test(orders.button)) problems.push('comptage : la carte des commandes ne dit pas la table, la colonne, le minimum (0) et le maximum (4) : ' + JSON.stringify(orders));
+    if (!listed || !/Favoris/.test(listed.reason) || !/0/.test(listed.reason) || !/4/.test(listed.reason) || !/liste/.test(listed.title + listed.reason)) problems.push('comptage : la carte de la liste ne dit pas la liste, le minimum et le maximum : ' + JSON.stringify(listed));
+    if (orders && (!orders.aria || !/Commandes/.test(orders.aria) || !/Client/.test(orders.aria))) problems.push('comptage : nom accessible du bouton : « ' + (orders && orders.aria) + ' »');
+
+    step = 'un clic sur les commandes';
+    await frame.click('#tile-count-list button[data-count="' + (orders ? orders.index : 0) + '"]');
+    const linked = await frame.waitForFunction(() => 'Commandes.COUNT(*)' in (GristBI.store.getState().rows[0] || {}), null, { timeout: 8000 }).then(() => true, () => false);
+    if (!linked) problems.push('comptage : un clic sur « Commandes » n\'a pas posé la colonne (un clic perdu ?)');
+    await frame.waitForTimeout(700);
+    const second = await frame.evaluate(() => {
+      const active = document.activeElement;
+      const done = document.getElementById('tile-count-done');
+      const st = GristBI.store.getState();
+      return {
+        joins: JSON.parse(JSON.stringify(st.joins)), rows: st.rows.length, counts: Object.fromEntries(st.rows.map((r) => [r.id, r['Commandes.COUNT(*)']])),
+        extra: Object.keys(st.rows[0]).filter((k) => /^Commandes\./.test(k)),
+        cards: Array.from(document.querySelectorAll('#tile-count-list .complete-card button[data-count]')).map((b) => b.textContent),
+        done: done.hidden ? '' : done.textContent, sectionHidden: document.getElementById('tile-count').hidden,
+        listed: Array.from(document.querySelectorAll('#joins-list .joins-item')).map((li) => li.textContent.replace(/\s+/g, ' ').trim()),
+        focusInPanel: !!(active && active.closest && active.closest('#tile-panel')), focusTag: active ? active.tagName : ''
+      };
+    });
+    const wantJoin = JSON.stringify([{ alias: 'Commandes', table: 'Commandes', kind: 'children', primaryColumn: 'id', secondaryColumn: 'Client', measures: [{ fn: 'COUNT', column: '*' }] }]);
+    if (JSON.stringify(second.joins) !== wantJoin) problems.push('comptage : jointures posées ' + JSON.stringify(second.joins) + ' au lieu de ' + wantJoin);
+    if (second.rows !== 10) problems.push('comptage : ' + second.rows + ' lignes après le clic au lieu de 10 (une ligne par client, jamais une par commande)');
+    Object.keys(want.orders).forEach((id) => { if (second.counts[id] !== want.orders[id]) problems.push('comptage : client ' + id + ' : ' + second.counts[id] + ' commande(s) au lieu de ' + want.orders[id]); });
+    if (second.extra.join() !== 'Commandes.COUNT(*)') problems.push('comptage : d\'autres colonnes de Commandes sont entrées dans les lignes : ' + second.extra.join(', '));
+    if (second.cards.length !== 1 || !/Produits/.test(second.cards[0])) problems.push('comptage : après le clic il reste ' + JSON.stringify(second.cards) + ' (la carte de Produits seule était attendue)');
+    if (second.done !== labels.done || second.sectionHidden) problems.push('comptage : la confirmation est « ' + second.done + ' » au lieu de « ' + labels.done + ' »');
+    if (second.listed.length !== 1 || second.listed[0].indexOf('Commandes') !== 0) problems.push('comptage : « Tables liées » : ' + JSON.stringify(second.listed));
+    if (!second.focusInPanel || second.focusTag === 'BODY') problems.push('comptage : le focus a quitté le panneau (' + second.focusTag + ')');
+
+    step = 'un clic sur la liste';
+    await frame.click('#tile-count-list button[data-count]');
+    const both = await frame.waitForFunction(() => 'Produits.COUNT(*)' in (GristBI.store.getState().rows[0] || {}) && 'Commandes.COUNT(*)' in (GristBI.store.getState().rows[0] || {}), null, { timeout: 8000 }).then(() => true, () => false);
+    if (!both) problems.push('comptage : le clic sur « Produits » n\'a pas posé la colonne, ou a défait celle des commandes');
+    await frame.waitForTimeout(700);
+    const third = await frame.evaluate(() => {
+      const st = GristBI.store.getState();
+      const done = document.getElementById('tile-count-done');
+      return {
+        joins: JSON.parse(JSON.stringify(st.joins)), rows: st.rows.length, counts: Object.fromEntries(st.rows.map((r) => [r.id, r['Produits.COUNT(*)']])),
+        orders: Object.fromEntries(st.rows.map((r) => [r.id, r['Commandes.COUNT(*)']])), cards: document.querySelectorAll('#tile-count-list .complete-card').length,
+        done: done.hidden ? '' : done.textContent, sectionHidden: document.getElementById('tile-count').hidden,
+        focusInPanel: !!(document.activeElement && document.activeElement.closest && document.activeElement.closest('#tile-panel'))
+      };
+    });
+    const wantBoth = JSON.stringify([{ alias: 'Commandes', table: 'Commandes', kind: 'children', primaryColumn: 'id', secondaryColumn: 'Client', measures: [{ fn: 'COUNT', column: '*' }] },
+      { alias: 'Produits', table: 'Produits', kind: 'list', primaryColumn: 'Favoris', secondaryColumn: 'id', measures: [{ fn: 'COUNT', column: '*' }] }]);
+    if (JSON.stringify(third.joins) !== wantBoth) problems.push('comptage : jointures après les deux clics ' + JSON.stringify(third.joins) + ' au lieu de ' + wantBoth);
+    if (third.rows !== 10) problems.push('comptage : ' + third.rows + ' lignes après le 2e clic au lieu de 10');
+    Object.keys(want.listed).forEach((id) => { if (third.counts[id] !== want.listed[id]) problems.push('comptage : client ' + id + ' : ' + third.counts[id] + ' produit(s) en favori au lieu de ' + want.listed[id] + ' (répété compté une fois, numéro inconnu ignoré)'); });
+    Object.keys(want.orders).forEach((id) => { if (third.orders[id] !== want.orders[id]) problems.push('comptage : client ' + id + ' : les commandes valent ' + third.orders[id] + ' après le 2e clic'); });
+    if (third.cards || third.done !== labels.doneList || third.sectionHidden) problems.push('comptage : après le 2e clic : ' + JSON.stringify({ cards: third.cards, done: third.done, sectionHidden: third.sectionHidden }));
+    if (!third.focusInPanel) problems.push('comptage : le focus a quitté le panneau après le 2e clic');
+
+    step = 'enregistrement';
+    let saved = null;
+    for (let i = 0; i < 100 && !saved; i++) {
+      saved = await frame.evaluate(async () => {
+        const t = await grist.docApi.fetchTable('BI_Dashboard_Config');
+        const found = (t.ConfigJSON || []).map((j) => { try { return JSON.parse(j); } catch (e) { return null; } }).find((c) => c && Array.isArray(c.joins) && c.joins.length === 2);
+        return found ? found.joins : null;
+      }).catch(() => null);
+      if (!saved) await frame.waitForTimeout(400);
+    }
+    if (!saved || JSON.stringify(saved) !== wantBoth) problems.push('comptage : les deux comptages ne sont pas enregistrés avec le rapport : ' + JSON.stringify(saved));
+
+    step = 'fermeture et réouverture';
+    await frame.evaluate(() => GristBI.closeTilePanel(false));
+    const closed = await frame.evaluate(() => ({ hidden: document.getElementById('tile-count').hidden, done: document.getElementById('tile-count-done').textContent, cards: document.querySelectorAll('#tile-count-list .complete-card').length }));
+    if (!closed.hidden || closed.done || closed.cards) problems.push('panneau fermé : le bloc ou sa confirmation restent (' + JSON.stringify(closed) + ')');
+    await frame.evaluate(() => GristBI.openTilePanel({ step: 'choose' }));
+    await frame.waitForTimeout(1500);
+    const reopened = await frame.evaluate(() => ({ hidden: document.getElementById('tile-count').hidden, cards: document.querySelectorAll('#tile-count-list .complete-card').length }));
+    if (!reopened.hidden || reopened.cards) problems.push('panneau rouvert : les deux comptages sont posés, rien ne doit être reproposé (' + JSON.stringify(reopened) + ')');
+
+    step = 'retrait';
+    // Retirer un comptage (la croix de « Tables liées », rien ne le lit) le rend à la liste des propositions.
+    await frame.evaluate(() => { GristBI.closeTilePanel(false); document.getElementById('data-pill').click(); });
+    await frame.waitForSelector('#joins-list .views-item-delete[data-alias="Commandes"]', { state: 'visible', timeout: 5000 }).catch(() => {});
+    await frame.click('#joins-list .views-item-delete[data-alias="Commandes"]');
+    const gone = await frame.waitForFunction(() => GristBI.store.getState().joins.length === 1 && !('Commandes.COUNT(*)' in GristBI.store.getState().rows[0]) && 'Produits.COUNT(*)' in GristBI.store.getState().rows[0], null, { timeout: 8000 }).then(() => true, () => false);
+    if (!gone) problems.push('comptage : retirer le comptage des commandes n\'a retiré que lui');
+    await frame.evaluate(() => { document.getElementById('data-pill').click(); GristBI.openTilePanel({ step: 'choose' }); });
+    const back = await frame.waitForSelector('#tile-count-list button[data-count]', { state: 'visible', timeout: 15000 }).then(() => true, () => false);
+    const backCards = back ? await cards() : [];
+    if (!back || backCards.length !== 1 || !/Commandes/.test(backCards[0].title)) problems.push('comptage : le comptage retiré n\'est pas reproposé (' + JSON.stringify(backCards.map((c) => c.title)) + ')');
+    if (!problems.length) verified.push('« Compter les lignes liées » : Clients en table de travail, deux cartes (Commandes de 0 à 4 par client, la liste Favoris de 0 à 4 produits ; Retours, toujours 2, jamais proposé), un VRAI clic sur chacune pose son comptage (une ligne par client, commandes ' + Object.values(want.orders).join(',') + ', produits ' + Object.values(want.listed).join(',') + '), la confirmation prend la place de la carte, le focus reste dans le panneau, enregistré avec le rapport, rien reproposé à la réouverture, la croix de « Tables liées » rend la proposition');
+  } catch (e) {
+    problems.push('essai interrompu (' + step + ') : ' + String((e && e.message) || e).slice(0, 300));
+  } finally {
+    await context.close();
+  }
+  return { problems, verified };
+}
+
 /**
  * Un document dont le rapport d'`Alpha` a deux pages (« Vue générale », « Analyse »), celui de `Beta` une seule (le plus récent), et trois sections de
  * `_grist_Views_section` : la nôtre (7, aucun réglage), une AUTRE vue du même widget (8, avec ses propres réglages) et un autre widget (9).
@@ -4588,6 +4780,12 @@ async function appearanceHostedScenario(browser, origin) {
       report('résumés des listes de références (cadre isolé)', await listSummaryScenario(browser, origin, { framed: true }), { violations: 'aucune erreur de console' });
       await browser.close(); server.close(); process.exit(failed ? 1 : 0);
     }
+    // `TEST_BROWSER_ONLY=counts` : seulement « Compter les lignes liées » (lot 4c), pour travailler son étape. Jamais pour fusionner.
+    if (process.env.TEST_BROWSER_ONLY === 'counts') {
+      report('compter les lignes liées (page directe)', await countCardScenario(browser, origin, { framed: false }), { violations: 'aucune erreur de console' });
+      report('compter les lignes liées (cadre isolé)', await countCardScenario(browser, origin, { framed: true }), { violations: 'aucune erreur de console' });
+      await browser.close(); server.close(); process.exit(failed ? 1 : 0);
+    }
     // `TEST_BROWSER_ONLY=birth` : seulement la naissance de la table de configuration (consigne GFS 033), pour travailler son étape. Jamais pour fusionner.
     if (process.env.TEST_BROWSER_ONLY === 'birth') {
       report('table de configuration (page directe)', await birthScenario(browser, origin, { framed: false }), { violations: 'aucune erreur de console' });
@@ -4704,6 +4902,10 @@ async function appearanceHostedScenario(browser, origin) {
     // Les résumés des listes de références (lot 4b, 10/12/2026) : `Commandes.Produits` désigne plusieurs produits, résumés commande par commande.
     report('résumés des listes de références (page directe) : une jointure `list`, une ligne par commande, un numéro répété compté une fois, un vrai choix', await listSummaryScenario(browser, origin, { framed: false }), { violations: 'aucune erreur de console' });
     report('résumés des listes de références (cadre isolé)', await listSummaryScenario(browser, origin, { framed: true }), { violations: 'aucune erreur de console' });
+
+    // « Compter les lignes liées » (lot 4c, 10/12/2026) : le nombre de lignes qui visent chaque ligne de la table de travail, proposé quand il varie.
+    report('compter les lignes liées (page directe) : deux cartes (Référence et liste), un nombre qui ne varie pas jamais proposé, un vrai clic sur chacune', await countCardScenario(browser, origin, { framed: false }), { violations: 'aucune erreur de console' });
+    report('compter les lignes liées (cadre isolé)', await countCardScenario(browser, origin, { framed: true }), { violations: 'aucune erreur de console' });
 
     // La page d'ouverture d'une vue de Grist (30/11/2026) : réglée depuis les Réglages, enregistrée par le widget lui-même, pour tous.
     report('page d\'ouverture d\'une vue (page directe) : un vrai clic enregistre, la page rechargée s\'ouvre dessus, « Retirer »', await openingScenario(browser, origin, { mode: 'direct' }), { violations: 'aucune erreur de console' });
