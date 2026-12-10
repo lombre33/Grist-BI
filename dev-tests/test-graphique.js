@@ -63,6 +63,8 @@ function longueursDeFonctions(source) {
     for (const { file, text } of fichiers) {
       assert.match(text, /^\/\/ \S/, `${file} : commentaire de tête`);
       for (const [, cible] of text.matchAll(/^\s*(?:import|export)\s[^;]*?from\s+'([^']+)'/gm)) {
+        // Le kit n'entre dans le module que par lien-kit.js, qui n'en prend que `dom.js` (h) et `i18n.js` (createI18n) : une fois rangé dans le kit, ces deux chemins deviennent `../dom.js` et `../i18n.js`.
+        if (file === 'js/graphique/lien-kit.js') { assert.match(cible, /^\.\.\/\.\.\/kit\/js\/(dom|i18n)\.js$/, `${file} importe ${cible}`); continue; }
         assert.match(cible, /^\.\/[a-z0-9-]+\.js$/, `${file} importe ${cible}`);
         assert.ok(connus.has(`js/graphique/${cible.slice(2)}`), `${file} importe ${cible}, qui n'existe pas dans le module`);
       }
@@ -82,6 +84,28 @@ function longueursDeFonctions(source) {
     assert.strictEqual(longueursDeFonctions(longue)[0].lignes, 92, 'le mesureur compte les lignes d\'une fonction');
     assert.strictEqual(longueursDeFonctions('const f = (a) => {\n  return a;\n};\n')[0].lignes, 3, 'et celles d\'une flèche à corps de bloc');
     console.log(`OK hygiène — ${fichiers.length} fichiers : imports relatifs, rien d'externe, 600 lignes et 80 par fonction`);
+  }
+
+  // --- La feuille de style du panneau (css/graphique.css) : les règles que GFS applique à celle du calendrier ----------------------------------
+  {
+    const feuille = fs.readFileSync(path.join(ROOT, 'css', 'graphique.css'), 'utf8');
+    const sansCommentaires = feuille.replace(/\/\*[\s\S]*?\*\//g, '');
+    assert.doesNotMatch(sansCommentaires, /#[0-9a-fA-F]{3,8}\b|\brgba?\(|\bhsla?\(|z-index\s*:\s*-?\d/, 'aucune couleur ni z-index en dur (les jetons du kit)');
+    assert.ok(feuille.split('\n').length <= 600, 'la feuille tient en 600 lignes');
+    // Chaque sélecteur est dans l'espace de noms `.gr-` : la feuille ne touche rien hors du panneau.
+    for (const [, selecteurs] of sansCommentaires.matchAll(/([^{}]+)\{/g)) {
+      if (selecteurs.trim().startsWith('@')) continue;
+      for (const sel of selecteurs.split(',')) assert.match(sel.trim(), /^\.gr-/, `sélecteur hors du panneau : ${sel.trim()}`);
+    }
+    // Les jetons de forme d'une ambiance se lisent avec leur valeur d'origine en repli (consigne 010 de GFS).
+    for (const m2 of sansCommentaires.matchAll(/var\(\s*--radius-(btn|input|lg)\s*\)/g)) assert.fail(`jeton de forme sans valeur de repli : ${m2[0]}`);
+    // Les jetons que la feuille lit existent dans la charte du kit.
+    const jetons = fs.readFileSync(path.join(ROOT, 'kit', 'css', 'tokens.css'), 'utf8');
+    for (const [, nom] of sansCommentaires.matchAll(/var\(\s*(--[a-z-]+)/g)) {
+      if (/^--radius-(btn|input|lg)$/.test(nom) || /^--accent-solid(-hover)?$/.test(nom)) continue; // jetons d'ambiance, lus avec repli
+      assert.ok(jetons.includes(`${nom}:`), `jeton inconnu de kit/css/tokens.css : ${nom}`);
+    }
+    console.log('OK feuille de style du panneau : espace de noms .gr-, ni couleur ni z-index en dur, jetons du kit, formes d\'ambiance avec repli');
   }
 
   // --- La définition ---------------------------------------------------------------------------------------------------------

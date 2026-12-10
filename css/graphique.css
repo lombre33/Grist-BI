@@ -1,0 +1,60 @@
+/* Le panneau « Ajouter une visualisation » du module graphique (js/graphique/panneau.js) : les jetons de la charte (kit/css/tokens.css), jamais de couleur ni de z-index en dur ; les jetons de forme
+   d'une ambiance (--radius-sm, --radius-btn, --radius-input) avec leur valeur d'origine en repli. Le panneau est un conteneur : son agencement suit sa largeur à lui (@container gr). Tout est préfixé .gr-. */
+.gr-panneau { container: gr / inline-size; display: flex; flex-direction: column; height: 100%; min-height: 0; box-sizing: border-box; background: var(--surface); color: var(--text); font-family: var(--font-ui); font-size: 13px; line-height: 1.35; }
+.gr-panneau *, .gr-panneau *::before, .gr-panneau *::after { box-sizing: border-box; }
+.gr-panneau :focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+
+.gr-entete { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 10px 14px; border-bottom: 1px solid var(--border); }
+.gr-titre { margin: 0; font-size: 15px; font-weight: 650; }
+.gr-fermer { font: inherit; font-size: 18px; line-height: 1; color: var(--text-muted); background: transparent; border: 0; border-radius: var(--radius-sm, 7px); padding: 2px 8px; cursor: pointer; }
+.gr-fermer:hover { background: var(--surface-sunken); color: var(--text); }
+
+.gr-corps { display: flex; flex-direction: column; gap: 14px; flex: 1 1 auto; min-height: 0; overflow: auto; padding: 14px; }
+.gr-zone { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.gr-zone:empty { display: none; }
+
+.gr-etiquette { display: block; font-size: 12px; font-weight: 600; color: var(--text-muted); }
+.gr-requis { color: var(--danger-ink); }
+.gr-aide { margin: 0; font-size: 12px; color: var(--text-muted); }
+
+/* Les formes : un groupe de boutons radio (flèches du clavier) */
+.gr-formes { display: flex; flex-wrap: wrap; gap: 6px; }
+.gr-forme { font: inherit; color: var(--text); background: var(--surface); border: 1px solid var(--border-strong); border-radius: var(--radius-btn, var(--radius-sm, 7px)); padding: 5px 10px; min-height: 30px; cursor: pointer; }
+.gr-forme:hover { background: var(--surface-sunken); }
+.gr-forme[aria-checked="true"] { background: var(--accent-soft); border-color: var(--accent-soft-border); color: var(--accent-ink); font-weight: 600; }
+
+/* Les champs */
+.gr-champ { display: flex; flex-direction: column; gap: 4px; margin: 0; padding: 0; border: 0; min-width: 0; }
+.gr-controle { font: inherit; color: var(--text); background: var(--surface); border: 1px solid var(--border-strong); border-radius: var(--radius-input, var(--radius-sm, 7px)); padding: 5px 8px; min-height: 30px; width: 100%; min-width: 0; }
+.gr-controle:hover { border-color: var(--text-muted); }
+.gr-groupe { gap: 6px; }
+.gr-cases { display: flex; flex-direction: column; gap: 4px; max-height: 180px; overflow: auto; padding: 6px 8px; background: var(--surface-sunken); border: 1px solid var(--border); border-radius: var(--radius-sm, 7px); }
+.gr-case { display: flex; align-items: center; gap: 6px; font-size: 13px; color: var(--text); font-weight: 400; cursor: pointer; }
+.gr-case input { margin: 0; accent-color: var(--accent); }
+
+.gr-avance { border-top: 1px solid var(--border); padding-top: 10px; }
+.gr-avance[open] > .gr-resume { margin-bottom: 10px; }
+.gr-resume { cursor: pointer; font-size: 12px; font-weight: 600; color: var(--text-muted); }
+.gr-avance > .gr-champ + .gr-champ { margin-top: 10px; }
+
+/* L'aperçu : une zone de hauteur fixe (jamais mesurée sur son contenu : un graphique qui se redessine ne la fait pas varier) */
+.gr-zone-apercu { gap: 8px; }
+.gr-apercu { height: 240px; width: 100%; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-sm, 7px); }
+.gr-message { margin: 0; min-height: 1.35em; font-size: 12px; color: var(--text-muted); }
+.gr-message-erreur { color: var(--danger-ink); }
+
+.gr-actions { display: flex; justify-content: flex-end; gap: 8px; padding: 10px 14px; border-top: 1px solid var(--border); }
+.gr-bouton { font: inherit; color: var(--text); background: var(--surface); border: 1px solid var(--border-strong); border-radius: var(--radius-btn, var(--radius-sm, 7px)); padding: 6px 14px; min-height: 32px; cursor: pointer; }
+.gr-bouton:hover { background: var(--surface-sunken); }
+.gr-primaire { background: var(--accent-solid, var(--accent)); border-color: var(--accent-solid, var(--accent)); color: var(--on-accent); font-weight: 600; }
+.gr-primaire:hover { background: var(--accent-solid-hover, var(--accent-hover)); }
+.gr-bouton:disabled, .gr-primaire:disabled { opacity: .55; cursor: not-allowed; }
+
+/* Large : les champs sur deux colonnes, l'aperçu à côté */
+@container gr (min-width: 640px) {
+  .gr-corps { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: start; }
+  .gr-zone-table, .gr-zone-formes { grid-column: 1 / -1; }
+  .gr-zone-champs { grid-column: 1; }
+  .gr-zone-apercu { grid-column: 2; position: sticky; top: 0; }
+  .gr-apercu { height: 300px; }
+}
