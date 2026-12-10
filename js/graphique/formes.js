@@ -23,6 +23,9 @@ export const FERMES = {
   measureMode: ['brut', 'cumulative', 'ytd', 'yoy'],
   comboMode: ['pareto'],
   radarAxisMode: ['columns', 'dimension'],
+  // Objectifs (Grist BI, 10/12/2026) : comment la colonne d'objectifs s'agrège par catégorie, et si l'objectif est un plancher ou un plafond. Ils changent le niveau affiché : une valeur inconnue grise la définition.
+  targetAgg: ['sum', 'avg', 'max', 'min'],
+  targetDir: ['atLeast', 'atMost'],
 };
 export const D_AFFICHAGE = {
   // `axis` (nouveau) : trier par abscisse quand l'axe est ordonné (nombre, date), garder l'ordre des lignes sinon ; l'hôte donne le genre de la colonne, le dessin décide.

@@ -83,7 +83,8 @@
   #tiles:is([data-layout="report"]) > .tile[data-layout-group="figure"] { justify-content: flex-start; align-items: stretch; }
   #tiles:is([data-layout="report"]) > .tile[data-layout-group="figure"] .tile-header { font-size: 12.5px; font-weight: 500; color: var(--text-muted); }
   #tiles:is([data-layout="report"]) > .tile[data-layout-group="figure"] .tile-kpi-value { --kpi-max: 36px; font-variant-numeric: normal; font-size: min(var(--kpi-max), calc(56cqw / (var(--kpi-chars, 8) * 0.6))); }
-  #tiles:is([data-layout="report"]) > .tile.layout-first .tile-kpi-value { --kpi-max: 56px; }
+  /* Chiffre phare : interligne serré — avec courbe, tendance, objectif et écart sous le nombre, ses 56 px à interligne normal (84 px de haut) débordaient de la tuile de 224 px. */
+  #tiles:is([data-layout="report"]) > .tile.layout-first .tile-kpi-value { --kpi-max: 56px; line-height: 1.05; }
 
   /* Boutons de la tuile par-dessus son titre (lecture, souris) ; le titre cède la place au survol. */
   @media (hover: hover) {
@@ -153,7 +154,7 @@
   #tiles:is([data-layout="board"], [data-layout="spotlight"]) > .tile[data-layout-group="figure"] { justify-content: flex-start; align-items: stretch; }
   #tiles:is([data-layout="board"], [data-layout="spotlight"]) > .tile[data-layout-group="figure"] .tile-header { font-size: 12.5px; font-weight: 500; color: var(--text-muted); }
   #tiles:is([data-layout="board"], [data-layout="spotlight"]) > .tile[data-layout-group="figure"] .tile-kpi-value { --kpi-max: 36px; font-variant-numeric: normal; font-size: min(var(--kpi-max), calc(56cqw / (var(--kpi-chars, 8) * 0.6))); }
-  #tiles:is([data-layout="board"], [data-layout="spotlight"]) > .tile.layout-first .tile-kpi-value { --kpi-max: 56px; }
+  #tiles:is([data-layout="board"], [data-layout="spotlight"]) > .tile.layout-first .tile-kpi-value { --kpi-max: 56px; line-height: 1.05; }
 
   /* Boutons de la tuile par-dessus son titre (lecture, souris) ; le titre cède la place au survol. */
   @media (hover: hover) {

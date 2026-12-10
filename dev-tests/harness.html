@@ -776,12 +776,31 @@
           <input type="text" id="tile-target-column" class="combobox-input" />
           <ul class="combobox-list" hidden></ul>
         </div>
-        <p class="field-hint" data-i18n="tileForm.target.hint">Une colonne d'objectifs est agrégée comme la mesure et prend le pas sur la valeur saisie.</p>
+        <p class="field-hint" data-i18n="tileForm.target.hint">Une colonne d'objectifs prend le pas sur la valeur saisie et suit les filtres ; la valeur saisie, elle, reste la même quels que soient les filtres.</p>
+      </div>
+      <div class="field" id="tile-target-agg-field" hidden>
+        <label for="tile-target-agg" data-i18n="tileForm.targetAgg.label">Agrégation de l'objectif</label>
+        <select id="tile-target-agg">
+          <option value="" data-i18n="tileForm.targetAgg.same">Comme la mesure</option>
+          <option value="sum" data-i18n="tileForm.agg.sum">Somme</option>
+          <option value="avg" data-i18n="tileForm.agg.avg">Moyenne</option>
+          <option value="max" data-i18n="tileForm.agg.max">Max</option>
+          <option value="min" data-i18n="tileForm.agg.min">Min</option>
+        </select>
+        <p class="field-hint" data-i18n="tileForm.targetAgg.hint">Un objectif recopié sur chaque ligne (une cible par région répétée sur chaque vente) : choisissez Max ou Moyenne, sinon il est additionné autant de fois. Une seule ligne par catégorie : Somme.</p>
+      </div>
+      <div class="field" id="tile-target-dir-field" hidden>
+        <label for="tile-target-dir" data-i18n="tileForm.targetDir.label">Sens de l'objectif</label>
+        <select id="tile-target-dir">
+          <option value="atLeast" data-i18n="tileForm.targetDir.atLeast">Atteindre ou dépasser</option>
+          <option value="atMost" data-i18n="tileForm.targetDir.atMost">Ne pas dépasser</option>
+        </select>
+        <p class="field-hint" data-i18n="tileForm.targetDir.hint">« Ne pas dépasser » convient à un coût, un délai, un taux d'absence : la couleur s'inverse (vert tant que la limite est respectée).</p>
       </div>
       <div class="field" id="tile-thresholds-field" hidden>
-        <label for="tile-good-pct" data-i18n="tileForm.goodPct.label">Vert à partir de (% de l'objectif)</label>
+        <label for="tile-good-pct" id="tile-good-pct-label" data-i18n="tileForm.goodPct.label">Vert à partir de (% de l'objectif)</label>
         <input type="number" id="tile-good-pct" value="90" min="0" step="any" />
-        <label for="tile-warn-pct" data-i18n="tileForm.warnPct.label">Orange à partir de (% de l'objectif)</label>
+        <label for="tile-warn-pct" id="tile-warn-pct-label" data-i18n="tileForm.warnPct.label">Orange à partir de (% de l'objectif)</label>
         <input type="number" id="tile-warn-pct" value="60" min="0" step="any" />
       </div>
       <div class="field" id="tile-gauge-min-field" hidden>

@@ -60,11 +60,30 @@
   }
 
   // ---- Objectif et progression (carte KPI avec objectif, tuile « Progression ») ---------------------------------
-  // Un objectif (valeur saisie `tile.target`, ou colonne `tile.targetColumn` agrégée comme la mesure) donne un
-  // pourcentage atteint et un NIVEAU : `good` à partir de `goodPct`, `warn` à partir de `warnPct`, sinon `bad`
-  // (seuils réglables par tuile, 90 % et 60 % par défaut). Pur JS : les couleurs sont dans css/style.css.
+  // Un objectif (valeur saisie `tile.target`, ou colonne `tile.targetColumn` agrégée par `tile.targetAgg`, comme la mesure s'il est
+  // absent) donne un pourcentage atteint et un NIVEAU. Deux sens (`tile.targetDir`, absent = « atteindre ou dépasser ») :
+  //   - `atLeast` : `good` à partir de `goodPct`, `warn` à partir de `warnPct`, sinon `bad` (90 % et 60 % par défaut) ;
+  //   - `atMost` (« ne pas dépasser » : un coût, un délai, un taux d'absence) : le pourcentage reste la part de la limite
+  //     consommée, mais le niveau s'inverse — `good` jusqu'à `goodPct`, `warn` jusqu'à `warnPct`, sinon `bad` (100 % et 110 %).
+  // Pur JS : les couleurs sont dans css/style.css.
   const DEFAULT_GOOD_PCT = 90;
   const DEFAULT_WARN_PCT = 60;
+  const DEFAULT_GOOD_PCT_MAX = 100;
+  const DEFAULT_WARN_PCT_MAX = 110;
+  // Agrégation de la colonne d'objectifs (jamais `count` : un nombre de lignes n'est pas une cible). Absente = celle de la mesure.
+  const TARGET_AGGS = ['sum', 'avg', 'max', 'min'];
+  const TARGET_DIRS = ['atLeast', 'atMost'];
+  function targetAggOf(tile) {
+    if (tile && TARGET_AGGS.includes(tile.targetAgg)) return tile.targetAgg;
+    return tile ? tile.aggFn : undefined;
+  }
+  function targetDirOf(tile) {
+    return tile && tile.targetDir === 'atMost' ? 'atMost' : 'atLeast';
+  }
+  // Seuils par défaut du sens donné : `{ good, warn }`.
+  function defaultThresholds(dir) {
+    return dir === 'atMost' ? { good: DEFAULT_GOOD_PCT_MAX, warn: DEFAULT_WARN_PCT_MAX } : { good: DEFAULT_GOOD_PCT, warn: DEFAULT_WARN_PCT };
+  }
   function finiteNumber(v) {
     if (v == null || v === '') return null;
     const n = typeof v === 'bigint' ? Number(v) : Number(v);
@@ -72,24 +91,45 @@
   }
   // `pct` n'est pas plafonné (104 % se dit), `fill` l'est (la barre ne dépasse pas la piste). Un objectif nul,
   // négatif ou absent n'a pas de sens (division par zéro, « % atteint » inversé) : null.
-  function targetProgress(value, target, goodPct, warnPct) {
+  function targetProgress(value, target, goodPct, warnPct, dir) {
     const v = finiteNumber(value);
     const g = finiteNumber(target);
     if (v == null || g == null || g <= 0) return null;
-    const good = finiteNumber(goodPct) != null ? Number(goodPct) : DEFAULT_GOOD_PCT;
-    const warn = finiteNumber(warnPct) != null ? Number(warnPct) : DEFAULT_WARN_PCT;
+    const atMost = dir === 'atMost';
+    const defaults = defaultThresholds(atMost ? 'atMost' : 'atLeast');
+    const good = finiteNumber(goodPct) != null ? Number(goodPct) : defaults.good;
+    const warn = finiteNumber(warnPct) != null ? Number(warnPct) : defaults.warn;
     const pct = (v * 100) / g; // v*100 d'abord : 58/100*100 vaut 57,99999999999999
-    return { pct, fill: Math.min(1, Math.max(0, pct / 100)), level: pct >= good ? 'good' : (pct >= warn ? 'warn' : 'bad') };
+    const level = atMost ? (pct <= good ? 'good' : (pct <= warn ? 'warn' : 'bad')) : (pct >= good ? 'good' : (pct >= warn ? 'warn' : 'bad'));
+    return { pct, fill: Math.min(1, Math.max(0, pct / 100)), level };
+  }
+  // L'écart à l'objectif en valeur ABSOLUE : `{ side, gap }`, `side` = `under` (la valeur est sous l'objectif), `equal` ou `over`, `gap` =
+  // |objectif − valeur| sans bruit de flottant (6 décimales). Un objectif ou une valeur absents, un objectif nul ou négatif : null (comme
+  // `targetProgress`). La phrase (« il reste 4 500 », « dépassé de 600 ») dépend du sens : `chart.gap.<sens>.<côté>`.
+  function targetGap(value, target) {
+    const v = finiteNumber(value);
+    const g = finiteNumber(target);
+    if (v == null || g == null || g <= 0) return null;
+    const gap = Math.round(Math.abs(g - v) * 1e6) / 1e6;
+    return { side: gap === 0 ? 'equal' : (v < g ? 'under' : 'over'), gap };
+  }
+  // Écart SIGNÉ pour un export (valeur − objectif : négatif = il reste, positif = dépassé) ; cellule vide sans valeur ou sans objectif exploitable.
+  function signedGap(value, target) {
+    const v = finiteNumber(value);
+    const g = finiteNumber(target);
+    if (v == null || g == null || g <= 0) return '';
+    return Math.round((v - g) * 1e6) / 1e6;
   }
   // Une ligne par catégorie : valeur, objectif (de la colonne d'objectifs agrégée par catégorie, sinon la valeur
-  // saisie, la même pour toutes), progression. `targetGroups` : mêmes catégories, agrégées sur la colonne d'objectifs.
-  function progressRows(valueGroups, targetGroups, fixedTarget, goodPct, warnPct) {
+  // saisie, la même pour toutes), progression et écart. `targetGroups` : mêmes catégories, agrégées sur la colonne d'objectifs.
+  function progressRows(valueGroups, targetGroups, fixedTarget, goodPct, warnPct, dir) {
     const byKey = new Map();
     (targetGroups || []).forEach((g) => byKey.set(String(g.dimension), g.value));
     return valueGroups.map((g) => {
       const target = targetGroups ? (byKey.has(String(g.dimension)) ? byKey.get(String(g.dimension)) : null) : fixedTarget;
-      const prog = targetProgress(g.value, target, goodPct, warnPct);
-      return { key: g.dimension, value: g.value, target: finiteNumber(target), pct: prog ? prog.pct : null, fill: prog ? prog.fill : 0, level: prog ? prog.level : null };
+      const prog = targetProgress(g.value, target, goodPct, warnPct, dir);
+      const gap = targetGap(g.value, target);
+      return { key: g.dimension, value: g.value, target: finiteNumber(target), pct: prog ? prog.pct : null, fill: prog ? prog.fill : 0, level: prog ? prog.level : null, side: gap ? gap.side : null, gap: gap ? gap.gap : null };
     });
   }
 
@@ -203,7 +243,8 @@
   }
 
   return {
-    TEXT_TILE_MAX, renderTextHtml, plainTextOf, DEFAULT_GOOD_PCT, DEFAULT_WARN_PCT, targetProgress, progressRows,
+    TEXT_TILE_MAX, renderTextHtml, plainTextOf, DEFAULT_GOOD_PCT, DEFAULT_WARN_PCT, DEFAULT_GOOD_PCT_MAX, DEFAULT_WARN_PCT_MAX,
+    TARGET_AGGS, TARGET_DIRS, targetAggOf, targetDirOf, defaultThresholds, targetProgress, targetGap, signedGap, progressRows,
     sparklineValues, sparklineGeometry, TABLE_TILE_MAX_ROWS, TABLE_EXPORT_MAX_ROWS, tableColumnsOf, cellText,
     compareCells, sortRowsBy, moveInOrder, nextSortDir, tableSheet, finiteNumber
   };

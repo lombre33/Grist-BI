@@ -270,6 +270,18 @@
 
   const targetColumnSelect = document.getElementById('tile-target-column');
 
+  const targetAggField = document.getElementById('tile-target-agg-field');
+
+  const targetAggSelect = document.getElementById('tile-target-agg');
+
+  const targetDirField = document.getElementById('tile-target-dir-field');
+
+  const targetDirSelect = document.getElementById('tile-target-dir');
+
+  const goodPctLabel = document.getElementById('tile-good-pct-label');
+
+  const warnPctLabel = document.getElementById('tile-warn-pct-label');
+
   const thresholdsField = document.getElementById('tile-thresholds-field');
 
   const goodPctInput = document.getElementById('tile-good-pct');
@@ -744,7 +756,7 @@
     showPctField, smallMultiplesCheckbox, smallMultiplesField, sortField, sortSelect, sparklineCheckbox,
     sparklineField, stackField, stackPercentCheckbox, stackPercentField, stackedCheckbox, startColumnField,
     startColumnSelect, store, styleOptionsEl, submitTileBtn, suggestDateHierarchyBtn, tableSelectInput,
-    targetColumnField, targetColumnSelect, targetField, targetInput, thresholdsField, tileAdviceEl, tileColumnsField, tileCompleteEl, tileCompleteListEl, tileCompleteLiveEl,
+    targetAggField, targetAggSelect, targetColumnField, targetColumnSelect, targetDirField, targetDirSelect, targetField, targetInput, goodPctLabel, warnPctLabel, thresholdsField, tileAdviceEl, tileColumnsField, tileCompleteEl, tileCompleteListEl, tileCompleteLiveEl,
     tileColumnEl, columnPickEl, columnTableField, columnTablesEl, columnTableNoteEl, columnProfileEl, columnUsedEl, columnEmptyEl, columnListEl, columnLiveEl,
     tileJoinEl, tileJoinListEl, tileJoinDoneEl,
     tileCountEl, tileCountListEl, tileCountDoneEl,

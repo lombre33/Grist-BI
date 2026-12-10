@@ -17,9 +17,9 @@
     goodPctInput, horizontalCheckbox, icon, lineShapeSelect, measureModeSelect, measureSelect, measureSizeSelect,
     measureYSelect, paletteSelect, panelBackBtn, pivotHeatCheckbox, radarCompareAverageCheckbox, radarEntityColumnSelect,
     radarEntityValueSelect, radarModeSelect, readTileForm, refLineSelect, refValueInput, resetDrillLevels,
-    resetRadarAxes, seriesSelect, setColumnsPicker, setDrillLevels, setNumberFormatForm, setRadarAxes, showFormErrors,
+    resetRadarAxes, seriesSelect, setColumnsPicker, setDrillLevels, setNumberFormatForm, setRadarAxes, setTargetDirForm, showFormErrors,
     showPctCheckbox, smallMultiplesCheckbox, sortSelect, sparklineCheckbox, stackPercentCheckbox, stackedCheckbox,
-    startColumnSelect, stopEditTile, store, submitTileBtn, targetColumnSelect, targetInput, tileAdviceEl, tileLinkNoteEl,
+    startColumnSelect, stopEditTile, store, submitTileBtn, targetAggSelect, targetColumnSelect, targetInput, tileAdviceEl, tileLinkNoteEl,
     columnPickEl, tilePanel, tilePanelCloseBtn, tilePanelTitle, tilePreviewEl, tilePreviewEmptyEl, tileTextInput,
     tileTitleInput, tileTypeSelect, trendDimensionSelect, typeGridEl, typeLineNameEl, updateFormFieldsForType,
     updateNumberFormatUI, valueLabelsCheckbox, warnPctInput, welcomeAddBtn, wordCloudSplitCheckbox, workspaceEl,
@@ -177,6 +177,8 @@
     trendDimensionSelect.value = '';
     targetInput.value = '';
     targetColumnSelect.value = '';
+    targetAggSelect.value = '';
+    setTargetDirForm('atLeast');
     goodPctInput.value = GristBI.data.DEFAULT_GOOD_PCT;
     warnPctInput.value = GristBI.data.DEFAULT_WARN_PCT;
     sparklineCheckbox.checked = false;

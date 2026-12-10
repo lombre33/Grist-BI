@@ -4892,12 +4892,12 @@ Résultats. Le risque cardiovasculaire augmente de façon continue avec le temps
         const exState = { rows: exRows, activeFilters: [], advancedFilters: [], drillIns: {}, comments: [], pages: [] };
         const progTile = { id: 'pg', type: 'progress', title: 'Obj', dimension: 'R', measure: 'M', aggFn: 'sum', targetColumn: 'T' };
         assert.strictEqual(data.tileExportKind(progTile), 'table');
-        assert.deepStrictEqual(data.tileExportSheet(progTile, exState), { name: 'Obj', header: ['R', 'Valeur', 'Objectif', '% de l’objectif'], rows: [['A', 90, 100, 90], ['B', 30, 100, 30]] });
-        assert.deepStrictEqual(data.tileExportSheet(Object.assign({}, progTile, { targetColumn: undefined, target: 200 }), exState).rows, [['A', 90, 200, 45], ['B', 30, 200, 15]]);
+        assert.deepStrictEqual(data.tileExportSheet(progTile, exState), { name: 'Obj', header: ['R', 'Valeur', 'Objectif', '% de l’objectif', 'Écart à l’objectif'], rows: [['A', 90, 100, 90, -10], ['B', 30, 100, 30, -70]] });
+        assert.deepStrictEqual(data.tileExportSheet(Object.assign({}, progTile, { targetColumn: undefined, target: 200 }), exState).rows, [['A', 90, 200, 45, -110], ['B', 30, 200, 15, -170]]);
         const kpiT = { id: 'k', type: 'kpi', title: 'K', measure: 'M', aggFn: 'sum' };
         assert.deepStrictEqual(data.tileExportSheet(kpiT, exState), { name: 'K', header: ['Mesure', 'Valeur'], rows: [['sum(M)', 120]] });
-        assert.deepStrictEqual(data.tileExportSheet(Object.assign({}, kpiT, { target: 150 }), exState), { name: 'K', header: ['Mesure', 'Valeur', 'Objectif', '% de l’objectif'], rows: [['sum(M)', 120, 150, 80]] });
-        assert.deepStrictEqual(data.tileExportSheet(Object.assign({}, kpiT, { targetColumn: 'T' }), exState).rows, [['sum(M)', 120, 200, 60]]);
+        assert.deepStrictEqual(data.tileExportSheet(Object.assign({}, kpiT, { target: 150 }), exState), { name: 'K', header: ['Mesure', 'Valeur', 'Objectif', '% de l’objectif', 'Écart à l’objectif'], rows: [['sum(M)', 120, 150, 80, -30]] });
+        assert.deepStrictEqual(data.tileExportSheet(Object.assign({}, kpiT, { targetColumn: 'T' }), exState).rows, [['sum(M)', 120, 200, 60, -80]]);
         // Assistant et format : la Progression a sa ligne d'usage, ses valeurs par défaut (catégorie + mesure), le format des nombres.
         assert.strictEqual(advice.USE_KEYS.progress, 'advice.use.progress');
         assert.strictEqual(advice.adviceForType('progress', big, ['Region']).key !== undefined, true);

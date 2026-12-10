@@ -40,6 +40,8 @@
   const progressRows = (...args) => tileFunctions.progressRows(...args);
   const tableSheet = (...args) => tileFunctions.tableSheet(...args);
   const targetProgress = (...args) => tileFunctions.targetProgress(...args);
+  const targetAggOf = (...args) => tileFunctions.targetAggOf(...args);
+  const signedGap = (...args) => tileFunctions.signedGap(...args);
   const finiteNumber = (...args) => tileFunctions.finiteNumber(...args);
 
   // Comment une tuile doit être représentée dans un export visuel (PDF/PPT, voir js/pdf-export.js) :
@@ -69,12 +71,12 @@
     const title = tile.title || `${tile.aggFn}(${tile.measure})`;
     if (tile.type === 'progress') {
       const valueGroups = groupByAggregate(rows, tile.dimension, tile.measure, tile.aggFn);
-      const targetGroups = tile.targetColumn ? groupByAggregate(rows, tile.dimension, tile.targetColumn, tile.aggFn) : null;
+      const targetGroups = tile.targetColumn ? groupByAggregate(rows, tile.dimension, tile.targetColumn, targetAggOf(tile)) : null;
       return {
         name: title,
-        header: [tile.dimension, 'Valeur', 'Objectif', '% de l’objectif'],
+        header: [tile.dimension, 'Valeur', 'Objectif', '% de l’objectif', 'Écart à l’objectif'],
         rows: progressRows(valueGroups, targetGroups, tile.target, tile.goodPct, tile.warnPct)
-          .map((r) => [r.key, r.value, r.target == null ? '' : r.target, r.pct == null ? '' : Math.round(r.pct * 10) / 10])
+          .map((r) => [r.key, r.value, r.target == null ? '' : r.target, r.pct == null ? '' : Math.round(r.pct * 10) / 10, signedGap(r.value, r.target)])
       };
     }
     if (tile.type === 'kpi' || tile.type === 'gauge') {
@@ -82,9 +84,9 @@
       const row = [`${tile.aggFn}(${tile.measure})`, value];
       // Carte KPI avec objectif : l'objectif et le % atteint suivent la valeur (rien de plus sans objectif).
       if (tile.type === 'kpi' && (tile.targetColumn || tile.target != null)) {
-        const target = tile.targetColumn ? aggregateSingle(rows, tile.targetColumn, tile.aggFn) : tile.target;
+        const target = tile.targetColumn ? aggregateSingle(rows, tile.targetColumn, targetAggOf(tile)) : tile.target;
         const prog = targetProgress(value, target, tile.goodPct, tile.warnPct);
-        return { name: title, header: ['Mesure', 'Valeur', 'Objectif', '% de l’objectif'], rows: [row.concat([finiteNumber(target) == null ? '' : finiteNumber(target), prog ? Math.round(prog.pct * 10) / 10 : ''])] };
+        return { name: title, header: ['Mesure', 'Valeur', 'Objectif', '% de l’objectif', 'Écart à l’objectif'], rows: [row.concat([finiteNumber(target) == null ? '' : finiteNumber(target), prog ? Math.round(prog.pct * 10) / 10 : '', signedGap(value, target)])] };
       }
       return { name: title, header: ['Mesure', 'Valeur'], rows: [row] };
     }

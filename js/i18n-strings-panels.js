@@ -311,6 +311,7 @@
     'tileForm.error.targetRequired': { fr: 'Saisissez un objectif ou choisissez une colonne d’objectifs.', en: 'Enter a target or choose a target column.' },
     'tileForm.error.targetPositive': { fr: 'L’objectif doit être un nombre supérieur à 0.', en: 'The target must be a number greater than 0.' },
     'tileForm.error.thresholds': { fr: 'Le seuil orange doit être inférieur au seuil vert.', en: 'The orange threshold must be lower than the green one.' },
+    'tileForm.error.thresholdsMax': { fr: 'Le seuil vert doit être supérieur à 0 et inférieur au seuil orange.', en: 'The green threshold must be above 0 and lower than the orange one.' },
     'tileForm.error.textRequired': { fr: 'Saisissez le texte à afficher.', en: 'Enter the text to display.' },
     'tileForm.error.measureRequired': { fr: 'Choisissez la colonne à mesurer.', en: 'Choose the column to measure.' },
     'tileForm.error.dimensionRequired': { fr: 'Choisissez la colonne de regroupement.', en: 'Choose the column to group by.' },
