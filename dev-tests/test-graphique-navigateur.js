@@ -1,6 +1,6 @@
 /*
  * Le dessin du module graphique (js/graphique/) dans un VRAI navigateur, face à celui de Grist BI :
- *  - PARITÉ : les mêmes tuiles (barres, barres horizontales, séries, pile, courbe, aire, lissée, camembert, anneau, nuage de points, bulles, barres + courbe, Pareto) dessinées par Grist BI (`GristBI.charts.renderTile`, le harnais de dev-tests/)
+ *  - PARITÉ : les mêmes tuiles (barres, barres horizontales, séries, pile, courbe, aire, lissée, camembert, anneau, nuage de points, bulles, barres + courbe, Pareto, entonnoir) dessinées par Grist BI (`GristBI.charts.renderTile`, le harnais de dev-tests/)
  *    et par `graphique.image()` à la même taille, au même thème, avec le vrai ECharts du dépôt ; les pixels sont comparés (tolérance par canal, part de pixels différents bornée) et les écarts
  *    d'option réellement voulus sont listés ;
  *  - CHARGE : 500 appels de suite à `image()` sur 20 lignes (temps par appel, mémoire du tas avant/après, toiles encore vivantes) ;
@@ -77,9 +77,11 @@ const TUILES = [
   ['barres + courbe, montant et nombre de lignes, tri décroissant', { type: 'combo', dimension: 'Mois', measure: 'Montant', aggFn: 'sum', measureY: 'Quantite', aggFnY: 'count', sortMode: 'value-desc' }],
   ['Pareto des montants par région', { type: 'combo', dimension: 'Region', measure: 'Montant', aggFn: 'sum', comboMode: 'pareto' }],
   ['Pareto du nombre de lignes par produit', { type: 'combo', dimension: 'Produit', measure: 'Quantite', aggFn: 'count', comboMode: 'pareto' }],
+  ['entonnoir par région, tri décroissant', { type: 'funnel', dimension: 'Region', measure: 'Montant', aggFn: 'sum', sortMode: 'value-desc' }],
+  ['entonnoir par produit, ordre des données', { type: 'funnel', dimension: 'Produit', measure: 'Quantite', aggFn: 'sum', palette: 'blue' }],
 ];
 // Les tuiles rejouées avec l'agrégation par DuckDB côté Grist BI : barres, séries, pile, courbe, aire, camembert, les bulles à une couleur par produit, puis les barres + courbe et les Pareto.
-const TUILES_DUCKDB = [0, 3, 4, 5, 6, 8, 12, 13, 14, 15, 16];
+const TUILES_DUCKDB = [0, 3, 4, 5, 6, 8, 12, 13, 14, 15, 16, 17, 18];
 
 // Ce que la page exécute : tout y vit (le module, ECharts, le harnais de Grist BI).
 const DANS_LA_PAGE = {};

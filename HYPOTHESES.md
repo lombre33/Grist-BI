@@ -4665,6 +4665,16 @@ Demande d'Antoine (03/12/2026), carte de décision : « Comme Publipostage+ : Sy
 
 **Pas vérifié** : un vrai Grist, le vrai GFS, Firefox et Safari ; la forme du modèle Office d'un axe secondaire.
 
+## Module graphique commun : l'entonnoir (10/12/2026)
+
+**Fait** : `js/graphique/` dessine `funnel` (`forme-entonnoir.js`, `option-entonnoir.js`) : une étape par catégorie, du plus large au plus étroit selon la valeur, libellés à droite (nom puis valeur compacte), infobulle avec la part de la 1re étape. Troisième forme ajoutée par le registre : un fichier de forme, une ligne du registre, et une ligne de plus dans `habillage.js` pour les couleurs du thème (texte des libellés, traits entre étapes à la couleur du fond).
+
+**Choix** : port fidèle de la branche `funnel` de `js/charts.js`. L'agrégat est celui du camembert (`calculerSecteurs`) donc le tri, le comptage et les catégories vides se comportent pareil. `sort: 'none'` : l'ordre des étapes est celui des données (un parcours Visite, Inscription, Achat) ou du tri choisi, jamais remis à plat par ECharts. La place des libellés suit la largeur (45 % moins le trait, 48 px au moins) ; la hauteur n'entre dans aucun calcul, donc la forme n'est pas `sensibleALaHauteur`. `aggFn: 'none'` donne une étape par ligne, comme le camembert. Pas de modèle Office (`image-seule`) : un entonnoir n'a pas d'équivalent dans le modèle neutre ; à convenir avec Publipostage+.
+
+**Mesuré** (Chromium sous Linux) : 0 pixel de différence avec Grist BI sur 2 tuiles (tri décroissant, ordre des données), à 3 000 lignes en JS et à 8 000 lignes avec l'agrégation DuckDB de Grist BI. `node dev-tests/test-graphique-formes.js` : 9 fautes volontaires de l'entonnoir vues sur 9 (deux n'étaient pas vues au premier essai : la part de la 1re étape à 0 et le libellé compact ; l'essai a gagné un cas pour chacune).
+
+**Pas vérifié** : un vrai Grist, le vrai GFS, Firefox et Safari ; la forme du modèle Office d'un entonnoir.
+
 ## Suggestions de tuiles : le nombre passe en première mesure quand rien ne s'additionne (lot E du suivi, 10/12/2026)
 
 Premier des trois écarts repris le 10/12/2026 (candidatures 88,4, produits 88,4, organisation 88,4, boutique 84,8). Sur `candidatures` (une clé par candidat, un statut, une source, un poste, une date et UNE mesure, la note d'entretien qu'on MOYENNE), « note d'entretien moyenne » (chiffre clé, courbe, barres) passait devant le nombre de candidatures, la quantité que la table existe pour compter.

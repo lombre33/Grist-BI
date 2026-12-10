@@ -7,6 +7,8 @@
  *  - barres + courbe à double axe et Pareto (`combo`) : les catégories, les barres et la courbe sont celles de js/data.js (`groupByAggregate`, `sortGroups`, `comboSeries`, `paretoSeries`), la courbe est
  *    alignée sur les barres PAR NOM (une catégorie sans valeur est un trou), deux axes (celui de droite fixe de 0 à 100 % en Pareto, avec le repère à 80 %), chaque série au format de SA colonne, la part
  *    cumulée tombe sur 100 exactement, « aucun » est refusé, pas de modèle Office (`image-seule`), le clic rend les lignes de la catégorie quelle que soit la série.
+ *  - entonnoir (`funnel`) : le même agrégat que le camembert, l'ordre des étapes est celui des données (ou du tri choisi), jamais celui d'ECharts ; libellés à droite sur deux lignes, infobulle avec la part de la 1re
+ *    étape (noms échappés), traits entre les étapes aux couleurs du thème, pas de modèle Office.
  * `node dev-tests/test-graphique-formes.js`
  */
 'use strict';
@@ -386,6 +388,75 @@ const nuage = (extra = {}) => ({ type: 'scatter', dimension: 'Produit', measure:
     assert.deepStrictEqual(g.modeleOffice(combo({ comboMode: 'pareto' }), source()), { ok: false, raison: 'image-seule' });
     assert.strictEqual(g.image(combo({ comboMode: 'pareto' }), source(), { element: fauxElement(), largeur: 400, hauteur: 200 }).ok, true);
     console.log('OK barres + courbe et Pareto — comparés à js/data.js sur 13 définitions, deux axes, Pareto à la main (50/30/15/5), négatifs, total nul, trous, refus, clic');
+  }
+
+  // --- Entonnoir -----------------------------------------------------------------------------------------------------------------
+  {
+    const blanc = (texteLu) => texteLu.replace(/\s/g, ' '); // le français met une espace insécable avant « % »
+    const entonnoir = (extra = {}) => ({ type: 'funnel', dimension: 'Produit', measure: 'Quantite', aggFn: 'sum', ...extra });
+    const plan = (def, src = source(), langue = 'fr') => { const p = preparer(def, src, langue); assert.strictEqual(p.ok, true, JSON.stringify(p)); return p; };
+    const option = (def, taille = { largeur: 480, hauteur: 300 }, src = source(), langue = 'fr') => construireOption(plan(def, src, langue), { theme: THEME_CLAIR, ...taille, animer: true });
+    // Les étapes sont celles de Grist BI : groupByAggregate puis sortGroups quand un tri est choisi.
+    for (const def of [entonnoir(), entonnoir({ sortMode: 'value-desc' }), entonnoir({ sortMode: 'value-asc' }), entonnoir({ sortMode: 'label' }), entonnoir({ dimension: 'Famille', aggFn: 'avg', measure: 'Prix' }), entonnoir({ aggFn: 'count' })]) {
+      const p = plan(def);
+      const voulu = data.sortGroups(data.groupByAggregate(LIGNES, def.dimension, def.measure, def.aggFn), def.sortMode);
+      assert.deepStrictEqual(p.calcul.points.map((x) => [x.dimension, x.value]), voulu.map((x) => [x.dimension, x.value]), JSON.stringify(def));
+    }
+    // L'ordre est celui des données (un parcours : Visite, Inscription, Achat), jamais remis à plat par ECharts.
+    const parcours = [['Visite', 100], ['Inscription', 40], ['Achat', 10], ['Fidélité', 12]].map(([Etape, N], i) => ({ id: i + 1, Etape, N }));
+    const colonnesP = [{ id: 'id', genre: 'number' }, { id: 'Etape', genre: 'text' }, { id: 'N', genre: 'number' }];
+    const o = option({ type: 'funnel', dimension: 'Etape', measure: 'N', aggFn: 'sum' }, { largeur: 480, hauteur: 300 }, { lignes: parcours, colonnes: colonnesP });
+    assert.strictEqual(o.series[0].type, 'funnel');
+    assert.strictEqual(o.series[0].sort, 'none');
+    assert.deepStrictEqual(o.series[0].data.map((d) => d.name), ['Visite', 'Inscription', 'Achat', 'Fidélité']);
+    assert.deepStrictEqual([o.series[0].width, o.series[0].minSize, o.series[0].gap, o.series[0].label.position], ['55%', '8%', 2, 'right']);
+    // Le cadre est explicite et les libellés tiennent à droite : la place est celle qui reste (45 % moins le trait), jamais moins de 48 px.
+    assert.strictEqual(o.series[0].label.width, Math.floor((480 - 16) * 0.45 - 22));
+    assert.strictEqual(option({ type: 'funnel', dimension: 'Etape', measure: 'N', aggFn: 'sum' }, { largeur: 60, hauteur: 300 }, { lignes: parcours, colonnes: colonnesP }).series[0].label.width, 48);
+    assert.strictEqual(option({ type: 'funnel', dimension: 'Etape', measure: 'N', aggFn: 'sum' }, { largeur: 0, hauteur: 0 }, { lignes: parcours, colonnes: colonnesP }).series[0].label.width, 48, 'sans taille connue, la place minimale');
+    // Le libellé : nom puis valeur compacte sur deux lignes ; l'infobulle : le nom (échappé), la valeur complète et la part de la 1re étape.
+    assert.strictEqual(o.series[0].label.formatter({ name: 'Inscription', value: 40 }), 'Inscription\n40');
+    assert.strictEqual(blanc(o.tooltip.formatter({ name: 'Inscription', value: 40 })), 'Inscription<br/>40<br/>40 % de la 1re étape');
+    const oe = option({ type: 'funnel', dimension: 'Etape', measure: 'N', aggFn: 'sum' }, undefined, { lignes: parcours, colonnes: colonnesP }, 'en');
+    assert.strictEqual(blanc(oe.tooltip.formatter({ name: 'Achat', value: 10 })), 'Achat<br/>10<br/>10% of the first stage');
+    assert.strictEqual(blanc(o.tooltip.formatter({ name: '<img src=x>', value: 10 })), '&lt;img src=x&gt;<br/>10<br/>10 % de la 1re étape');
+    assert.strictEqual(o.tooltip.formatter({ name: 'a', value: null }), 'a<br/>', 'une étape sans valeur : pas de part inventée');
+    // Une 1re étape à 0 ne donne jamais une part infinie.
+    const zero = option({ type: 'funnel', dimension: 'Etape', measure: 'N', aggFn: 'sum' }, undefined, { lignes: [{ id: 1, Etape: 'a', N: 0 }, { id: 2, Etape: 'b', N: 5 }], colonnes: colonnesP });
+    assert.strictEqual(blanc(zero.tooltip.formatter({ name: 'b', value: 5 })), 'b<br/>5', 'une 1re étape à 0 : le nom et la valeur, aucune part');
+    // Le libellé est COMPACT (la place est comptée), l'infobulle donne la valeur complète : sur un grand nombre les deux ne s'écrivent pas pareil.
+    const grand = option({ type: 'funnel', dimension: 'Etape', measure: 'N', aggFn: 'sum' }, { largeur: 480, hauteur: 300 }, { lignes: [{ id: 1, Etape: 'a', N: 1234567 }, { id: 2, Etape: 'b', N: 600000 }], colonnes: colonnesP });
+    const libelle = grand.series[0].label.formatter({ name: 'a', value: 1234567 });
+    const infobulle = blanc(grand.tooltip.formatter({ name: 'a', value: 1234567 }));
+    assert.ok(libelle.startsWith('a\n'), libelle);
+    assert.notStrictEqual(libelle.split('\n')[1], infobulle.split('<br/>')[1], 'libellé compact, infobulle complète');
+    assert.ok(libelle.split('\n')[1].length < infobulle.split('<br/>')[1].length, 'le libellé est plus court que la valeur complète');
+    // « aucun » : une étape par ligne, comme le camembert.
+    assert.strictEqual(plan(entonnoir({ aggFn: 'none' })).calcul.points.length, LIGNES.length);
+    // Le thème : étiquettes à la couleur du texte, traits entre les étapes à la couleur du fond.
+    assert.strictEqual(o.series[0].label.color, THEME_CLAIR.texte);
+    assert.strictEqual(o.series[0].itemStyle.borderColor, THEME_CLAIR.fond);
+    // Refus et volume.
+    assert.strictEqual(preparer(entonnoir({ measure: 'Absente' }), source(), 'fr').colonne, 'Absente');
+    assert.strictEqual(preparer(entonnoir({ measureMode: 'ytd' }), source(), 'fr').champ, 'measureMode');
+    const { SEUILS_VOLUME: seuils } = await charger('seuils.js');
+    const avant = { ...seuils };
+    try {
+      seuils.secteurs = 2;
+      const trop = preparer(entonnoir(), source(), 'fr');
+      assert.deepStrictEqual([trop.raison, trop.detail, trop.plafond], ['volume', 'etapes', 2]);
+    } finally { Object.assign(seuils, avant); }
+    // Le clic : une étape = ses lignes ; pas de modèle Office.
+    const echarts = fauxEcharts();
+    const g = m.creerGraphique({ echarts, langue: 'fr' });
+    assert.ok(g.formes.includes('funnel'));
+    const monte = g.monter(fauxElement(), { definition: entonnoir(), source: source() });
+    const recus = [];
+    monte.vue.surMarque((marque) => recus.push(marque));
+    echarts.journal.instances[0].handlers.click({ componentType: 'series', seriesType: 'funnel', seriesIndex: 0, dataIndex: 0, name: 'Stylo', value: 160 });
+    assert.deepStrictEqual(recus.map((x) => [x.rangs, x.categorie, x.valeur]), [[[0, 2], 'Stylo', 160]]);
+    assert.deepStrictEqual(g.modeleOffice(entonnoir(), source()), { ok: false, raison: 'image-seule' });
+    console.log('OK entonnoir — étapes de Grist BI sur 6 définitions, ordre des données, cadre et libellés, infobulle (part de la 1re étape, échappée), thème, refus, volume, clic');
   }
 
   console.log('\nTous les essais des formes du module graphique sont passés.');

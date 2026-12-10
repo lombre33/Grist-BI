@@ -291,7 +291,7 @@ const barres = (extra = {}) => ({ type: 'bar', dimension: 'Region', measure: 'Mo
   {
     const echarts = fauxEcharts();
     const g = m.creerGraphique({ echarts, langue: 'fr', theme: { texte: '#ffffff', texteDiscret: '#aaaaaa', fond: '#000000', grille: '#333333' } });
-    assert.deepStrictEqual(g.formes, ['bar', 'line', 'pie', 'scatter', 'combo']);
+    assert.deepStrictEqual(g.formes, ['bar', 'line', 'pie', 'scatter', 'combo', 'funnel']);
     const element = fauxElement();
     const toiles = element.canvases.slice();
     const r = g.image(barres(), source(), { largeur: 480, hauteur: 300, ratio: 3, element });
@@ -473,7 +473,7 @@ const barres = (extra = {}) => ({ type: 'bar', dimension: 'Region', measure: 'Mo
     assert.strictEqual(office(barres(), { lignes: beaucoup }).modele.categories.length, 3000);
     // Sans équivalent Office : image seule ; pas encore dessiné : dessin ; refus du plan sinon.
     for (const forme of ['treemap', 'sunburst', 'sankey', 'calendar', 'gantt', 'wordcloud', 'kpi', 'gauge', 'progress', 'pivot', 'heatmap', 'table', 'text', 'box']) assert.deepStrictEqual(office({ type: forme }), { ok: false, raison: 'image-seule' }, forme);
-    for (const forme of ['waterfall', 'funnel', 'radar', 'histogram']) assert.strictEqual(office({ type: forme }).raison, 'dessin', forme);
+    for (const forme of ['waterfall', 'radar', 'histogram']) assert.strictEqual(office({ type: forme }).raison, 'dessin', forme);
     assert.strictEqual(office(barres(), source([])).raison, 'vide');
     assert.strictEqual(office(barres({ dimension: 'Zzz' })).raison, 'colonne');
     assert.strictEqual(office({ v: 1, type: 'bar' }).raison, 'v1');

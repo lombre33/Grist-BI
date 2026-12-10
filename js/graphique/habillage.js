@@ -69,9 +69,13 @@ export function habiller(option, theme, largeur) {
   if (option.xAxis) option.xAxis = habillerAxe(option.xAxis, th, true, option, largeur);
   if (option.yAxis) option.yAxis = habillerAxe(option.yAxis, th, false, option, largeur);
   if (Array.isArray(option.series)) {
-    option.series = option.series.map((serie) => (serie && serie.type === 'pie'
-      ? { ...serie, label: { color: th.texte, textBorderWidth: 0, ...serie.label } }
-      : serie));
+    option.series = option.series.map((serie) => {
+      if (!serie || (serie.type !== 'pie' && serie.type !== 'funnel')) return serie;
+      const habille = { ...serie, label: { color: th.texte, textBorderWidth: 0, ...serie.label } };
+      // Les traits entre les étapes d'un entonnoir : le blanc d'ECharts éclairerait un fond sombre.
+      if (serie.type === 'funnel') habille.itemStyle = { borderColor: th.fond, borderWidth: 1, ...serie.itemStyle };
+      return habille;
+    });
   }
   return option;
 }
