@@ -28,7 +28,8 @@
     sortSelect, sparklineCheckbox, sparklineField, stackField, stackPercentCheckbox, stackPercentField,
     stackedCheckbox, startColumnField, startColumnSelect, store, suggestDateHierarchyBtn, supportsLevels,
     formColumnOptions, formRows, refreshFormColumns, tableField,
-    targetColumnField, targetColumnSelect, targetField, targetInput, thresholdsField, tileColumnsField,
+    targetAggField, targetAggSelect, targetColumnField, targetColumnSelect, targetDirField, targetDirSelect, targetField, targetInput,
+    goodPctLabel, warnPctLabel, thresholdsField, tileColumnsField,
     tileColumnsList, tileLinkNoteEl, tileTextField, tileTextInput, tileTitleInput, tileTypeSelect, trendDimensionSelect, trendField,
     updateDrillLevelsUI, updateNumberFormatUI, updatePaletteSwatch, updateRadarAxesUI, updateRadarEntityValueOptions,
     updateSuggestDateHierarchyVisibility, valueLabelsCheckbox, valueLabelsField, warnPctInput, wordCloudSplitCheckbox,
@@ -44,7 +45,7 @@
   const updateAdvancedVisibility = (...args) => parts.updateAdvancedVisibility(...args);
   const updatePanelTexts = (...args) => parts.updatePanelTexts(...args);
   Object.assign(parts, {
-    bindFormSubmit, clearFormErrors, readTileForm, setDrillLevels, setRadarAxes, showFormErrors, startEditTile,
+    bindFormSubmit, clearFormErrors, readTileForm, setDrillLevels, setRadarAxes, setTargetDirForm, showFormErrors, startEditTile,
     stopEditTile, updateFormFieldsForType, updateTableFieldVisibility
   });
 
@@ -141,7 +142,14 @@
     // n'a de sens qu'avec une dimension de tendance (ce sont ses points).
     targetField.hidden = !(isKpi || isProgress);
     targetColumnField.hidden = !(isKpi || isProgress);
+    // Agrégation de la colonne d'objectifs : seulement quand une colonne est choisie (la valeur saisie n'est pas agrégée). Sens et seuils :
+    // dès qu'il y a un objectif possible ; en « ne pas dépasser » les seuils disent « jusqu'à » et leurs valeurs par défaut sont 100 / 110.
+    targetAggField.hidden = !((isKpi || isProgress) && targetColumnSelect.value);
+    targetDirField.hidden = !(isKpi || isProgress);
     thresholdsField.hidden = !(isKpi || isProgress);
+    const atMostForm = targetDirSelect.value === 'atMost';
+    goodPctLabel.textContent = t(atMostForm ? 'tileForm.goodPctMax.label' : 'tileForm.goodPct.label');
+    warnPctLabel.textContent = t(atMostForm ? 'tileForm.warnPctMax.label' : 'tileForm.warnPct.label');
     sparklineField.hidden = !(isKpi && trendDimensionSelect.value);
     // Comparaison élève/moyenne du groupe filtré : valable dans les DEUX modes d'axes (dimension ET
     // columns), voir ROADMAP.md — contrairement au bloc ci-dessus, pas de dépendance à isRadarColumns.
@@ -332,8 +340,11 @@
     trendDimensionSelect.value = tile.trendDimension || '';
     targetInput.value = Number.isFinite(tile.target) ? tile.target : '';
     targetColumnSelect.value = tile.targetColumn || '';
-    goodPctInput.value = Number.isFinite(tile.goodPct) ? tile.goodPct : GristBI.data.DEFAULT_GOOD_PCT;
-    warnPctInput.value = Number.isFinite(tile.warnPct) ? tile.warnPct : GristBI.data.DEFAULT_WARN_PCT;
+    targetAggSelect.value = GristBI.data.TARGET_AGGS.includes(tile.targetAgg) ? tile.targetAgg : '';
+    setTargetDirForm(tile.targetDir);
+    const editThresholds = GristBI.data.defaultThresholds(targetDirSelect.value);
+    goodPctInput.value = Number.isFinite(tile.goodPct) ? tile.goodPct : editThresholds.good;
+    warnPctInput.value = Number.isFinite(tile.warnPct) ? tile.warnPct : editThresholds.warn;
     sparklineCheckbox.checked = !!tile.kpiSparkline;
     updateFormFieldsForType(); // la case « courbe » dépend de la dimension de tendance, posée juste au-dessus
     // Titre : un titre auto-composé (`titleKey`) n'est PAS recopié dans le champ — il resterait figé
@@ -371,6 +382,19 @@
   pivotHeatCheckbox.addEventListener('change', updateFormFieldsForType);
 
   refLineSelect.addEventListener('change', updateFormFieldsForType);
+  // Sens de l'objectif : les seuils laissés à leurs valeurs par défaut suivent le sens (90 / 60 pour « atteindre », 100 / 110 pour « ne pas dépasser ») ;
+  // des seuils que la personne a modifiés restent tels quels. L'agrégation de l'objectif n'apparaît qu'avec une colonne d'objectifs.
+  targetDirSelect.addEventListener('change', () => {
+    const before = GristBI.data.defaultThresholds(targetDirSelect.dataset.prev === 'atMost' ? 'atMost' : 'atLeast');
+    const after = GristBI.data.defaultThresholds(targetDirSelect.value);
+    if (Number(goodPctInput.value) === before.good && Number(warnPctInput.value) === before.warn) {
+      goodPctInput.value = after.good;
+      warnPctInput.value = after.warn;
+    }
+    targetDirSelect.dataset.prev = targetDirSelect.value;
+    updateFormFieldsForType();
+  });
+  targetColumnSelect.addEventListener('change', updateFormFieldsForType);
 
   radarModeSelect.addEventListener('change', updateFormFieldsForType);
 
@@ -429,6 +453,13 @@
   // UI/UX du 18/11/2026 : « Ajouter » ne faisait rien, sans un mot, quand la mesure était vide).
   // `tileData` vaut `null` tant qu'il y a une erreur. Sert aussi à l'aperçu en direct, qui ne montre
   // rien tant que le formulaire n'est pas valide.
+  // Pose le sens de l'objectif dans le formulaire (absent ou inconnu = « atteindre ou dépasser ») et retient le sens d'avant, pour que
+  // le changement de sens sache si les seuils sont encore ceux par défaut.
+  function setTargetDirForm(dir) {
+    targetDirSelect.value = GristBI.data.TARGET_DIRS.includes(dir) ? dir : 'atLeast';
+    targetDirSelect.dataset.prev = targetDirSelect.value;
+  }
+
   function readTileForm() {
     const errors = [];
     const fail = (field, key, vars) => { errors.push({ field, key, vars }); };
@@ -463,6 +494,8 @@
     const targetRaw = usesTarget ? targetInput.value.trim() : '';
     const target = targetRaw === '' ? undefined : Number(targetRaw);
     const targetColumn = usesTarget ? targetColumnSelect.value : '';
+    const targetAgg = (usesTarget && targetColumn && GristBI.data.TARGET_AGGS.includes(targetAggSelect.value)) ? targetAggSelect.value : '';
+    const targetDir = (usesTarget && targetDirSelect.value === 'atMost') ? 'atMost' : 'atLeast';
     const goodPct = Number(goodPctInput.value);
     const warnPct = Number(warnPctInput.value);
     const textValue = isText ? tileTextInput.value.slice(0, GristBI.data.TEXT_TILE_MAX) : '';
@@ -483,7 +516,13 @@
     if (isTable && !tableColumns.length) fail('tile-columns', 'tileForm.error.columnsRequired');
     if (usesTarget && target !== undefined && !(Number.isFinite(target) && target > 0)) fail('tile-target', 'tileForm.error.targetPositive');
     else if (isProgress && target === undefined && !targetColumn) fail('tile-target', 'tileForm.error.targetRequired');
-    if (usesTarget && (target !== undefined || targetColumn) && !(Number.isFinite(goodPct) && Number.isFinite(warnPct) && warnPct >= 0 && goodPct > warnPct)) fail('tile-good-pct', 'tileForm.error.thresholds');
+    if (usesTarget && (target !== undefined || targetColumn)) {
+      if (targetDir === 'atMost') {
+        if (!(Number.isFinite(goodPct) && Number.isFinite(warnPct) && goodPct > 0 && goodPct < warnPct)) fail('tile-good-pct', 'tileForm.error.thresholdsMax');
+      } else if (!(Number.isFinite(goodPct) && Number.isFinite(warnPct) && warnPct >= 0 && goodPct > warnPct)) {
+        fail('tile-good-pct', 'tileForm.error.thresholds');
+      }
+    }
     if (!isRadarColumns && !isWordCloudSplit && !isText && !isTable && !isGantt && !measure) fail('tile-measure', 'tileForm.error.measureRequired');
     if (hasDimension && !dimension) fail('tile-dimension', 'tileForm.error.dimensionRequired');
     // Calendrier : une case = un jour, la colonne doit contenir de vraies dates (format ISO, comme toutes les colonnes Date).
@@ -581,8 +620,13 @@
     const hasTarget = usesTarget && (target !== undefined || Boolean(targetColumn));
     tileData.target = usesTarget && target !== undefined ? target : undefined;
     tileData.targetColumn = usesTarget && targetColumn ? targetColumn : undefined;
-    tileData.goodPct = hasTarget && goodPct !== GristBI.data.DEFAULT_GOOD_PCT ? goodPct : undefined;
-    tileData.warnPct = hasTarget && warnPct !== GristBI.data.DEFAULT_WARN_PCT ? warnPct : undefined;
+    // Agrégation et sens ne sont écrits que s'ils diffèrent du défaut (comme la mesure, « atteindre ou dépasser ») : une tuile qui n'y a pas touché
+    // garde exactement sa configuration d'avant. Les seuils se comparent aux défauts DU SENS choisi.
+    tileData.targetAgg = hasTarget && targetColumn && targetAgg ? targetAgg : undefined;
+    tileData.targetDir = hasTarget && targetDir === 'atMost' ? 'atMost' : undefined;
+    const thresholdDefaults = GristBI.data.defaultThresholds(targetDir);
+    tileData.goodPct = hasTarget && goodPct !== thresholdDefaults.good ? goodPct : undefined;
+    tileData.warnPct = hasTarget && warnPct !== thresholdDefaults.warn ? warnPct : undefined;
     tileData.measureY = (isScatter || (isCombo && !comboPareto)) ? measureYSelect.value : undefined;
     // Combo : l'agrégat de la courbe n'est écrit que s'il diffère de celui des barres (sinon `aggFn` fait foi).
     tileData.aggFnY = (isCombo && !comboPareto && aggYSelect.value !== aggFn) ? aggYSelect.value : undefined;

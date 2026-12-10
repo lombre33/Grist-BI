@@ -659,6 +659,7 @@
            <div class="tile-kpi-goal" hidden>
              <div class="goal-bar" role="progressbar" aria-valuemin="0" aria-valuemax="100"><span class="goal-fill"></span></div>
              <div class="goal-text"><span class="goal-pct"></span><span class="goal-target"></span></div>
+             <div class="goal-gap" hidden></div>
            </div>
          </div>`
       : `${header}

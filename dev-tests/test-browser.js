@@ -2997,6 +2997,204 @@ async function shapeScenario(browser, origin, { framed }) {
 }
 
 /**
+ * Objectifs et cibles, lot 1 (10/12/2026) dans la vraie page, sous sa politique, avec de VRAIS gestes : une Progression « Ventes par région » dont la colonne
+ * d'objectifs `Cible` est RECOPIÉE sur chaque ligne (le piège mesuré de l'étude : 9 lignes par région, donc 9 x la cible en Somme).
+ *  - le formulaire : l'agrégation de l'objectif n'apparaît qu'avec une colonne d'objectifs, le sens se choisit, les seuils par défaut suivent le sens
+ *    (90 / 60 pour atteindre, 100 / 110 pour ne pas dépasser) sans écraser des seuils que la personne a modifiés, les libellés disent « jusqu'à » ;
+ *  - la tuile posée par un VRAI clic porte `targetAgg: 'max'` et `targetDir: 'atMost'` et RIEN d'autre de nouveau (pas de seuils écrits quand ce sont les défauts) ;
+ *  - la Progression lit la cible une fois (pourcentages = ventes / cible de la région), colore selon le sens (90 % vert, 105 % orange, 130 % rouge, 50 % vert), dit
+ *    l'écart en toutes lettres dans l'infobulle de la ligne, et sa légende dit « Vert ≤ 100 % » ; une 2e Progression laissée à la Somme garde le résultat d'avant (1/9) ;
+ *  - la carte KPI (cible agrégée par Max, courbe, tendance, sens) écrit sa ligne d'écart et ne déborde de sa tuile dans AUCUNE disposition ;
+ *  - « Modifier » relit l'agrégation, le sens et les seuils du sens.
+ */
+function targetsFixture() {
+  const table = salesTable();
+  const sums = {};
+  table.Region.forEach((r, i) => { sums[r] = (sums[r] || 0) + table.Montant[i]; });
+  const wanted = { Nord: 90, Sud: 105, Est: 130, Ouest: 50 }; // % de la limite consommée voulus : vert, orange, rouge, vert
+  const cible = {};
+  Object.keys(wanted).forEach((r) => { cible[r] = Math.round(sums[r] * 100 / wanted[r]); });
+  table.Cible = table.Region.map((r) => cible[r]); // la cible de la région, RECOPIÉE sur chacune de ses 9 lignes
+  table.Annee = table.id.map((id) => 2023 + (id % 3));
+  return { fixture: { Ventes: table }, sums, cible, wanted };
+}
+
+async function targetsScenario(browser, origin, { framed }) {
+  const problems = [];
+  const verified = [];
+  const { fixture, sums, cible, wanted } = targetsFixture();
+  const context = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+  await context.addInitScript((f) => { window.__gristStubPreseed = f; }, fixture);
+  await context.addInitScript(() => {
+    document.addEventListener('securitypolicyviolation', (e) => { console.error('[CSP] ' + e.violatedDirective + ' bloqué : ' + (e.blockedURI || e.sample || '')); });
+  });
+  await context.route((u) => u.hostname !== '127.0.0.1', (route) => {
+    const u = new URL(route.request().url());
+    if (u.hostname === 'docs.getgrist.com' && u.pathname === '/grist-plugin-api.js') route.fulfill({ status: 200, contentType: 'text/javascript', body: gristApiBody() });
+    else { problems.push('requête vers un autre site : ' + u.origin + u.pathname); route.abort(); }
+  });
+  const page = await context.newPage();
+  page.on('console', (m) => { if (m.type() === 'error') problems.push('console : ' + m.text().slice(0, 240)); });
+  page.on('pageerror', (e) => problems.push('exception de page : ' + String(e.message || e).slice(0, 240)));
+  page.on('requestfailed', (r) => {
+    if (new URL(r.url()).hostname !== '127.0.0.1') return;
+    const text = (r.failure() && r.failure().errorText) || 'cause inconnue';
+    if (text !== 'net::ERR_ABORTED') problems.push('requête échouée : ' + r.url().replace(origin, '') + ' (' + text + ')');
+  });
+  page.on('response', (r) => { if (r.status() >= 400) problems.push('réponse ' + r.status() + ' : ' + r.url().replace(origin, '')); });
+  try {
+    await page.goto(origin + (framed ? '/__frame.html' : '/index.html'), { waitUntil: 'load' });
+    let frame = page.mainFrame();
+    if (framed) { await page.waitForSelector('#app'); frame = await (await page.$('#app')).contentFrame(); }
+    await frame.waitForFunction(() => window.GristBI && GristBI.store && GristBI.store.getState().rows.length > 0, null, { timeout: 25000 });
+    await frame.evaluate(() => { GristBI.i18n.setLang('fr'); if (document.body.dataset.mode !== 'edit') document.getElementById('mode-toggle').click(); });
+    const visible = (id) => frame.evaluate((i) => !document.getElementById(i).hidden, id);
+    const pickColumn = async (id, text) => { await frame.click('#' + id); await frame.press('#' + id, 'Control+A'); await frame.type('#' + id, text); await frame.press('#' + id, 'Enter'); };
+    const readForm = () => frame.evaluate(() => ({
+      agg: document.getElementById('tile-target-agg').value, dir: document.getElementById('tile-target-dir').value,
+      good: document.getElementById('tile-good-pct').value, warn: document.getElementById('tile-warn-pct').value,
+      goodLabel: document.getElementById('tile-good-pct-label').textContent, warnLabel: document.getElementById('tile-warn-pct-label').textContent
+    }));
+
+    // ---- Le formulaire --------------------------------------------------------------------------------------------------------------------------
+    await frame.evaluate(() => { GristBI.openTilePanel({ type: 'progress' }); });
+    await frame.waitForSelector('#tile-dimension', { state: 'visible', timeout: 8000 });
+    await pickColumn('tile-dimension', 'region');
+    await pickColumn('tile-measure', 'montant');
+    await frame.selectOption('#tile-agg', 'sum');
+    if (await visible('tile-target-agg-field')) problems.push('formulaire : l\'agrégation de l\'objectif est visible sans colonne d\'objectifs (une valeur saisie n\'est pas agrégée)');
+    if (!(await visible('tile-target-dir-field'))) problems.push('formulaire : le sens de l\'objectif est absent pour une Progression');
+    await pickColumn('tile-target-column', 'cible');
+    if (!(await visible('tile-target-agg-field'))) problems.push('formulaire : choisir une colonne d\'objectifs ne montre pas son agrégation');
+    let f = await readForm();
+    if (f.agg !== '' || f.dir !== 'atLeast' || f.good !== '90' || f.warn !== '60') problems.push('formulaire : valeurs de départ ' + JSON.stringify(f));
+    await frame.selectOption('#tile-target-agg', 'max');
+    await frame.selectOption('#tile-target-dir', 'atMost');
+    f = await readForm();
+    if (f.good !== '100' || f.warn !== '110') problems.push('formulaire : « ne pas dépasser » ne ramène pas les seuils par défaut à 100 / 110 : ' + JSON.stringify(f));
+    if (!/jusqu/.test(f.goodLabel) || !/jusqu/.test(f.warnLabel)) problems.push('formulaire : les libellés des seuils ne disent pas « jusqu\'à » : ' + JSON.stringify([f.goodLabel, f.warnLabel]));
+    await frame.selectOption('#tile-target-dir', 'atLeast');
+    f = await readForm();
+    if (f.good !== '90' || f.warn !== '60' || /jusqu/.test(f.goodLabel)) problems.push('formulaire : le retour à « atteindre » ne rend pas 90 / 60 et « à partir de » : ' + JSON.stringify(f));
+    // Un seuil que la personne a modifié n'est jamais écrasé par un changement de sens.
+    await frame.fill('#tile-good-pct', '95');
+    await frame.selectOption('#tile-target-dir', 'atMost');
+    f = await readForm();
+    if (f.good !== '95') problems.push('formulaire : un seuil modifié (95) est écrasé par le changement de sens : ' + JSON.stringify(f));
+    await frame.fill('#tile-good-pct', '100');
+    await frame.fill('#tile-warn-pct', '110');
+    // Seuils incohérents pour une limite : refusés, la tuile n'est pas posée.
+    await frame.fill('#tile-warn-pct', '90');
+    await frame.click('#submit-tile');
+    await frame.waitForTimeout(300);
+    const refused = await frame.evaluate(() => ({ tiles: GristBI.store.getState().tiles.length, error: (document.getElementById('tile-good-pct').closest('.field').querySelector('.field-error') || {}).textContent || '' }));
+    if (refused.tiles !== 0) problems.push('formulaire : des seuils incohérents (vert 100 > orange 90) ont posé une tuile');
+    await frame.fill('#tile-warn-pct', '110');
+    verified.push('formulaire : agrégation visible avec la colonne d\'objectifs seulement, seuils 100 / 110 pour une limite sans écraser un seuil modifié, seuils incohérents refusés');
+
+    // ---- Un VRAI clic pose la tuile --------------------------------------------------------------------------------------------------------------
+    await frame.click('#submit-tile');
+    const added = await frame.waitForFunction(() => GristBI.store.getState().tiles.some((tl) => tl.type === 'progress'), null, { timeout: 8000 }).then(() => true, () => false);
+    if (!added) { problems.push('la Progression n\'a pas été ajoutée'); return { problems, verified }; }
+    const saved = await frame.evaluate(() => JSON.parse(JSON.stringify(GristBI.store.getState().tiles.find((tl) => tl.type === 'progress'))));
+    const novel = Object.keys(saved).filter((k) => ['targetAgg', 'targetDir', 'goodPct', 'warnPct', 'target'].includes(k)).sort();
+    if (saved.targetAgg !== 'max' || saved.targetDir !== 'atMost' || saved.targetColumn !== 'Cible') problems.push('tuile posée : ' + JSON.stringify(saved));
+    if (novel.join() !== 'targetAgg,targetDir') problems.push('tuile posée : champs d\'objectif écrits « ' + novel.join() + ' » (seuls targetAgg et targetDir, jamais les seuils par défaut)');
+    verified.push('un vrai clic pose la tuile avec targetAgg « max » et targetDir « atMost », sans seuil écrit');
+
+    // ---- La Progression -------------------------------------------------------------------------------------------------------------------------------
+    await frame.evaluate(() => GristBI.store.addTile({ id: 'prog-somme', type: 'progress', title: 'Somme', dimension: 'Region', measure: 'Montant', aggFn: 'sum', targetColumn: 'Cible' }));
+    await frame.evaluate(async () => { await GristBI.charts.whenSettled(); });
+    await frame.waitForTimeout(500);
+    const readRows = (tileId) => frame.evaluate((id) => Array.from(document.querySelectorAll('.tile[data-tile-id="' + id + '"] .prog-row')).map((row) => ({
+      label: row.querySelector('.prog-label').textContent,
+      pct: parseFloat(row.querySelector('.prog-pct').textContent.replace(/[^\d,.-]/g, '').replace(',', '.')),
+      level: (row.querySelector('.prog-fill').className.match(/goal-(good|warn|bad)/) || [])[1] || null,
+      title: row.title
+    })), tileId);
+    const maxId = saved.id;
+    const maxRows = await readRows(maxId);
+    const levels = { Nord: 'good', Sud: 'warn', Est: 'bad', Ouest: 'good' };
+    if (maxRows.length !== 4) problems.push('Progression (Max) : ' + maxRows.length + ' lignes au lieu de 4');
+    maxRows.forEach((r) => {
+      if (!(r.label in wanted)) { problems.push('Progression (Max) : région inattendue « ' + r.label + ' »'); return; }
+      if (Math.abs(r.pct - wanted[r.label]) > 1) problems.push('Progression (Max) : ' + r.label + ' à ' + r.pct + ' % au lieu de ~' + wanted[r.label] + ' % (cible lue ' + (sums[r.label] * 100 / r.pct).toFixed(0) + ' pour ' + cible[r.label] + ')');
+      if (r.level !== levels[r.label]) problems.push('Progression (Max, ne pas dépasser) : ' + r.label + ' à ' + r.pct + ' % est « ' + r.level + ' » au lieu de « ' + levels[r.label] + ' »');
+    });
+    const byLabel = Object.fromEntries(maxRows.map((r) => [r.label, r]));
+    if (byLabel.Nord && !/de marge/.test(byLabel.Nord.title)) problems.push('Progression : l\'infobulle de Nord (sous la limite) ne dit pas la marge : « ' + byLabel.Nord.title + ' »');
+    if (byLabel.Est && !/limite dépassée de/.test(byLabel.Est.title)) problems.push('Progression : l\'infobulle d\'Est (au-dessus de la limite) ne dit pas le dépassement : « ' + byLabel.Est.title + ' »');
+    if (byLabel.Est) {
+      const gapDigits = String(Math.round(cible.Est ? Math.abs(sums.Est - cible.Est) : 0));
+      if (byLabel.Est.title.replace(/[^\d]/g, '').indexOf(gapDigits) === -1) problems.push('Progression : l\'écart d\'Est ne vaut pas ' + gapDigits + ' : « ' + byLabel.Est.title + ' »');
+    }
+    const legend = await frame.evaluate((id) => document.querySelector('.tile[data-tile-id="' + id + '"] .prog-legend').textContent, maxId);
+    if (!/≤\s*100\s*%/.test(legend)) problems.push('Progression : la légende d\'une limite ne dit pas « ≤ 100 % » : « ' + legend + ' »');
+    const sumRows = await readRows('prog-somme');
+    sumRows.forEach((r) => {
+      if (r.label in wanted && Math.abs(r.pct * 9 - wanted[r.label]) > 2) problems.push('Progression (Somme, comme avant) : ' + r.label + ' à ' + r.pct + ' % : la cible recopiée 9 fois devait donner ~' + (wanted[r.label] / 9).toFixed(1) + ' %');
+    });
+    verified.push('Progression : cible lue UNE fois avec Max (pourcentages attendus, vert / orange / rouge selon le sens), écart dit dans l\'infobulle, légende « ≤ 100 % » ; la Somme garde son résultat d\'avant (cible x 9)');
+
+    // ---- La carte KPI : l'écart, et la place dans chaque disposition -----------------------------------------------------------------------------------
+    const totals = Object.values(sums).reduce((a, b) => a + b, 0);
+    const maxTarget = Math.max(...Object.values(cible));
+    await frame.evaluate(() => GristBI.store.addTile({ id: 'kpi-limite', type: 'kpi', title: 'Total des ventes', measure: 'Montant', aggFn: 'sum', targetColumn: 'Cible', targetAgg: 'max', targetDir: 'atMost', trendDimension: 'Annee', kpiSparkline: true }));
+    await frame.evaluate(async () => { await GristBI.charts.whenSettled(); });
+    await frame.waitForTimeout(500);
+    const wantSide = totals > maxTarget ? 'over' : 'under';
+    const wantGap = String(Math.round(Math.abs(totals - maxTarget)));
+    const fit = async (layout) => {
+      await frame.evaluate((id) => { const st = GristBI.store.getState(); GristBI.store.setPageLayout(st.currentPageId, id); }, layout);
+      await frame.waitForTimeout(700);
+      await frame.evaluate(async () => { await GristBI.charts.whenSettled(); });
+      return frame.evaluate((id) => {
+        const el = document.querySelector('.tile[data-tile-id="kpi-limite"]');
+        const gap = el.querySelector('.goal-gap');
+        const tile = el.getBoundingClientRect(); const line = gap.getBoundingClientRect();
+        return { layout: document.getElementById('tiles').dataset.layout || 'grid', hidden: gap.hidden, text: gap.textContent, title: gap.title, overflow: el.scrollHeight - el.clientHeight, gapBelow: Math.round(line.bottom - tile.bottom), height: Math.round(tile.height), wide: line.width > 0 };
+      }, layout);
+    };
+    const results = [];
+    for (const layout of ['grid', 'report', 'board', 'spotlight', 'rail']) results.push(await fit(layout));
+    results.forEach((r, i) => {
+      const asked = ['grid', 'report', 'board', 'spotlight', 'rail'][i];
+      if (asked !== 'grid' && r.layout !== asked) problems.push('carte KPI : la disposition « ' + asked + ' » n\'est pas appliquée (data-layout « ' + r.layout + ' ») : la place n\'est pas vérifiée');
+      if (r.hidden || !r.text) problems.push('carte KPI (' + asked + ') : la ligne d\'écart est vide ou masquée');
+      if (r.overflow > 0 || r.gapBelow > 0) problems.push('carte KPI (' + asked + ') : la ligne d\'écart déborde de la tuile (débordement ' + r.overflow + ' px, ligne ' + r.gapBelow + ' px sous le bord, tuile de ' + r.height + ' px)');
+    });
+    const first = results[0];
+    if (wantSide === 'over' ? !/limite dépassée de/.test(first.text) : !/de marge/.test(first.text)) problems.push('carte KPI : la phrase attendue est « ' + wantSide + ' » (total ' + totals + ', limite ' + maxTarget + ') : « ' + first.text + ' »');
+    if (first.text.replace(/[^\d]/g, '') !== wantGap) problems.push('carte KPI : l\'écart vaut « ' + first.text + ' » au lieu de ' + wantGap);
+    if (first.title !== first.text) problems.push('carte KPI : l\'infobulle de la ligne d\'écart ne reprend pas le texte entier');
+    verified.push('carte KPI (Max, ne pas dépasser, courbe, tendance) : ligne d\'écart « ' + first.text + ' », sans débordement dans les 5 dispositions');
+    await frame.evaluate((id) => { GristBI.store.setPageLayout(GristBI.store.getState().currentPageId, 'grid'); }, 'grid');
+
+    // ---- « Modifier » relit les nouveaux champs --------------------------------------------------------------------------------------------------------
+    await frame.evaluate((id) => { GristBI.mainParts.startEditTile(GristBI.store.getState().tiles.find((tl) => tl.id === id)); }, maxId);
+    await frame.waitForSelector('#tile-target-dir', { state: 'visible', timeout: 8000 });
+    await frame.waitForTimeout(300);
+    f = await readForm();
+    if (f.agg !== 'max' || f.dir !== 'atMost' || f.good !== '100' || f.warn !== '110' || !/jusqu/.test(f.goodLabel)) problems.push('Modifier : le formulaire relit ' + JSON.stringify(f));
+    if (!(await visible('tile-target-agg-field'))) problems.push('Modifier : l\'agrégation de l\'objectif est masquée alors que la tuile a une colonne d\'objectifs');
+    await frame.evaluate(() => { GristBI.closeTilePanel(false); });
+    // Une tuile d'avant ce lot (ni agrégation ni sens) s'ouvre sur les valeurs d'origine.
+    await frame.evaluate(() => { GristBI.mainParts.startEditTile(GristBI.store.getState().tiles.find((tl) => tl.id === 'prog-somme')); });
+    await frame.waitForSelector('#tile-target-dir', { state: 'visible', timeout: 8000 });
+    await frame.waitForTimeout(300);
+    f = await readForm();
+    if (f.agg !== '' || f.dir !== 'atLeast' || f.good !== '90' || f.warn !== '60') problems.push('Modifier (tuile d\'avant ce lot) : le formulaire relit ' + JSON.stringify(f));
+    await frame.evaluate(() => { GristBI.closeTilePanel(false); });
+    verified.push('« Modifier » relit agrégation, sens et seuils du sens ; une tuile d\'avant ce lot s\'ouvre sur les valeurs d\'origine');
+  } catch (e) {
+    problems.push('exception du scénario : ' + String(e && e.message || e).split('\n')[0]);
+  } finally {
+    await context.close();
+  }
+  return { problems, verified };
+}
+
+/**
  * Thème et couleurs (lot 3 de « Aligner l'habillage sur GFS », 03/12/2026) : les deux choix PERSONNELS de Réglages (Automatique / Clair / Sombre ; Grist Factory / Grist),
  * rejoués avec de vrais clics sur les vrais radios, puis la MATRICE des priorités face aux trois thèmes de Grist (`dev-tests/fixtures/grist-themes.json`, relevés dans
  * grist-static 0.1.6 ; ce que grist-plugin-api.js pose sur <html> est posé À LA MAIN comme il le fait : le faux Grist du dépôt ne le fait pas), et le contraste (4,5:1)
@@ -3456,6 +3654,12 @@ async function appearanceHostedScenario(browser, origin) {
   if (mauvais.length) { failed = true; console.error('ÉCHEC : tri des requêtes échouées : ' + JSON.stringify(mauvais)); }
   else console.log('OK : tri des requêtes échouées : seule une annulation par la page, réponse reçue, est tolérée (' + tri.length + ' cas)');
   try {
+    // `TEST_BROWSER_ONLY=targets` : seulement les objectifs et cibles (lot 1 de l'étude du 19/11/2026), pour travailler leur étape. Jamais pour fusionner.
+    if (process.env.TEST_BROWSER_ONLY === 'targets') {
+      report('objectifs et cibles (page directe)', await targetsScenario(browser, origin, { framed: false }), { violations: 'aucune erreur de console' });
+      report('objectifs et cibles (cadre isolé)', await targetsScenario(browser, origin, { framed: true }), { violations: 'aucune erreur de console' });
+      await browser.close(); server.close(); process.exit(failed ? 1 : 0);
+    }
     // `TEST_BROWSER_ONLY=mode` : seulement le mode de couleur unique (consigne GFS 035), pour travailler son étape. Jamais pour fusionner.
     if (process.env.TEST_BROWSER_ONLY === 'mode') {
       report('un seul mode de couleur (page directe)', await modeScenario(browser, origin, { framed: false }), { violations: 'aucune erreur de console' });
@@ -3522,6 +3726,9 @@ async function appearanceHostedScenario(browser, origin) {
     report('thème et couleurs (page directe) : vrais clics, rechargement, matrice des priorités, contrastes, verrou par un style', await appearanceScenario(browser, origin, { framed: false }), { violations: 'aucune erreur de console' });
     report('thème et couleurs (cadre isolé) : stockage fermé dit, mêmes jetons et contrastes', await appearanceScenario(browser, origin, { framed: true }), { violations: 'aucune erreur de console' });
     report('thème et couleurs, hébergé par un faux GFS : « Grist » grisé, thème écrit chez GFS', await appearanceHostedScenario(browser, origin), { violations: 'aucune erreur de console' });
+    // Objectifs et cibles (lot 1 de l'étude du 19/11/2026) : agrégation de la cible, sens, écart, place dans les cinq dispositions.
+    report('objectifs et cibles (page directe) : vrais gestes, Max et « ne pas dépasser », écart, cinq dispositions', await targetsScenario(browser, origin, { framed: false }), { violations: 'aucune erreur de console' });
+    report('objectifs et cibles (cadre isolé)', await targetsScenario(browser, origin, { framed: true }), { violations: 'aucune erreur de console' });
     // `TEST_BROWSER_QUICK=1` : seulement les deux scénarios ci-dessus (page directe, cadre isolé), pour travailler une étape sans rejouer le reste. Jamais pour fusionner.
     if (process.env.TEST_BROWSER_QUICK) { await browser.close(); server.close(); process.exit(failed ? 1 : 0); }
 

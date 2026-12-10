@@ -6,7 +6,7 @@
   const GristBI = global.GristBI || (global.GristBI = {});
   const parts = GristBI.chartParts;
   const {
-    trendFromGroups, targetProgress, progressRows, sparklineValues, sparklineGeometry, ganttTasks, ganttLayout, filterSelects, heatStops, heatCellColors, paletteColors, escapeHtml, rowsForTile
+    trendFromGroups, targetProgress, targetGap, targetAggOf, targetDirOf, defaultThresholds, progressRows, sparklineValues, sparklineGeometry, ganttTasks, ganttLayout, filterSelects, heatStops, heatCellColors, paletteColors, escapeHtml, rowsForTile
   } = GristBI.data;
   const { t } = GristBI.i18n;
   const { CATEGORICAL_PALETTE, useDuckDb, bumpSeq, chartInstances, chartTheme, clamp, computeAggregateSingle, computeGroupBy, computePivot, fmtFor, isStale, liveTile, measureText, trackLoading } = parts;
@@ -103,7 +103,7 @@
     const [value, groups, targetValue] = await Promise.all([
       computeAggregateSingle(rows, tile.measure, tile.aggFn),
       tile.trendDimension ? computeGroupBy(rows, tile.trendDimension, tile.measure, tile.aggFn) : Promise.resolve(null),
-      tile.targetColumn ? computeAggregateSingle(rows, tile.targetColumn, tile.aggFn) : Promise.resolve(tile.target)
+      tile.targetColumn ? computeAggregateSingle(rows, tile.targetColumn, targetAggOf(tile)) : Promise.resolve(tile.target)
     ]);
     if (isStale(tile.id, seq)) return; // rendu plus récent pour cette tuile entre-temps
     const trend = groups ? trendFromGroups(groups) : null;
@@ -146,7 +146,8 @@
     // Objectif : barre de progression, « 82 % de l'objectif », l'objectif lui-même ; couleur selon les seuils de la tuile.
     const goalEl = container.querySelector(`[data-tile-id="${tile.id}"] .tile-kpi-goal`);
     if (goalEl) {
-      const prog = hasTarget ? targetProgress(value, targetValue, tile.goodPct, tile.warnPct) : null;
+      const dir = targetDirOf(tile);
+      const prog = hasTarget ? targetProgress(value, targetValue, tile.goodPct, tile.warnPct, dir) : null;
       if (!prog) {
         goalEl.hidden = true;
       } else {
@@ -160,8 +161,22 @@
         goalBar.setAttribute('aria-label', t('chart.kpi.goalPct', { pct: pctText }));
         goalEl.querySelector('.goal-pct').textContent = t('chart.kpi.goalPct', { pct: pctText });
         goalEl.querySelector('.goal-target').textContent = t('chart.kpi.goalTarget', { target: kpiFmt.format(finiteTarget(targetValue)) });
+        // Écart en valeur absolue sous le pourcentage (« il reste 4 500 », « dépassé de 600 ») : le texte dit le côté, jamais la seule couleur.
+        const gapEl = goalEl.querySelector('.goal-gap');
+        if (gapEl) {
+          const gap = targetGap(value, targetValue);
+          gapEl.hidden = !gap;
+          gapEl.textContent = gap ? gapPhrase(dir, gap, kpiFmt) : '';
+          gapEl.title = gapEl.textContent;
+        }
       }
     }
+  }
+
+  // La phrase d'écart d'un objectif : « il reste 4 500 », « dépassé de 600 », « objectif atteint » (atteindre ou dépasser), « 600 de marge »,
+  // « limite dépassée de 600 », « limite atteinte » (ne pas dépasser). `gap` vient de `targetGap` ; la valeur est au format de la mesure.
+  function gapPhrase(dir, gap, fmt) {
+    return t(`chart.gap.${dir}.${gap.side}`, { gap: fmt.format(gap.gap) });
   }
 
   function finiteTarget(v) {
@@ -178,16 +193,18 @@
     const seq = bumpSeq(tile.id);
     const [valueGroups, targetGroups] = await Promise.all([
       computeGroupBy(rows, tile.dimension, tile.measure, tile.aggFn),
-      tile.targetColumn ? computeGroupBy(rows, tile.dimension, tile.targetColumn, tile.aggFn) : Promise.resolve(null)
+      tile.targetColumn ? computeGroupBy(rows, tile.dimension, tile.targetColumn, targetAggOf(tile)) : Promise.resolve(null)
     ]);
     if (isStale(tile.id, seq)) return;
     const el = container.querySelector(`[data-tile-id="${tile.id}"] .tile-chart`);
     if (!el) return;
-    const list = progressRows(valueGroups, targetGroups, tile.target, tile.goodPct, tile.warnPct);
+    const dir = targetDirOf(tile);
+    const list = progressRows(valueGroups, targetGroups, tile.target, tile.goodPct, tile.warnPct, dir);
     const numberFormat = fmtFor(tile, tile.measure);
     const filter = state.activeFilters.find((af) => af.column === tile.dimension);
-    const good = finiteTarget(tile.goodPct) != null ? Number(tile.goodPct) : GristBI.data.DEFAULT_GOOD_PCT;
-    const warn = finiteTarget(tile.warnPct) != null ? Number(tile.warnPct) : GristBI.data.DEFAULT_WARN_PCT;
+    const defaults = defaultThresholds(dir);
+    const good = finiteTarget(tile.goodPct) != null ? Number(tile.goodPct) : defaults.good;
+    const warn = finiteTarget(tile.warnPct) != null ? Number(tile.warnPct) : defaults.warn;
     let html;
     if (!list.length) {
       html = `<p class="pivot-empty">${escapeHtml(t('chart.progress.empty'))}</p>`;
@@ -197,14 +214,15 @@
         const active = filter && filterSelects(filter, key);
         const dimmed = filter && !active;
         const pctText = r.pct == null ? '–' : numberFormat.percent(r.pct);
+        const gapText = r.gap == null ? '' : ` · ${gapPhrase(dir, { side: r.side, gap: r.gap }, numberFormat)}`;
         const title = r.target == null ? `${key} : ${numberFormat.format(r.value) || '–'}`
-          : t('chart.progress.row', { label: key, value: numberFormat.format(r.value) || '–', target: numberFormat.format(r.target) || '–' });
+          : t('chart.progress.row', { label: key, value: numberFormat.format(r.value) || '–', target: numberFormat.format(r.target) || '–' }) + gapText;
         return `<div class="prog-row${active ? ' prog-active' : ''}${dimmed ? ' prog-dimmed' : ''}" role="button" tabindex="0" data-value="${escapeHtml(key)}" title="${escapeHtml(title)}">`
           + `<span class="prog-label">${escapeHtml(key)}</span>`
           + `<span class="prog-track"><span class="prog-fill ${r.level ? 'goal-' + r.level : ''}" style="width:${Math.round(r.fill * 1000) / 10}%"></span></span>`
           + `<span class="prog-pct">${escapeHtml(pctText)}</span></div>`;
       }).join('');
-      const legend = t('chart.progress.legend', { good: String(good), warn: String(warn) });
+      const legend = t(dir === 'atMost' ? 'chart.progress.legendMax' : 'chart.progress.legend', { good: String(good), warn: String(warn) });
       html = `<div class="prog-list">${rowsHtml}</div><p class="prog-legend">${escapeHtml(legend)}</p>`;
     }
     if (el.dataset.html !== html) {
