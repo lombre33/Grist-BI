@@ -16,15 +16,11 @@
 const fs = require('fs');
 const path = require('path');
 const vm = require('vm');
+const { readJs, loadInVm, collectDefects } = require('./lib/shared.js');
 
 const ROOT = path.join(__dirname, '..');
-const QUEUE_SOURCE = fs.readFileSync(path.join(ROOT, 'js/save-queue.js'), 'utf8');
-
-function load(source) {
-  const sandbox = { module: { exports: {} } };
-  vm.runInNewContext(source, sandbox, { filename: 'save-queue.js' });
-  return sandbox.module.exports;
-}
+const QUEUE_SOURCE = readJs('save-queue.js');
+const load = (source) => loadInVm(source, 'save-queue.js');
 
 const J = (x) => JSON.stringify(x);
 
@@ -96,9 +92,7 @@ function rig(Q, extra) {
 }
 
 async function checkQueue(Q) {
-  const bad = [];
-  const eq = (label, got, want) => { if (J(got) !== J(want)) bad.push(label + ' : ' + J(got) + ', attendu ' + J(want)); };
-  const ok = (label, cond) => { if (!cond) bad.push(label); };
+  const { bad, eq, ok } = collectDefects(J);
 
   // --- Un geste : 600 ms après, pas avant
   {

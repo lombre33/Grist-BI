@@ -19,10 +19,11 @@
     store
   } = parts;
   // Définies dans un fichier chargé plus tard : liaison tardive, résolue à l'appel.
-  const refreshTablePicker = (...args) => parts.refreshTablePicker(...args);
-  const reloadWorkingTable = (...args) => parts.reloadWorkingTable(...args);
-  const switchTable = (...args) => parts.switchTable(...args);
-  const commentReportId = (...args) => parts.commentReportId(...args);
+  const {
+    refreshTablePicker, reloadWorkingTable, switchTable, commentReportId
+  } = parts.late(
+    'refreshTablePicker', 'reloadWorkingTable', 'switchTable', 'commentReportId'
+  );
   Object.assign(parts, {
     currentReportAuthorLabel, openCommentsModal, openDetailModal, openFileImport, renderCommentsModal, renderDetailModal
   });

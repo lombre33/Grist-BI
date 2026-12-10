@@ -20,17 +20,16 @@
  * Chaque bloc a été vu ÉCHOUER sur une version fautive (voir la note « mutations » de HYPOTHESES.md, niveau 3d).
  */
 'use strict';
-const assert = require('assert');
-const fs = require('fs');
-const path = require('path');
 const data = require('../js/data.js');
 const advice = require('../js/advice.js');
 const join = require('../js/advice-join.js');
 const i18n = require('../js/i18n.js');
 const corpus = require('./lib/advice-corpus.js');
 const { readMain } = require('./lib/helpers.js');
+const { setup } = require('./lib/advice-helpers.js');
+const { assertCssSelectors, assert, fs, path, assertPureFile, assertIdsInPages, assertScriptOrder, readPages } = require('./lib/shared.js');
 
-const tables = corpus.build();
+const { tables } = setup(advice);
 const orders = tables.find((t) => t.name === 'commandes');
 const INFO = orders.info;
 advice.setColumnInfo({});
@@ -254,12 +253,7 @@ const orderInfo = { Client: { type: 'Ref:Clients' } };
 // 7. HYGIÈNE
 // ---------------------------------------------------------------------------------------------------------------------
 {
-  const file = path.join(__dirname, '..', 'js', 'advice-join.js');
-  const source = fs.readFileSync(file, 'utf8');
-  const code = source.replace(/\/\*[\s\S]*?\*\//g, '').split('\n').filter((l) => !/^\s*\/\//.test(l)).map((l) => l.replace(/\s\/\/.*$/, '')).join('\n');
-  assert.ok(source.split('\n').length <= 600, 'au plus 600 lignes');
-  ['document', 'window', 'grist.', 'localStorage', 'Date.now', 'new Date', 'Math.random', 'eval(', 'new Function', 'innerHTML', 'fetch('].forEach((bad) => assert.ok(code.indexOf(bad) === -1, `le fichier est pur : « ${bad} »`));
-  assert.ok(!/[àâçéèêëîïôûùü]/i.test(code), 'aucune lettre accentuée hors des commentaires : pas de texte en dur');
+  const { source, code } = assertPureFile('advice-join.js');
   const used = new Set((code.match(/'advice\.join\.[A-Za-z.]+'/g) || []).map((k) => k.slice(1, -1)));
   assert.deepStrictEqual(Array.from(used).sort(), ['advice.join.count.reason', 'advice.join.count.title', 'advice.join.countList.reason', 'advice.join.countList.title', 'advice.join.reason', 'advice.join.title'], 'six clés citées en littéral (la jointure, puis les deux comptages du lot 4c)');
   used.forEach((k) => assert.ok(i18n.STRINGS[k] && i18n.STRINGS[k].fr && i18n.STRINGS[k].en, `clé citée et traduite : ${k}`));
@@ -271,19 +265,11 @@ const orderInfo = { Client: { type: 'Ref:Clients' } };
 // 8. CÂBLAGE
 // ---------------------------------------------------------------------------------------------------------------------
 {
-  const html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
-  const harness = fs.readFileSync(path.join(__dirname, 'harness.html'), 'utf8');
-  ['tile-join', 'tile-join-title', 'tile-join-lead', 'tile-join-list', 'tile-join-done'].forEach((id) => {
-    assert.ok(html.indexOf(`id="${id}"`) !== -1, `index.html : #${id}`);
-    assert.ok(harness.indexOf(`id="${id}"`) !== -1, `harness.html : #${id}`);
-  });
+  const { html } = readPages();
+  assertIdsInPages(['tile-join', 'tile-join-title', 'tile-join-lead', 'tile-join-list', 'tile-join-done']);
   assert.ok(/<section id="tile-join"[^>]*aria-labelledby="tile-join-title"[^>]*\bhidden\b/.test(html), 'le bloc est une section nommée, masquée au départ');
   assert.ok(/id="tile-join-done"[^>]*role="status"/.test(html), 'la confirmation est une zone de statut');
-  const order = (text, prefix) => ['advice-column.js', 'advice-join.js', 'welcome.js'].map((n) => text.indexOf(`<script src="${prefix}js/${n}"></script>`));
-  [[html, ''], [harness, '../']].forEach(([text, prefix]) => {
-    const [c, j, w] = order(text, prefix);
-    assert.ok(c > 0 && j > c && w > j, 'advice-column.js, puis advice-join.js, puis welcome.js');
-  });
+  assertScriptOrder(['advice-column.js', 'advice-join.js', 'welcome.js']);
   const main = readMain();
   assert.ok(/GristBI\.adviceJoin\.candidates\(/.test(main) && /GristBI\.adviceJoin\.propose\(/.test(main) && /GristBI\.adviceJoin\.tablesToLoad\(/.test(main), 'le panneau appelle le module');
   assert.ok(/function renderJoin\(/.test(main) && /function hideJoin\(/.test(main), 'fonctions du panneau');
@@ -305,8 +291,7 @@ const orderInfo = { Client: { type: 'Ref:Clients' } };
   assert.ok(/if \(!added\.join\) \{ showError\(/.test(link), 'le plafond de jointures est dit, jamais un clic muet');
   assert.ok(/data-join="\$\{i\}"/.test(main) && /tilePanel\.join\.add\b/.test(main), 'bouton « Relier » par carte');
   ['tilePanel.join.title', 'tilePanel.join.lead', 'tilePanel.join.add', 'tilePanel.join.addAria', 'tilePanel.join.done'].forEach((k) => assert.ok(i18n.STRINGS[k] && i18n.STRINGS[k].fr && i18n.STRINGS[k].en, k));
-  const css = fs.readFileSync(path.join(__dirname, '..', 'css', 'style.css'), 'utf8');
-  ['.join-card', '.tile-join-done'].forEach((sel) => assert.ok(css.indexOf(sel) !== -1, `style.css : ${sel}`));
+  assertCssSelectors(['.join-card', '.tile-join-done']);
   console.log('OK câblage — bloc du panneau, ordre des scripts, ouverture / langue / fermeture, jointure posée par linkTable puis annulée si elle échoue');
 }
 

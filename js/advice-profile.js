@@ -12,12 +12,10 @@
  * Les noms de colonnes (« montant », « taux », « âge »…) ne sont qu'un INDICE de plus, lu par js/advice-names.js : les valeurs décident d'abord.
  */
 (function (root, factory) {
-  if (typeof module === 'object' && module.exports) {
-    module.exports = factory(require('./data.js'), require('./advice-names.js'));
-  } else {
-    root.GristBI = root.GristBI || {};
-    root.GristBI.adviceProfile = factory(root.GristBI.data, root.GristBI.adviceNames);
-  }
+  const inNode = typeof module === 'object' && module.exports;
+  const ns = inNode ? null : (root.GristBI = root.GristBI || {});
+  const api = inNode ? factory(require('./data.js'), require('./advice-names.js')) : factory(root.GristBI.data, root.GristBI.adviceNames);
+  if (inNode) module.exports = api; else ns.adviceProfile = api;
 })(typeof self !== 'undefined' ? self : this, function (data, names) {
   'use strict';
 

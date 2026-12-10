@@ -20,6 +20,7 @@ const fs = require('fs');
 const path = require('path');
 const { read, parseCssRules } = require('./lib/helpers.js');
 const i18n = require('../js/i18n.js');
+const { collectDefects } = require('./lib/shared.js');
 
 const ROOT = path.join(__dirname, '..');
 const APPEARANCE_SOURCE = fs.readFileSync(path.join(ROOT, 'js/appearance.js'), 'utf8');
@@ -65,9 +66,7 @@ function fakePort(initial, mode) {
 
 // Les contrôles du contrôleur : rend la liste des défauts (vide = tout va bien).
 function checkController(appearance) {
-  const bad = [];
-  const eq = (label, got, want) => { if (J(got) !== J(want)) bad.push(label + ' : ' + J(got) + ', attendu ' + J(want)); };
-  const ok = (label, cond) => { if (!cond) bad.push(label); };
+  const { bad, eq, ok } = collectDefects(J);
   const make = (rootAttrs, portData, portMode, hosted) => {
     const root = fakeRoot(rootAttrs);
     const port = fakePort(portData, portMode);
@@ -342,7 +341,7 @@ function checkSources(src, strings) {
   const afterStyle = render.indexOf('refreshStyleOptions(state.dashStyle, state.dashStyleOptions);');
   const call = render.indexOf('refreshAppearanceOptions();');
   ok('main-render.js : render() rappelle refreshAppearanceOptions APRÈS le style (le verrou suit le style posé)', afterStyle !== -1 && call !== -1 && call > afterStyle);
-  ok('main-render.js : le raccourci résolu à l\'appel', src.mainRender.includes('const refreshAppearanceOptions = (...args) => parts.refreshAppearanceOptions(...args);'));
+  ok('main-render.js : le raccourci résolu à l\'appel', /const \{[^}]*\brefreshAppearanceOptions\b[^}]*\} = parts\.late\([^)]*'refreshAppearanceOptions'/.test(src.mainRender));
   // main-core.js : le port du kit, après `ready`.
   ok('main-core.js : le port du kit sert après GfsLink.ready', /GfsLink\.ready\.then\(\(\) => \{\s*GristBI\.appearance\.ctl\.usePort\(/.test(src.mainCore));
   ok('main-core.js : le port lit et écrit par GfsLink.storageGet / storageSet', src.mainCore.includes('GfsLink.storageGet(key)') && src.mainCore.includes('GfsLink.storageSet(key, value)'));

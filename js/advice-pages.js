@@ -42,8 +42,7 @@
   const MAX_PROPOSALS = 2;
   const MAX_TITLES = 3;       // titres cités dans la phrase (la suite est un point de suspension)
 
-  const isObject = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
-  const text = (v) => (typeof v === 'string' && v !== '' ? v : '');
+  const { isObject, text } = advice; // les deux contrôles de forme communs aux modules d'assistance (js/advice.js)
   // Deux noms de page se comparent sans tenir compte des accents, des majuscules ni des espaces de bord.
   const sameName = (s) => String(s == null ? '' : s).normalize('NFD').replace(/[̀-ͯ]/g, '').trim().toLowerCase();
 

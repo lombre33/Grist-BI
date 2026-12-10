@@ -17,33 +17,23 @@
  *  - le câblage lu dans les sources ; des fautes volontaires dans `js/grist-api.js` : chacune doit être vue par au moins un des scénarios ci-dessus.
  */
 'use strict';
-const assert = require('assert');
-const vm = require('vm');
 const { read, readApi, readMain } = require('./lib/helpers.js');
+const { assert, vm, memoryTables, loadApiInVm, COLUMN_DEFAULTS: defaults } = require('./lib/shared.js');
 const data = require('../js/data.js');
 const i18n = require('../js/i18n.js');
 
 const CONFIG = 'BI_Dashboard_Config';
 const COLS = [{ id: 'TableId', type: 'Text' }, { id: 'ConfigJSON', type: 'Text' }, { id: 'Name', type: 'Text' }, { id: 'ReportType', type: 'Text' }, { id: 'ModifiedAt', type: 'Int' }, { id: 'ModifiedBy', type: 'Text' }];
 const SAVED = JSON.stringify({ pages: [{ id: 'p_saved', name: 'Enregistrée', tiles: [] }], currentPageId: 'p_saved', bookmarks: [], blend: null });
-const defaults = { Int: 0, Text: '' };
 
 // Un faux `grist.docApi` : des tables en mémoire, chaque appel noté. `raceCalls` : les N premières listes de tables rendent [] (la négociation d'accès de `grist.ready()` n'est pas
 // finie). `readOnly` : toute écriture est refusée. Un `fetchTable` d'une table absente LÈVE, comme Grist.
 function makeDoc({ tables: initial, config, raceCalls, readOnly } = {}) {
-  const tables = {};
+  const { tables, addTable } = memoryTables();
   const actions = [];
   const fetches = [];
   const listings = { n: 0 };
   let race = raceCalls || 0;
-  const addTable = (name, cols, rows) => {
-    tables[name] = { id: [] };
-    cols.forEach((c) => { tables[name][c.id] = []; });
-    (rows || []).forEach((row) => {
-      tables[name].id.push(tables[name].id.length + 1);
-      cols.forEach((c) => tables[name][c.id].push(row[c.id] !== undefined ? row[c.id] : defaults[c.type]));
-    });
-  };
   addTable('Ventes', [{ id: 'Region', type: 'Text' }], [{ Region: 'Nord' }]);
   Object.keys(initial || {}).forEach((name) => addTable(name, initial[name].cols, initial[name].rows));
   if (config) addTable(CONFIG, config.cols || COLS, config.rows || []);
@@ -99,13 +89,8 @@ function makeDoc({ tables: initial, config, raceCalls, readOnly } = {}) {
 function loadApi(doc, source) {
   const warnings = [];
   const errors = [];
-  const sandbox = { console: { error: (...a) => errors.push(a.join(' ')), log() {}, warn: (...a) => warnings.push(a.join(' ')) }, setTimeout: (fn) => { fn(); return 0; } };
-  sandbox.window = sandbox;
-  sandbox.GristBI = { data, i18n, state: require('../js/state.js') };
-  vm.runInNewContext(read('js', 'config-names.js'), sandbox);
-  sandbox.grist = doc.grist;
-  vm.runInNewContext(source || readApi(), sandbox);
-  return { api: sandbox.GristBI.api, warnings, errors };
+  const api = loadApiInVm({ grist: doc.grist, source, console: { error: (...a) => errors.push(a.join(' ')), log() {}, warn: (...a) => warnings.push(a.join(' ')) } });
+  return { api, warnings, errors };
 }
 
 const pagesOf = (cfg) => Array.from(cfg.pages, (p) => p.id); // `Array.from` : un tableau de CE contexte (celui du vm a un autre prototype, deepStrictEqual le refuserait)

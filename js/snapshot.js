@@ -439,8 +439,9 @@
     });
   }
 
-  // Téléchargement d'un fichier généré (même technique que js/export.js : ancre `download` dans le DOM le temps d'un clic synthétique ;
-  // dans le cadre isolé de GFS, GFS déclare `allow-downloads`).
+  // Téléchargement d'un fichier généré, pour les trois exports (Excel, PDF, PPTX) : ancre `download` dans le DOM le temps d'un clic synthétique
+  // (certains navigateurs ignorent un clic sur une ancre détachée) ; dans le cadre isolé de GFS (`sandbox="allow-scripts"`), un téléchargement
+  // demande `allow-downloads`, que GFS déclare. Jamais vérifié en conditions réelles Grist/GFS (voir HYPOTHESES.md).
   function downloadBlob(blob, filename) {
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');

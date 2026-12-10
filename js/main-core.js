@@ -7,14 +7,16 @@
   const GristBI = global.GristBI || (global.GristBI = {});
   const parts = GristBI.mainParts || (GristBI.mainParts = { S: {} });
   const S = parts.S;
+  // Liaison tardive : une fonction que l'un des fichiers SUIVANTS dépose dans `parts` s'appelle par un relais résolu à l'appel.
+  // `const { f, g } = parts.late('f', 'g')` : chaque fichier de l'interface déclare ainsi, en une fois, ce qu'il emprunte aux suivants.
+  parts.late = (...names) => Object.fromEntries(names.map((name) => [name, (...args) => parts[name](...args)]));
   // Définies dans un fichier chargé plus tard : liaison tardive, résolue à l'appel.
-  const flushPendingSave = (...args) => parts.flushPendingSave(...args);
-  const closeAfterFlush = (...args) => parts.closeAfterFlush(...args);
-  const openBlankReport = (...args) => parts.openBlankReport(...args);
-  const openModelById = (...args) => parts.openModelById(...args);
-  const openReportById = (...args) => parts.openReportById(...args);
-  const refreshTilePanelTexts = (...args) => parts.refreshTilePanelTexts(...args);
-  const render = (...args) => parts.render(...args);
+  const {
+    flushPendingSave, closeAfterFlush, openBlankReport, openModelById, openReportById, refreshTilePanelTexts, render
+  } = parts.late(
+    'flushPendingSave', 'closeAfterFlush', 'openBlankReport', 'openModelById', 'openReportById',
+    'refreshTilePanelTexts', 'render'
+  );
   Object.assign(parts, {
     icon
   });

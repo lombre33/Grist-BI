@@ -22,13 +22,13 @@
     workspaceMainEl
   } = parts;
   // Définies dans un fichier chargé plus tard : liaison tardive, résolue à l'appel.
-  const refreshLayoutOptions = (...args) => parts.refreshLayoutOptions(...args);
-  const refreshOpeningOptions = (...args) => parts.refreshOpeningOptions(...args);
-  const refreshStyleOptions = (...args) => parts.refreshStyleOptions(...args);
-  const refreshAppearanceOptions = (...args) => parts.refreshAppearanceOptions(...args);
-  const scheduleSave = (...args) => parts.scheduleSave(...args);
-  const ensureTileTables = (...args) => parts.ensureTileTables(...args);
-  const ensureAllTileTables = (...args) => parts.ensureAllTileTables(...args);
+  const {
+    refreshLayoutOptions, refreshOpeningOptions, refreshStyleOptions, refreshAppearanceOptions, scheduleSave,
+    ensureTileTables, ensureAllTileTables
+  } = parts.late(
+    'refreshLayoutOptions', 'refreshOpeningOptions', 'refreshStyleOptions', 'refreshAppearanceOptions',
+    'scheduleSave', 'ensureTileTables', 'ensureAllTileTables'
+  );
   Object.assign(parts, {
     autoMode, buildTileElement, render, renderConnectionStatus, setConnectionState, setMode
   });

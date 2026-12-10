@@ -10,34 +10,15 @@
  * Ce qui ne se joue QUE dans un navigateur (un vrai choix de résumé de liste, la liste « Tables liées », le cadre isolé) : `dev-tests/test-browser.js`, pas 14.
  */
 'use strict';
-const assert = require('assert');
-const vm = require('vm');
-const fs = require('fs');
-const path = require('path');
-const Module = require('module');
 const i18n = require('../js/i18n.js');
 const { read, plain, loadApiWithFakeConfigTable } = require('./lib/helpers.js');
+const { assert, fs, path, vm, createChecks, loadModule, loadWithReplaced, runMutants, summaryOracle, loadInVm } = require('./lib/shared.js');
 const stateModule = require('../js/state.js');
 
-let checks = 0;
-const ok = (cond, msg) => { checks += 1; assert.ok(cond, msg); };
-const eq = (a, b, msg) => { checks += 1; assert.deepStrictEqual(plain(a), plain(b), msg); };
+const check = createChecks({ normalize: plain });
+const { ok, eq } = check;
 
-// Charge un module du dépôt (UMD) avec un texte éventuellement modifié : `require` y reste relatif au fichier (data.js lit data-tiles.js).
-function loadModule(file, transform) {
-  const full = path.join(__dirname, '..', 'js', file);
-  const source = transform ? transform(fs.readFileSync(full, 'utf8')) : fs.readFileSync(full, 'utf8');
-  const m = new Module(full, null);
-  m.filename = full;
-  m.paths = Module._nodeModulePaths(path.dirname(full));
-  m._compile(source, full);
-  return m.exports;
-}
-function loadGraph(source) {
-  const sandbox = { module: { exports: {} }, console };
-  vm.runInNewContext(source, sandbox);
-  return sandbox.module.exports;
-}
+const loadGraph = (source) => loadInVm(source, 'js/table-graph.js');
 
 // Un document : Commandes (la table de travail) porte deux listes vers Produits (`Produits`, `Options`), une vers Tags, une vers une table qui n'existe pas
 // (`Equipe`), une Référence simple (`Client`) ; Retours la vise (les lignes qui visent, lot 4a) ; Employes se désigne elle-même (`Collegues`) ; Produits a une
@@ -190,7 +171,7 @@ function graphChecks(g) {
 }
 const graphSource = read('js', 'table-graph.js');
 graphChecks(require('../js/table-graph.js'));
-console.log(`OK listes — routes, résumés possibles, alias stables, choix et retour en arrière, nettoyage de la configuration (${checks} vérifications)`);
+console.log(`OK listes — routes, résumés possibles, alias stables, choix et retour en arrière, nettoyage de la configuration (${check.count} vérifications)`);
 
 // ---- 2. Versions FAUTIVES de js/table-graph.js (celles qui touchent aux listes) ---------------------------------------------------------------
 const GRAPH_MUTANTS = [
@@ -219,14 +200,7 @@ const GRAPH_MUTANTS = [
   ['un résumé de liste pris pour une jointure déjà posée', 'const existing = all.find((j) => !isSummaryJoin(j) && j.table === table', 'const existing = all.find((j) => j.table === table'],
   ['l\'index des résumés qui oublie les listes', "if (!isSummaryJoin(j)) return;\n      j.measures.forEach", "if (j.kind !== 'children') return;\n      j.measures.forEach"]
 ];
-let graphSeen = 0;
-GRAPH_MUTANTS.forEach(([label, from, to]) => {
-  assert.ok(graphSource.includes(from), `version fautive « ${label} » : le texte à remplacer n'est plus dans js/table-graph.js`);
-  let caught = false;
-  try { graphChecks(loadGraph(graphSource.replace(from, to))); } catch (e) { caught = true; }
-  assert.ok(caught, `version fautive non vue : ${label}`);
-  graphSeen += 1;
-});
+const graphSeen = runMutants('table-graph.js', GRAPH_MUTANTS, graphChecks, (transform) => loadGraph(transform(graphSource)));
 console.log(`OK listes — ${graphSeen} versions fautives de js/table-graph.js vues par les vérifications`);
 
 // ---- 3. Le calcul : js/data-joins.js ---------------------------------------------------------------------------------------------------------------
@@ -273,14 +247,7 @@ function oracle(parent, listed, fn, column) {
   const raw = Array.isArray(cell) ? (cell[0] === 'L' ? cell.slice(1) : cell) : [];
   const wanted = new Set(raw.filter((v) => typeof v === 'number' && Number.isFinite(v)));
   const mine = listed.filter((r) => wanted.has(r.id));
-  if (fn === 'COUNT') return mine.length;
-  const numbers = mine.map((c) => c[column]).filter((v) => typeof v === 'number' && Number.isFinite(v));
-  const dates = mine.map((c) => c[column]).filter((v) => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v)).sort();
-  if (fn === 'SUM') return numbers.reduce((s, v) => s + v, 0);
-  if (fn === 'AVERAGE') return numbers.length ? numbers.reduce((s, v) => s + v, 0) / numbers.length : null;
-  if (fn === 'MIN') return numbers.length ? Math.min(...numbers) : (dates.length ? dates[0] : null);
-  if (fn === 'MAX') return numbers.length ? Math.max(...numbers) : (dates.length ? dates[dates.length - 1] : null);
-  return undefined;
+  return summaryOracle(mine, fn, column);
 }
 
 function dataChecks(d) {
@@ -321,7 +288,7 @@ function dataChecks(d) {
     const got = row(p.id)[colId(m)];
     const want = oracle(p, PRODUITS, m.fn, m.column);
     assert.ok(Object.is(got, want) || got === want, `commande ${p.id} ${colId(m)} : ${got} au lieu de ${want}`);
-    checks += 1;
+    check.tick();
   }));
   ok(JSON.stringify([parents, listed.map((k) => Object.assign({}, k, { Prix: String(k.Prix), Stock: String(k.Stock) }))]) === before && out[0] !== parents[0] && !('Produits.COUNT(*)' in parents[0]),
     'les lignes d\'origine ne sont pas modifiées : des lignes neuves');
@@ -397,23 +364,9 @@ function dataChecks(d) {
 // Le calcul des jointures vit dans js/data-joins.js (suite de js/data.js, coupé le 10/12/2026) : une version fautive remplace CE fichier dans le cache de
 // `require`, le temps de charger un js/data.js neuf qui le lit, puis le remet.
 const dataSource = read('js', 'data-joins.js');
-function loadData(transform) {
-  const joinsPath = path.join(__dirname, '..', 'js', 'data-joins.js');
-  const saved = require.cache[joinsPath];
-  if (transform) {
-    const mutated = new Module(joinsPath, null);
-    mutated.filename = joinsPath;
-    mutated.paths = Module._nodeModulePaths(path.dirname(joinsPath));
-    mutated._compile(transform(fs.readFileSync(joinsPath, 'utf8')), joinsPath);
-    mutated.loaded = true;
-    require.cache[joinsPath] = mutated;
-  }
-  try { return loadModule('data.js'); } finally {
-    if (transform) { if (saved) require.cache[joinsPath] = saved; else delete require.cache[joinsPath]; }
-  }
-}
+const loadData = (transform) => loadWithReplaced('data.js', 'data-joins.js', transform);
 dataChecks(loadData());
-console.log(`OK listes — le calcul : une ligne par commande, 0 contre vide, cellules qui trompent, même relation par deux chemins, jointures cumulées (${checks} vérifications)`);
+console.log(`OK listes — le calcul : une ligne par commande, 0 contre vide, cellules qui trompent, même relation par deux chemins, jointures cumulées (${check.count} vérifications)`);
 
 // ---- 4. Versions FAUTIVES de js/data-joins.js (celles qui touchent aux listes) ----------------------------------------------------------------------
 const DATA_MUTANTS = [
@@ -433,14 +386,7 @@ const DATA_MUTANTS = [
   ['une colonne liste absente non vue', '|| missingKey) { failed.push(join.alias); return; }', '|| false) { failed.push(join.alias); return; }'],
   ['COUNT qui cherche une colonne « * »', ".filter((m) => m.fn !== 'COUNT')", '']
 ];
-let dataSeen = 0;
-DATA_MUTANTS.forEach(([label, from, to]) => {
-  assert.ok(dataSource.includes(from), `version fautive « ${label} » : le texte à remplacer n'est plus dans js/data-joins.js`);
-  let caught = false;
-  try { dataChecks(loadData((src) => src.replace(from, to))); } catch (e) { caught = true; }
-  assert.ok(caught, `version fautive non vue : ${label}`);
-  dataSeen += 1;
-});
+const dataSeen = runMutants('data-joins.js', DATA_MUTANTS, dataChecks, loadData);
 console.log(`OK listes — ${dataSeen} versions fautives de js/data-joins.js vues par les vérifications`);
 
 // ---- 5. La configuration et le store : un résumé de liste s'enregistre avec le rapport, tel quel ----------------------------------------------
@@ -497,4 +443,4 @@ const configDone = (async () => {
   console.log('OK câblage — listes de colonnes, phrase de confirmation, liste « Tables liées », textes fr/en');
 }
 
-configDone.then(() => console.log(`\nOK — résumés des listes de références (lot 4b) : tous les essais passent (${checks} vérifications)`));
+configDone.then(() => console.log(`\nOK — résumés des listes de références (lot 4b) : tous les essais passent (${check.count} vérifications)`));

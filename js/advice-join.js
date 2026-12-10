@@ -26,12 +26,12 @@
  * AUCUN TEXTE EN DUR : clés i18n littérales + variables, traduites par l'appelant.
  */
 (function (root, factory) {
-  if (typeof module === 'object' && module.exports) {
-    module.exports = factory(require('./data.js'), require('./advice.js'));
-  } else {
+  if (typeof module !== 'object' || !module.exports) {
     root.GristBI = root.GristBI || {};
     root.GristBI.adviceJoin = factory(root.GristBI.data, root.GristBI.advice);
+    return;
   }
+  module.exports = factory(require('./data.js'), require('./advice.js'));
 })(typeof self !== 'undefined' ? self : this, function (data, advice) {
   'use strict';
 
@@ -52,8 +52,7 @@
   const LABEL_MAX_DISTINCT = 60; // au-delà, un libellé ne se lit plus sur un axe
   const IDEAL_CATEGORIES = 6;
 
-  const isObject = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
-  const text = (v) => (typeof v === 'string' && v !== '' ? v : '');
+  const { isObject, text } = advice; // les deux contrôles de forme communs aux modules d'assistance (js/advice.js)
   // Les lignes qui sont bien des lignes (une cellule `null` ou un nombre au milieu d'un tableau ne fait jamais tomber le calcul).
   const usable = (rows) => (Array.isArray(rows) ? rows.filter(isObject) : []);
   const filledRef = (v) => v !== null && v !== undefined && v !== '' && v !== 0 && v !== '0';

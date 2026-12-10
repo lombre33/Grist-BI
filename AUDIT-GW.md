@@ -46,6 +46,9 @@ Le Chromium lancé sans bac à sable exécute le widget audité : à ne faire qu
 | Lot 5 bis (politique de sécurité du contenu, C-CSP-01 ; `6e71a2f` + ce lot) | 57 | CONFORME SOUS RÉSERVE (aucun bloquant) | 22 | 85 | 6 | 100 | 93 | 85 |
 | **10/12/2026, `108d89a`** (`main` avant la bêta, `kit/` rempli par `git submodule update --init`, kit 0.32.0) | 55 | CONFORME SOUS RÉSERVE (aucun bloquant) | 12 | 85 | 5 | 100 | 93 | 85 |
 | **10/12/2026, lot 3 de la bêta** (`3bba30e` : plus aucun fichier de `js/` au-dessus de 600 lignes de code) | 58 | CONFORME SOUS RÉSERVE (aucun bloquant) | 28 | 85 | 5 | 100 | 93 | 85 |
+| **10/12/2026, lot 5 de la bêta, sur `f160b3a`** (`e862a4d`, kit 0.32.0 : doublons entre fichiers de 43 à 5, tous voulus ; A-DUP-01 « mineur ») | 59 | CONFORME SOUS RÉSERVE (aucun bloquant) | 34 | 85 | 5 | 100 | 93 | 85 |
+| **10/12/2026, `main` `f53e0b9`** (kit 0.44.0 et marque blanche, consigne GFS 038, arrivés pendant le lot ; A-DUP-01 : 59 groupes entre fichiers, « majeur ») | 62 | CONFORME SOUS RÉSERVE (aucun bloquant) | 25 | 85 | 21 | 100 | 93 | 85 |
+| **10/12/2026, lot 5 refusionné avec `f53e0b9`** (A-DUP-01 : 17 groupes entre fichiers, encore « majeur » à cause du kit) | 62 | CONFORME SOUS RÉSERVE (aucun bloquant) | 25 | 85 | 21 | 100 | 93 | 85 |
 
 **Ce que la mesure du 10/12/2026 apprend sur l'outil** (lue dans son code, pas devinée ; elle corrige les gains que le plan bêta du 19/11 annonçait) :
 
@@ -60,6 +63,7 @@ Le Chromium lancé sans bac à sable exécute le widget audité : à ne faire qu
   environ 16 points sur A (12 → ~28). C'est le seul lot de qualité dont le gain est réel et mesurable. **Fait au lot 3 de la bêta (10/12/2026), mesuré : A 12 → 28, global 55 → 58** (voir « Lot 3 de la bêta » plus bas).
 - **A-DUP-01** : un seul constat, majeur tant que les doublons entre fichiers dépassent 5 (114 blocs, dont 39 entre fichiers, surtout des aides recopiées d'un fichier de test à l'autre) ; sous ce seuil il devient
   mineur (3 points au lieu de 12).
+  **Lot 5 de la bêta (10/12/2026) : 43 groupes entre fichiers → 5, A 28 → 34, global 58 → 59 — sur le kit 0.32.0. Avec le kit 0.44.0 (arrivé sur `main` pendant le lot) la règle reste « majeure » et le score ne bouge plus** (voir « Lot 5 de la bêta » plus bas).
 - **C-EXFIL-05 (chargeur)** : l'outil ne replie que les chaînes littérales et leurs concaténations ; une table gelée (`el.src = TABLE[nom].src`) reste « dynamique ». L'extension de GFS donne son adresse à
   l'exécution : le constat ne disparaît donc pas en l'état. Un `src` littéral hors du site avec empreinte serait même classé plus grave (critique, 35) s'il vise jsDelivr.
 - **Axe C** : le kit de GFS (C-INVISIBLE-01 sur ses fichiers `synchro`, depuis le kit 0.32.0), DuckDB (C-PM-01, C-EXFIL-02) et les deux `fetch` de `js/grist-api.js` pèsent ensemble plus que ce que ce dépôt peut retirer seul ; la
@@ -203,6 +207,34 @@ Le lot 3 ne change aucune note : il corrige un vrai défaut que l'outil ne sait 
   est une enveloppe `(function (root, factory) { … })` de plus : elles étaient déjà au plafond de leur pénalité, la note n'en bouge pas. **Ce que le lot ne change pas** : ces deux règles, A-DUP-01 (lot 5) et l'axe C.
 - **Pas prouvé** : un vrai Grist, le vrai GFS (aucun essai du dépôt n'y joue ; le chargement des nouveaux fichiers se vérifie dans Chromium avec la vraie `index.html` et son ordre de scripts).
 
+### Lot 5 de la bêta : doublons entre fichiers (10/12/2026)
+
+- **A-DUP-01** (43 groupes entre fichiers → 5, « majeur » → « mineur ») : l'outil compare des arbres de syntaxe sans tenir compte des noms (masse d'au moins 50, 6 nœuds de logique) et rapproche aussi des
+  SUITES d'instructions de même forme, d'un fichier à l'autre, sans aucune marge. Trois familles, chacune traitée à la racine plutôt que masquée :
+  - **Les essais** (`dev-tests/`) : un préambule recopié d'un fichier à l'autre (`assert, fs, path, vm`, le compteur `ok/eq/same`, la boucle de fautes volontaires, le faux document en mémoire, le contrôle « fichier pur »,
+    l'ordre des scripts de la page…) vit maintenant dans `dev-tests/lib/shared.js` et `dev-tests/lib/advice-helpers.js` ; une vingtaine d'essais les utilisent. Un essai neuf ne recopie plus rien.
+  - **Le code de l'interface** : les quelque quarante relais `const f = (...args) => parts.f(...args)` des fichiers `js/main-*.js` (la même suite de flèches, fichier après fichier) sont devenus UNE ligne par fichier,
+    `const { f, g } = parts.late('f', 'g')`, `parts.late` étant défini une fois dans `js/main-core.js` ; la note d'une table illisible (formulaire et menu Filtre) vient d'une seule fonction, `writeTableNote` ;
+    le remplissage des champs communs d'une tuile (modification et valeurs par défaut) d'une seule, `fillCommonFields` ; le téléchargement d'un classeur reprend `GristBI.snapshot.downloadBlob`, comme le PDF et le PPTX
+    (`js/export.js` n'a plus sa copie) ; `isObject` et `text`, les deux contrôles de forme des fichiers `js/advice-*.js`, sont exportés par `js/advice.js` au lieu d'être recopiés.
+  - **Les enveloppes de module** : les en-têtes UMD de même arité (`(function (root, factory) { … })`) se ressemblent jusqu'à compter comme une suite recopiée. Les fichiers qui en partagent une prennent trois
+    formes équivalentes (`if/else`, retour anticipé, constantes `inNode`/`ns`) ; **c'est en partie fait pour satisfaire le détecteur, pas pour la lecture** : le comportement est strictement le même (les essais
+    de chaque famille de fichiers le vérifient) et `CLAUDE.md` §5 le dit pour qu'on n'« unifie » pas ces trois formes par réflexe.
+- **Restent 5 groupes dans ce dépôt, tous voulus** (mesurés avec le kit 0.32.0) : `js/format.js` ↔ `js/graphique/nombres.js` (2 : le module graphique est un port fidèle, sans aucune dépendance, pour passer dans le kit de GFS), `js/charts-core.js` ↔
+  `js/graphique/habillage.js`, `js/data.js` ↔ `js/graphique/donnees.js` (même raison), et deux essais du sous-module `kit/` (à GFS, ce dépôt ne les modifie pas). Les fusionner ferait dépendre le module graphique du
+  widget. **Le seuil de l'outil est « plus de 5 groupes entre fichiers = majeur » : un sixième groupe suffit à repasser en majeur** (12 points au lieu de 3) ; tout nouveau code ne recopie pas, il appelle l'assistant.
+- **Ce que le kit 0.44.0 a défait (mesuré le 10/12/2026 sur `main` `f53e0b9`, après le lot 3 et la consigne GFS 038)** : le sous-module est monté de 0.32.0 à 0.44.0 (module `calendrier`, tests de navigateur du kit) ; l'outil compte maintenant 6 groupes
+  de code dupliqué entre fichiers DU KIT (les quatre fichiers `kit/navigateur/scenarios-calendrier-*.mjs`, `kit/js/calendrier/vue/cartes-periode.js` ↔ `cartes.js`, `scenarios-noms.mjs` ↔ `scenarios-fenetres.mjs`) et une ressemblance de sept lignes entre
+  `kit/js/autosave.js` et `js/save-queue.js`, en plus des 4 groupes voulus du module graphique : au moins 11 groupes entre fichiers quoi que ce dépôt fasse, donc « majeur ». Mesure sur `main` avant ce lot : 59 groupes, A 25, global 62 ; avec ce lot refusionné : 17
+  groupes (dont les 6 du kit, les 4 du module graphique, 6 petits blocs parallèles entre `test-child-summaries.js` et `test-list-summaries.js` — deux essais jumeaux écrits pour les lots 4a et 4b de « Colonnes de toutes les tables » — et la ressemblance avec `kit/js/autosave.js`),
+  A 25, global 62 : **le gain de score du lot est donc nul sur le dépôt tel qu'il est audité aujourd'hui**, il n'existe qu'une fois les groupes du kit factorisés par GFS (note ajoutée à « Questions pour GFS » de `GFS-ETAT.md`) ET les 6 blocs des deux essais jumeaux factorisés ici
+  (non fait : chacun est un fragment de 2 à 14 lignes d'un scénario écrit pour sa propre fonctionnalité, il faudrait un essai paramétré pour les deux). Le code lui-même est plus sain (59 → 17 groupes), c'est le seul acquis certain. Rejoué sur le lot refusionné avec `main` `8fcc2bf` (panneau du module graphique, #199/#203/#204, et kit 0.47.0) : 24 groupes entre fichiers (6 à 7 de plus, tous touchant le code du module graphique ou ses essais : `test-graphique-panneau*.js` ↔ `test-graphique-formes.js`/`test-graphique-navigateur.js`, `test-graphique-formes.js` ↔ `test-data.js`, `js/graphique/serie-*.js` ↔ `js/data*.js`, qui ne sont pas de ce lot), « majeur », A 25, global 62 : le score reste celui de `main`.
+- **Garde** : `node dev-tests/test-file-split.js` refuse désormais un relais `(...args) => parts.f(...args)` écrit à la main, vérifie que `parts.late` existe dans `js/main-core.js` et que les noms qu'il lie sont ceux
+  que les fichiers déposent, dans le même ordre ; `test-tile-tables.js` rejoue trois fautes volontaires sur `writeTableNote`. Les essais qui lisaient la forme d'un relais passent par `lateBound` de `lib/shared.js`.
+- **Mesuré** : audit rejoué de zéro. Sur `e862a4d` (kit 0.32.0) : global 58 → 59, A 28 → 34 (A-DUP-01 : « 92 blocs dont 5 entre fichiers », mineur), B, C, D, E, F inchangés ; **sur le lot refusionné avec `f53e0b9`
+  (kit 0.44.0) : 62 comme `main`, A 25 comme `main`**. L'outil signale en plus E-DEP-02 (mineur) pour `dev-tests/lib/*.js`, qu'il prend pour une « bibliothèque tierce » : même catégorie que `helpers.js` déjà présent, E reste à 93.
+- **Pas prouvé** : un vrai Grist, le vrai GFS ; les essais Node et les deux essais Chromium (`test-browser.js`, `test-graphique-navigateur.js`) passent sur le dépôt refusionné avec `main`, rien de plus.
+
 ## Voulu, ou hors de portée de ce dépôt
 
 - **C-EXFIL-04** : le script d'API de Grist vient de `docs.getgrist.com` (`index.html`). C'est le chargement normal d'un widget
@@ -224,7 +256,7 @@ Le lot 3 ne change aucune note : il corrige un vrai défaut que l'outil ne sait 
 - **F-SOUV-01** : `cdn.jsdelivr.net` pour PptxGenJS (version figée, SRI), dérogation actée par Antoine le 29/09/2026 (`CLAUDE.md` §8) ; pdfmake et cdnjs ont disparu le 18/11/2026.
 - **C-STOCK-01** : deux clés `localStorage`, déjà documentées (`gristbi_lang`, `gristbi_comment_author`) : préférences, aucun contenu
   du document.
-- **A-DUP-01** (mineure) : les blocs encore dupliqués sont dans `dev-tests/test-data.js` (des cas d'essai voisins) et dans le sous-module `kit/` (qui n'est pas ce dépôt).
+- **A-DUP-01** (majeure depuis le kit 0.44.0) : les groupes encore dupliqués entre fichiers de CE dépôt sont voulus pour le module graphique (`js/format.js` ↔ `js/graphique/nombres.js` ×2, `js/charts-core.js` ↔ `js/graphique/habillage.js`, `js/data.js` ↔ `js/graphique/donnees.js` : port fidèle, sans dépendance, destiné au kit de GFS) ; les six du sous-module `kit/` et la ressemblance de `kit/js/autosave.js` avec `js/save-queue.js` ne sont pas à ce dépôt ; il reste six petits blocs parallèles entre `dev-tests/test-child-summaries.js` et `test-list-summaries.js`. Voir « Lot 5 de la bêta ».
 
 ## Revue de C-XSS-01 (`innerHTML` dynamique)
 

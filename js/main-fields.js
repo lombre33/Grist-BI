@@ -22,18 +22,31 @@
   // 26/11/2026) ; '' = la table de travail. Réglée par `changeFormTable` (js/main-form.js), remise à '' par `resetTileForm`.
   S.formTable = '';
   // Définies dans un fichier chargé plus tard : liaison tardive, résolue à l'appel.
-  const renderFilterColumns = (...args) => parts.renderFilterColumns(...args);
-  const updateAdvancedFilterFieldsForColumn = (...args) => parts.updateAdvancedFilterFieldsForColumn(...args);
-  const hideColumnResults = (...args) => parts.hideColumnResults(...args);
-  const ensureColumnJoined = (...args) => parts.ensureColumnJoined(...args);
+  const {
+    renderFilterColumns, updateAdvancedFilterFieldsForColumn, hideColumnResults, ensureColumnJoined
+  } = parts.late(
+    'renderFilterColumns', 'updateAdvancedFilterFieldsForColumn', 'hideColumnResults', 'ensureColumnJoined'
+  );
   Object.assign(parts, {
     autoTileTitle, availableColumns, blendJoinColumns, columnOptions, clearFormColumns, formColumnOptions, formRows, refreshFormColumns, createDrillLevelSelect, createRadarAxisSelect, fillCombobox,
     formHasNoDimension, genTileId, inferColumnKind, isRadarColumnsMode, isWordCloudSplitMode, numberFormatFromForm,
     fillColumnPick, numericColumns, readColumnsOrder, readColumnsPicker, refreshColumnSelects, renderColumnsPicker, resetDrillLevels,
     resetRadarAxes, setColumnsPicker, setNumberFormatForm, showError, showNotice, supportsLevels, updateDrillLevelsUI,
     updateNumberFormatUI, updatePaletteSwatch, updateRadarAxesUI, updateRadarEntityValueOptions,
-    updateSuggestDateHierarchyVisibility, withDateHierarchies
+    updateSuggestDateHierarchyVisibility, withDateHierarchies, writeTableNote
   });
+
+  // La phrase sous un champ « Table » (formulaire de tuile, menu Filtre) : rien pour la table de travail ; pour une autre table, lecture en cours,
+  // illisible, ou la portée de ce que l'on règle (`keys` = les trois clés i18n { failed, loading, scope }).
+  function writeTableNote(noteEl, table, keys) {
+    let key = '';
+    if (table) {
+      const status = GristBI.data.tableRowsStatus(store.getState(), table);
+      key = status === 'failed' ? keys.failed : (status === 'loading' ? keys.loading : keys.scope);
+    }
+    noteEl.hidden = !key;
+    noteEl.textContent = key ? t(key, { table }) : '';
+  }
  // id de la tuile en cours d'édition via le formulaire, ou null (mode ajout)
   // <select> de niveaux de drill-down actuellement affichés dans le formulaire, un par niveau
   // AU-DELÀ de la dimension racine (index 0 = niveau 1, etc.) — voir gestion plus bas.
