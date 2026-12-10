@@ -360,6 +360,28 @@
       en: 'This report is shared with you as read-only: Grist is refusing to save your changes. Ask its owner for write access, or work on a copy.',
     },
 
+    // --- Toujours enregistré (consigne GFS 036, règle 16) : écriture refusée, réessayée, et fermeture ---
+    'save.error.banner': {
+      fr: "Non enregistré : Grist n'a pas accepté vos dernières modifications. L'application réessaie ; tant que cette page reste ouverte, rien n'est perdu.",
+      en: 'Not saved: Grist did not accept your latest changes. The app keeps trying; as long as this page stays open, nothing is lost.',
+    },
+    'save.close.title': {
+      fr: 'Modifications non enregistrées',
+      en: 'Unsaved changes',
+    },
+    'save.close.message': {
+      fr: "Grist a refusé d'enregistrer vos dernières modifications. Rester pour réessayer, ou abandonner ces modifications et quitter ?",
+      en: 'Grist refused to save your latest changes. Stay to try again, or discard these changes and leave?',
+    },
+    'save.close.abandon': {
+      fr: 'Abandonner',
+      en: 'Discard',
+    },
+    'save.close.stay': {
+      fr: 'Rester',
+      en: 'Stay',
+    },
+
     // --- Formulaire d'ajout/édition de tuile ---
     'tileForm.type.label': { fr: 'Type', en: 'Type' },
     'tileForm.type.bar': { fr: 'Barres', en: 'Bars' },

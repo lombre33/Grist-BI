@@ -11,13 +11,13 @@
   const {
     autoMode, availableColumns, blendJoinColumns, blendPrimaryColumnInput, blendSecondaryColumnInput,
     blendSecondaryTableInput, joinsBarEl, joinsListEl, joinsNoteEl, tileLinkNoteEl, closeTilePanel, currentReportAuthorLabel, fillCombobox, genTileId, refreshColumnSelects,
-    render, renderConnectionStatus, resetColumnTable, retryConnectBtn, setConnectionState, sharedReadOnlyWarning, showError, showNotice,
+    render, renderConnectionStatus, resetColumnTable, retryConnectBtn, saveErrorWarning, setConnectionState, sharedReadOnlyWarning, showError, showNotice,
     store, tableSelectInput, withDateHierarchies
   } = parts;
   const { escapeHtml } = GristBI.data;
   Object.assign(parts, {
     connectToFirstTable, ensureColumnJoined, joinColumn, flushPendingSave, offerMergeConfigNames, openBlankReport, openModelById, openReportById, refreshBlendPicker,
-    linkTable, refreshTablePicker, reloadWorkingTable, runNamesUpdate, scheduleSave, commentReportId, switchTable, ensureTileTables, ensureAllTileTables, ensureTableRows, loadTileTable, suggestionTable
+    linkTable, refreshTablePicker, reloadWorkingTable, runNamesUpdate, scheduleSave, commentReportId, switchTable, ensureTileTables, ensureAllTileTables, ensureTableRows, loadTileTable, suggestionTable, closeAfterFlush
   });
 
   // Rapport actuellement ouvert, au sens de la consigne GFS 007 point 2/3 : une LIGNE précise de
@@ -28,10 +28,12 @@
   // vierge ("Nouveau" dans GFS) dont la ligne n'existe pas encore : voir openBlankReport/
   // scheduleSave plus bas pour comment il se résout en un vrai id à la première sauvegarde.
   let currentReportId = null;
- // voir renderDetailModal : au-delà, l'export Excel reste la voie pour tout voir
-  let saveTimer = null;
-
-  let pendingSave = null;
+  // Un rapport vierge (« Nouveau » dans GFS) n'a pas de ligne avant sa première écriture : chaque rapport vierge reçoit un numéro de série (`currentNewSeq`) et la ligne que Grist lui
+  // donne est retenue sous ce numéro (`adoptedRows`). Les écritures encore en attente pour CE rapport (faites pendant que la première, qui peut attendre la garde contre la course
+  // avec `grist.ready()`, était en route) s'écrivent alors sur cette ligne : avant, chacune créait la sienne (une ligne de plus à chaque geste).
+  let newReportSeq = 0;
+  let currentNewSeq = 0;
+  const adoptedRows = new Map();
   let reloadAsked = false; // le message « Rechargez la page » (noms changés dans un autre onglet) ne s'affiche qu'une fois par ouverture
 
   // Lignes BRUTES (non jointes) de la table de travail PRINCIPALE, tenues à jour par switchTable —
@@ -80,49 +82,57 @@
     strict: true, blankLabel: t('blend.none'), beforeOpen: refreshBlendSecondaryColumnPicker
   });
 
-  // `tableId` capturé À L'APPEL (pas relu dans le setTimeout) : sans ça, changer de table pendant
-  // les 600ms de debounce fait s'exécuter la sauvegarde sous le tableId de la table SUIVANTE (bug
-  // réel trouvé en testant le sélecteur de table — voir flushPendingSave()/HYPOTHESES.md). Même
-  // raison pour `reportId`/`authorLabel` (consigne GFS 007) : capturés ici, jamais relus plus tard
-  // dans le setTimeout.
+  // Toujours enregistré (règle 16 du guide des apps de GFS, consigne GFS 036) : chaque geste qui change le rapport est écrit dans Grist un instant après (600 ms, jamais plus de 2,5 s
+  // après le premier geste pas encore écrit), UNE écriture à la fois, la première d'un rapport vierge tout de suite ; une écriture refusée est réessayée (1 s, 3 s, 8 s, puis
+  // toutes les 30 s) et le bandeau « non enregistré » le dit ; ce qui n'est pas écrit n'est jamais perdu. Voir js/save-queue.js (le moteur, pur et testé).
+  // L'écriture porte `tableId`, `reportId` et `authorLabel` capturés AU GESTE, jamais relus plus tard : changer de table pendant l'attente sauvegarderait sinon sous l'id de la
+  // table SUIVANTE (bug réel trouvé en testant le sélecteur de table), et un rapport touché dans une table n'écrase jamais celui d'une autre (une écriture par rapport, `saveKey`).
+  const isPermanentSaveError = (e) => GristBI.api.isNameError(e) || GristBI.data.isAccessRuleRefusal(e);
+  const saveQueue = GristBI.saveQueue.createSaveQueue({ write: writeSave, isPermanent: isPermanentSaveError });
+
+  const saveKey = (p) => (p.reportId === 'new' ? 'new:' + p.newSeq : p.reportId != null ? 'r:' + p.reportId : 't:' + p.tableId);
+
   function scheduleSave(pages, currentPageId, bookmarks, blend, dashStyle, dashStyleOptions, joins) {
     if (!S.currentTableId) return;
-    clearTimeout(saveTimer);
-    pendingSave = { tableId: S.currentTableId, reportId: currentReportId, authorLabel: currentReportAuthorLabel(), pages, currentPageId, bookmarks, blend, dashStyle, dashStyleOptions, joins };
-    saveTimer = setTimeout(() => {
-      saveTimer = null;
-      const p = pendingSave;
-      pendingSave = null;
-      runPendingSave(p);
-    }, 600);
+    const payload = {
+      tableId: S.currentTableId, reportId: currentReportId, newSeq: currentReportId === 'new' ? currentNewSeq : 0,
+      authorLabel: currentReportAuthorLabel(), pages, currentPageId, bookmarks, blend, dashStyle, dashStyleOptions, joins
+    };
+    saveQueue.touch(payload, { key: saveKey(payload), immediate: payload.reportId === 'new' && !adoptedRows.has(payload.newSeq) });
   }
 
-  // Partagé par scheduleSave/flushPendingSave : écrit `p` puis, si c'était la toute première
-  // sauvegarde d'un rapport vierge ("Nouveau" dans GFS, voir openBlankReport plus bas), adopte
-  // l'id réel que Grist vient d'assigner comme `currentReportId` — sinon les sauvegardes SUIVANTES
-  // recréeraient chacune une nouvelle ligne au lieu de mettre à jour celle-ci (consigne GFS 007,
-  // point 2/3). Cette promotion ne s'applique que si `currentReportId` porte ENCORE le jeton
-  // `'new'` : un changement de table/rapport pendant l'écriture (rare, mais possible) l'aurait déjà
-  // remplacé, et l'écraser ici serait une course perdante sur l'état affiché à l'écran.
-  function runPendingSave(p) {
-    return GristBI.api.saveConfig(p.tableId, p.pages, p.currentPageId, p.bookmarks, p.blend, p.reportId, p.authorLabel, p.dashStyle, p.dashStyleOptions, p.joins).then((rowId) => {
-      if (p.reportId === 'new' && currentReportId === 'new') currentReportId = rowId;
-    }).catch((e) => {
+  // Écrit `p` puis, si c'était la toute première écriture d'un rapport vierge ("Nouveau" dans GFS, voir openBlankReport plus bas), adopte la ligne réelle que Grist vient de lui
+  // donner : les écritures SUIVANTES la mettent à jour au lieu d'en créer une nouvelle (consigne GFS 007, point 2/3) — celles qui attendaient déjà (`adoptedRows`) comme celles
+  // d'après (`currentReportId`, seulement si le rapport vierge est ENCORE celui qui est affiché : un changement de table/rapport pendant l'écriture l'a déjà remplacé, et
+  // l'écraser ici serait une course perdante sur l'état affiché à l'écran). Une erreur est dite puis relancée : c'est la file qui décide de réessayer ou de lâcher.
+  async function writeSave(p) {
+    let reportId = p.reportId;
+    if (reportId === 'new' && p.newSeq && adoptedRows.has(p.newSeq)) reportId = adoptedRows.get(p.newSeq);
+    try {
+      const rowId = await GristBI.api.saveConfig(p.tableId, p.pages, p.currentPageId, p.bookmarks, p.blend, reportId, p.authorLabel, p.dashStyle, p.dashStyleOptions, p.joins);
+      if (p.reportId === 'new' && Number.isInteger(rowId)) {
+        adoptedRows.set(p.newSeq, rowId);
+        if (currentReportId === 'new' && currentNewSeq === p.newSeq) currentReportId = rowId;
+      }
+    } catch (e) {
       console.error('[GristBI] échec de sauvegarde de la config', e);
       // Consigne GFS 030, point 4f : un nom a changé dans un autre onglet pendant que celui-ci restait ouvert. `saveConfig` a déjà relu les noms et recommencé UNE fois
       // (`writeConfig`) : si l'erreur est encore là, on ne réécrit rien de plus et on dit de recharger — jamais une écriture muette qui recréerait les anciennes colonnes.
       if (GristBI.api.isNameError(e)) {
         if (!reloadAsked) { reloadAsked = true; showError(t('configNames.reload')); } // une seule fois : chaque frappe replanifie une sauvegarde
-        return;
+      } else if (GristBI.data.isAccessRuleRefusal(e)) {
+        // Consigne GFS 012 : une fois « Partager » activé sur BI_Dashboard_Config, Grist refuse cette écriture pour qui n'a accès à cette ligne qu'en lecture — jamais corrigé par un
+        // réessai (le droit ne change pas tout seul) : la file lâche cette écriture, on le dit (avertissement permanent).
+        sharedReadOnlyWarning.hidden = false;
       }
-      // Consigne GFS 012 : une fois « Partager » activé sur BI_Dashboard_Config, Grist refuse
-      // cette écriture pour qui n'a accès à cette ligne qu'en lecture — jamais corrigé par un
-      // réessai (le droit ne change pas tout seul), donc on se contente de le dire une fois
-      // plutôt que de rejouer l'échec en boucle à chaque frappe (`scheduleSave` redéclenche ce
-      // catch toutes les 600ms tant que la personne modifie le rapport).
-      if (GristBI.data.isAccessRuleRefusal(e)) sharedReadOnlyWarning.hidden = false;
-    });
+      throw e;
+    }
   }
+
+  // Le bandeau « non enregistré » : montré tant qu'une écriture refusée attend son nouvel essai (la file l'a dit `error`), retiré dès qu'elle passe.
+  saveQueue.onState((state) => { saveErrorWarning.hidden = state !== 'error'; });
+  // La page est cachée (autre onglet de Grist) ou quittée : ce qui attend part tout de suite, sans attendre la réponse (au mieux : la page peut disparaître).
+  GristBI.saveQueue.guardPage(saveQueue);
 
   // La fenêtre commune de mise à jour des noms du kit (consigne GFS 030, points 4b/4c/4d) : au démarrage, AVANT de lire BI_Dashboard_Config. Rien à renommer (document déjà
   // en anglais, ou neuf) : on ne charge même pas le kit. Sinon `NamesUpdate.run` décide : propriétaire prouvé -> la fenêtre (bloquante, un seul lot), tous les autres cas -> le widget
@@ -194,19 +204,22 @@
     return GristBI.api.reportRowId(S.currentTableId);
   }
 
-  // Écrit IMMÉDIATEMENT une sauvegarde encore en attente (debounce de scheduleSave), au lieu
-  // d'attendre les 600ms. Indispensable avant de changer de table : `switchTable` va lui-même
-  // déclencher un rendu (chargement de la config de la table suivante), donc un nouvel appel à
-  // scheduleSave qui réutilise le même `saveTimer` — sans ce flush, ce nouvel appel annule
-  // silencieusement la sauvegarde en attente de l'ANCIENNE table (`clearTimeout`), qui perd
-  // alors sa configuration jamais écrite dans Grist.
+  // Écrit IMMÉDIATEMENT ce qui attend (au lieu des 600 ms), jamais oublié : avant de changer de table (`switchTable` va lui-même déclencher un rendu, donc un nouveau geste à
+  // écrire), d'ouvrir un autre rapport, d'écrire un commentaire. Rend vrai quand tout est écrit (ou refusé pour de bon, déjà dit à la personne), faux quand Grist refuse encore : ce
+  // qui n'est pas écrit reste dans la file, sous SON rapport, et sera réessayé — un changement de table ne le perd plus.
   function flushPendingSave() {
-    if (!pendingSave) return Promise.resolve();
-    clearTimeout(saveTimer);
-    saveTimer = null;
-    const p = pendingSave;
-    pendingSave = null;
-    return runPendingSave(p);
+    return saveQueue.flush();
+  }
+
+  // Consigne GFS 036, règle 16 point d : GFS veut remplacer l'app. Ce qui attend est écrit d'abord (la file écrit tout de suite) ; si Grist refuse encore, la personne choisit —
+  // rester (le nouvel essai continue, rien n'est perdu) ou abandonner ces modifications et quitter. Tout est écrit, ou refusé pour de bon et déjà dit (droits) : l'app part.
+  async function closeAfterFlush() {
+    const saved = await flushPendingSave();
+    if (saved) return true;
+    const leave = await GristBI.dialogs.confirm({
+      title: t('save.close.title'), message: t('save.close.message'), confirmLabel: t('save.close.abandon'), cancelLabel: t('save.close.stay'), danger: true
+    });
+    return leave === true;
   }
 
   // Rejoint `currentPrimaryRows` (TOUJOURS les lignes brutes de la table de travail PRINCIPALE, jamais des
@@ -455,6 +468,7 @@
       const configRead = report ? report.config : GristBI.api.loadConfig(tableId);
       const [saved] = await Promise.all([configRead, formatsRead, linkRead]);
       currentReportId = report ? report.id : null;
+      currentNewSeq = currentReportId === 'new' ? ++newReportSeq : 0; // un rapport vierge est UN rapport : son numéro suit ses écritures jusqu'à ce qu'il ait sa ligne
       // Consigne GFS 009 : CHARGER un rapport (y compris vierge, "Nouveau" dans GFS) ne doit jamais,
       // par lui-même, planifier une sauvegarde — seul un geste réel de la personne doit écrire une
       // ligne dans BI_Dashboard_Config. render() (plus haut) compare state.pages/bookmarks/blend à
