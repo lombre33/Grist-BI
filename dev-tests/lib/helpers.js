@@ -17,10 +17,23 @@ const read = (...p) => fs.readFileSync(path.join(ROOT, ...p), 'utf8');
 const CHARTS_FILES = ['charts-core.js', 'charts-cards.js', 'charts-cloud.js', 'charts-extra.js', 'charts.js'];
 const readCharts = () => CHARTS_FILES.map((f) => read('js', f)).join('\n');
 
-// Idem pour `js/main.js` : le bootstrap de l'interface est coupé par responsabilité (voir son en-tête), les neuf fichiers se lisent
+// Idem pour `js/main.js` : le bootstrap de l'interface est coupé par responsabilité (voir son en-tête), les dix fichiers se lisent
 // bout à bout, dans l'ordre de chargement de `index.html`.
-const MAIN_FILES = ['main-core.js', 'main-fields.js', 'main-form.js', 'main-panel.js', 'main-filters.js', 'main-dialogs.js', 'main-render.js', 'main-session.js', 'main.js'];
+const MAIN_FILES = ['main-core.js', 'main-fields.js', 'main-form.js', 'main-panel.js', 'main-suggest.js', 'main-filters.js', 'main-dialogs.js', 'main-render.js', 'main-tables.js', 'main-session.js', 'main.js'];
 const readMain = () => MAIN_FILES.map((f) => read('js', f)).join('\n');
+
+// Le panneau « Ajouter une visualisation » : js/main-panel.js (choix du type, réglages, aperçu) et js/main-suggest.js (ses suggestions) se lisent ensemble.
+const readPanel = () => ['main-panel.js', 'main-suggest.js'].map((f) => read('js', f)).join('\n');
+
+// Idem pour `js/grist-api.js` : le pont vers Grist est coupé en trois fichiers (le cœur, les commentaires, ce que le widget demande à l'hôte, voir son
+// en-tête), chargés l'un après l'autre ; un essai qui charge « le pont » dans un contexte vm, ou qui lit « son code », les prend tous les trois.
+const API_FILES = ['grist-api.js', 'grist-api-comments.js', 'grist-api-host.js'];
+const readApi = () => API_FILES.map((f) => read('js', f)).join('\n');
+
+// Idem pour `js/i18n.js` : le dictionnaire est coupé en trois fichiers de chaînes (voir son en-tête), chargés avant le moteur ;
+// un essai qui cherche une clé dans « le dictionnaire » les lit tous.
+const I18N_FILES = ['i18n-strings-app.js', 'i18n-strings-panels.js', 'i18n-strings-advice.js', 'i18n.js'];
+const readI18n = () => I18N_FILES.map((f) => read('js', f)).join('\n');
 
 // Les objets d'un contexte vm n'ont pas le prototype d'ici : une copie JSON les rend comparables à `deepStrictEqual`.
 const plain = (x) => JSON.parse(JSON.stringify(x));
@@ -112,10 +125,10 @@ function loadApiWithFakeConfigTable(data, i18n, actions, names) {
       return out;
     }
   } };
-  vm.runInNewContext(read('js', 'grist-api.js'), sandbox);
+  vm.runInNewContext(readApi(), sandbox);
   // L'autre onglet qui renomme une colonne (le fichier qui sert la page ouverte garde les noms qu'il a lu avant).
   const renameColumn = (from, to) => { cfg[to] = cfg[from]; delete cfg[from]; };
   return { api: sandbox.GristBI.api, cfg, renameColumn, sandbox };
 }
 
-module.exports = { ROOT, read, readCharts, CHARTS_FILES, readMain, MAIN_FILES, plain, parseCssRules, loadApiWithFakeConfigTable };
+module.exports = { ROOT, read, readCharts, CHARTS_FILES, readMain, MAIN_FILES, readPanel, readApi, API_FILES, readI18n, I18N_FILES, plain, parseCssRules, loadApiWithFakeConfigTable };

@@ -25,7 +25,9 @@ const rd = (p) => fs.readFileSync(path.join(ROOT, p), 'utf8');
 const J = (x) => JSON.stringify(x);
 
 const MARQUE_SOURCE = rd('js/marque-blanche.js');
-const I18N_SOURCE = rd('js/i18n.js');
+// Depuis le 10/12/2026 le dictionnaire est coupé en trois fichiers (js/i18n-strings-*.js) que js/i18n.js réunit : le moteur et les trois sont lus ensemble.
+const I18N_FILES = { engine: 'js/i18n.js', app: 'js/i18n-strings-app.js', panels: 'js/i18n-strings-panels.js', advice: 'js/i18n-strings-advice.js' };
+const I18N_SOURCE = Object.fromEntries(Object.entries(I18N_FILES).map(([k, f]) => [k, rd(f)]));
 const INDEX = rd('index.html');
 const HARNESS = rd('dev-tests/harness.html');
 const CORE = rd('js/main-core.js');
@@ -50,10 +52,21 @@ function loadMarque(source) {
   return sandbox.module.exports;
 }
 
-// js/i18n.js dans un `vm` : `require('./marque-blanche.js')` rend la marque donnée.
-function loadI18n(source, marqueApi) {
-  const sandbox = { module: { exports: {} }, require: () => marqueApi, console: { warn() {}, log() {}, error() {} }, Intl };
-  vm.runInNewContext(source, sandbox, { filename: 'i18n.js' });
+// js/i18n.js dans un `vm` : `require('./marque-blanche.js')` rend la marque donnée, `require('./i18n-strings-*.js')` les trois fichiers du dictionnaire.
+function loadI18n(sources, marqueApi) {
+  const quiet = { warn() {}, log() {}, error() {} };
+  const strings = (src, name) => {
+    const box = { module: { exports: {} }, console: quiet, Intl };
+    vm.runInNewContext(src, box, { filename: name });
+    return box.module.exports;
+  };
+  const dictionary = {
+    './i18n-strings-app.js': strings(sources.app, 'i18n-strings-app.js'),
+    './i18n-strings-panels.js': strings(sources.panels, 'i18n-strings-panels.js'),
+    './i18n-strings-advice.js': strings(sources.advice, 'i18n-strings-advice.js')
+  };
+  const sandbox = { module: { exports: {} }, require: (name) => (name in dictionary ? dictionary[name] : marqueApi), console: quiet, Intl };
+  vm.runInNewContext(sources.engine, sandbox, { filename: 'i18n.js' });
   return sandbox.module.exports;
 }
 
@@ -261,7 +274,7 @@ function checkAll(ctx) {
   }
 
   // --- Aucun nom écrit à la main dans le code des fichiers js/ (hors commentaires et messages de console)
-  for (const f of fs.readdirSync(path.join(ROOT, 'js')).filter((n) => n.endsWith('.js') && n !== 'marque-blanche.js' && n !== 'i18n.js')) {
+  for (const f of fs.readdirSync(path.join(ROOT, 'js')).filter((n) => n.endsWith('.js') && n !== 'marque-blanche.js' && n !== 'i18n.js' && !/^i18n-strings-/.test(n))) {
     const code = rd('js/' + f).replace(/\/\*[\s\S]*?\*\//g, '').split('\n').map((l) => l.replace(/^\s*\/\/.*$/, '').replace(/\s\/\/ .*$/, '')).filter((l) => !/console\./.test(l)).join('\n');
     const hit = code.split('\n').find((l) => LITERAL.test(l));
     if (hit) bad.push('js/' + f + ' écrit un nom en dur : ' + hit.trim().slice(0, 100));
@@ -286,7 +299,12 @@ function checkAll(ctx) {
   // --- Fautes volontaires : chacune doit être vue
   const faults = {};
   const withMarque = (from, to) => ({ ...base(), marque: loadMarque(mutate(MARQUE_SOURCE, from, to)) });
-  const withI18n = (from, to) => ({ ...base(), i18nSource: mutate(I18N_SOURCE, from, to) });
+  // Une faute posée dans celui des quatre fichiers (moteur ou dictionnaire) qui porte le texte cité.
+  const withI18n = (from, to) => {
+    const holders = Object.keys(I18N_SOURCE).filter((k) => I18N_SOURCE[k].includes(from));
+    if (holders.length !== 1) throw new Error('faute impossible à poser (' + holders.length + ' fichiers) : « ' + from.slice(0, 70) + ' »');
+    return { ...base(), i18nSource: { ...I18N_SOURCE, [holders[0]]: mutate(I18N_SOURCE[holders[0]], from, to) } };
+  };
   // Une faute posée dans index.html ET dans le harnais (qui en recopie le corps) ; `harnessFrom`/`harnessTo` si le texte diffère dans le harnais (chemins en `../`).
   const withHtml = (from, to, harnessFrom, harnessTo) => ({ ...base(), index: mutate(INDEX, from, to), harness: mutate(HARNESS, harnessFrom || from, harnessTo === undefined ? to : harnessTo) });
 

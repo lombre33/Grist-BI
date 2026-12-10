@@ -22,7 +22,7 @@
 'use strict';
 const assert = require('assert');
 const vm = require('vm');
-const { read, readMain } = require('./lib/helpers.js');
+const { read, readApi, readMain } = require('./lib/helpers.js');
 
 let checks = 0;
 function ok(cond, message) { checks++; assert.ok(cond, message); }
@@ -88,7 +88,7 @@ function loadApi(meta, options, transform) {
   vm.runInNewContext(read('js', 'config-names.js'), sandbox);
   const fake = fakeGrist(meta, options);
   sandbox.grist = { docApi: fake.docApi, ready() {} };
-  const source = transform ? transform(read('js', 'grist-api.js')) : read('js', 'grist-api.js');
+  const source = transform ? transform(readApi()) : readApi();
   vm.runInNewContext(source, sandbox);
   return { api: sandbox.GristBI.api, fake };
 }
@@ -225,7 +225,7 @@ const count = (log, name) => log.filter((n) => n === name).length;
     ok(body.indexOf('Promise.all([configRead, formatsRead, linkRead])') < body.indexOf('store.setPages(saved.pages'), '… et AVANT store.setPages : les formats sont prêts au premier dessin');
     ok(/\} else \{\s*await formatsRead;\s*\}\s*await applyBlend\(currentBlend\);/.test(body), 'sans changement de table, les formats sont quand même attendus avant applyBlend');
     ok(body.indexOf('store.clearFilter()') < body.indexOf('GristBI.api.loadConfig(tableId)'), 'la remise à zéro de l\'affichage précède la lecture de la configuration, comme avant');
-    const api = read('js', 'grist-api.js');
+    const api = readApi();
     ok(!/await grist\.docApi\.fetchTable\('_grist_Tables(_column)?'\)/.test(api), 'grist-api.js ne lit plus les tables système une à une');
     ok(/Promise\.all\(\[grist\.docApi\.fetchTable\(tableId\), realDateColumnIds\(tableId\)\]\)/.test(api), 'loadTable lit la table et les types de colonnes ensemble');
   }
@@ -274,7 +274,7 @@ const count = (log, name) => log.filter((n) => n === name).length;
     ];
     for (const [name, transform, passes, options] of faults) {
       let source;
-      try { source = transform(read('js', 'grist-api.js')); } catch (e) { assert.fail(`faute « ${name} » : ${e.message}`); }
+      try { source = transform(readApi()); } catch (e) { assert.fail(`faute « ${name} » : ${e.message}`); }
       const { api, fake } = loadApi(BASE_META(), options, () => source);
       let verdict;
       try { verdict = await passes(api, fake, options); } catch (e) { verdict = false; }
