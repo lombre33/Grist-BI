@@ -30,7 +30,8 @@ export const FERMES = {
 export const D_AFFICHAGE = {
   // `axis` (nouveau) : trier par abscisse quand l'axe est ordonné (nombre, date), garder l'ordre des lignes sinon ; l'hôte donne le genre de la colonne, le dessin décide.
   sortMode: ['value-desc', 'value-asc', 'label', 'axis'],
-  refLine: ['average', 'value'],
+  // `column` (Grist BI, 10/12/2026) : un trait par catégorie, tiré de `targetColumn` ; un aspect de plus que ce module ne dessine pas encore (comme les deux autres repères).
+  refLine: ['average', 'value', 'column'],
   lineShape: ['smooth', 'step'],
 };
 

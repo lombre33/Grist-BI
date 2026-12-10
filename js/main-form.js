@@ -10,7 +10,7 @@
   const { tileDrillLevels } = GristBI.data;
   const { t } = GristBI.i18n;
   const {
-    addTileForm, aggField, aggLabel, aggSelect, aggSizeField, aggSizeSelect, aggYField, aggYSelect, areaCheckbox,
+    addTileForm, colorTargetCheckbox, updateTargetFields, aggField, aggLabel, aggSelect, aggSizeField, aggSizeSelect, aggYField, aggYSelect, areaCheckbox,
     areaField, autoTileTitle, availableColumns, binsField, binsInput, cancelEditBtn, columnDimensionField, columnOptions,
     columnDimensionLabel, columnDimensionSelect, comboModeField, comboModeSelect, createDrillLevelSelect,
     createRadarAxisSelect, dateColumnField, dateColumnSelect, dimensionField, dimensionLabel, dimensionSelect,
@@ -140,12 +140,8 @@
     // Objectif et seuils : la carte KPI (facultatif) et la tuile Progression (obligatoire). La courbe de la carte KPI
     // n'a de sens qu'avec une dimension de tendance (ce sont ses points).
     targetField.hidden = !(isKpi || isProgress);
-    targetColumnField.hidden = !(isKpi || isProgress);
-    // Agrégation de la colonne d'objectifs : seulement quand une colonne est choisie (la valeur saisie n'est pas agrégée). Sens et seuils :
-    // dès qu'il y a un objectif possible ; en « ne pas dépasser » les seuils disent « jusqu'à » et leurs valeurs par défaut sont 100 / 110.
-    targetAggField.hidden = !((isKpi || isProgress) && targetColumnSelect.value);
-    targetDirField.hidden = !(isKpi || isProgress);
-    thresholdsField.hidden = !(isKpi || isProgress);
+    // Colonne d'objectifs, agrégation, sens et seuils : voir `updateTargetFields` plus bas (après la ligne de repère, dont ils dépendent pour les barres).
+    // En « ne pas dépasser » les seuils disent « jusqu'à » et leurs valeurs par défaut sont 100 / 110.
     const atMostForm = targetDirSelect.value === 'atMost';
     goodPctLabel.textContent = t(atMostForm ? 'tileForm.goodPctMax.label' : 'tileForm.goodPct.label');
     warnPctLabel.textContent = t(atMostForm ? 'tileForm.warnPctMax.label' : 'tileForm.warnPct.label');
@@ -203,6 +199,7 @@
     if (!smallMultiplesField.hidden && smallMultiplesCheckbox.checked) {
       [stackField, stackPercentField, horizontalField, valueLabelsField, refLineField, refValueField].forEach((fld) => { fld.hidden = true; });
     }
+    updateTargetFields(type, isBarBrut);
     donutField.hidden = type !== 'pie';
     showPctField.hidden = type !== 'pie';
     // Combo : mode « autre mesure » = 2e mesure + son agrégat ; Pareto = rien de plus (la courbe se déduit des barres).
@@ -351,6 +348,7 @@
     goodPctInput.value = Number.isFinite(tile.goodPct) ? tile.goodPct : editThresholds.good;
     warnPctInput.value = Number.isFinite(tile.warnPct) ? tile.warnPct : editThresholds.warn;
     sparklineCheckbox.checked = !!tile.kpiSparkline;
+    colorTargetCheckbox.checked = !!tile.colorByTarget;
     updateFormFieldsForType(); // la case « courbe » dépend de la dimension de tendance, posée juste au-dessus
     // Titre : un titre auto-composé (`titleKey`) n'est PAS recopié dans le champ — il resterait figé
     // dans la langue d'aujourd'hui ; le champ vide + son aperçu en placeholder disent « automatique ».
@@ -387,6 +385,7 @@
   pivotHeatCheckbox.addEventListener('change', updateFormFieldsForType);
 
   refLineSelect.addEventListener('change', updateFormFieldsForType);
+  colorTargetCheckbox.addEventListener('change', updateFormFieldsForType);
   // Sens de l'objectif : les seuils laissés à leurs valeurs par défaut suivent le sens (90 / 60 pour « atteindre », 100 / 110 pour « ne pas dépasser ») ;
   // des seuils que la personne a modifiés restent tels quels. L'agrégation de l'objectif n'apparaît qu'avec une colonne d'objectifs.
   targetDirSelect.addEventListener('change', () => {
@@ -494,13 +493,21 @@
     const binsRaw = isHistogram ? binsInput.value.trim() : '';
     const binsValue = binsRaw === '' ? undefined : Number(binsRaw);
     const tableColumns = isTable ? readColumnsPicker() : [];
-    // Objectif (carte KPI : facultatif ; Progression : obligatoire, valeur OU colonne) et seuils de couleur.
+    // Ligne de repère. Pas en 100 % empilé ni en petits multiples : les champs sont masqués, leur valeur écartée (jamais effacée de la tuile).
+    const stackPctForm = !!seriesSelect.value && stackedCheckbox.checked && stackPercentCheckbox.checked && ((isBar && !measureMode) || (type === 'line' && areaCheckbox.checked));
+    const smallOnForm = !!seriesSelect.value && smallMultiplesCheckbox.checked && ((isBar && !measureMode) || type === 'line');
+    const refKind = (GristBI.data.supportsRefLine({ type, measureMode }) && !stackPctForm && !smallOnForm) ? refLineSelect.value : '';
+    // Objectif (carte KPI : facultatif ; Progression : obligatoire, valeur OU colonne) et seuils de couleur. Les barres et la courbe ont un
+    // objectif par leur ligne de repère (valeur fixe, ou colonne d'objectifs) ; « Colorer les barres selon l'objectif » (barres, une seule série)
+    // y ajoute un niveau vert / orange / rouge, donc un sens et des seuils.
     const usesTarget = isKpi || isProgress;
+    const colorTarget = isBar && !measureMode && !seriesSelect.value && colorTargetCheckbox.checked && (refKind === 'value' || refKind === 'column');
+    const hasLevels = usesTarget || colorTarget;
     const targetRaw = usesTarget ? targetInput.value.trim() : '';
     const target = targetRaw === '' ? undefined : Number(targetRaw);
-    const targetColumn = usesTarget ? targetColumnSelect.value : '';
-    const targetAgg = (usesTarget && targetColumn && GristBI.data.TARGET_AGGS.includes(targetAggSelect.value)) ? targetAggSelect.value : '';
-    const targetDir = (usesTarget && targetDirSelect.value === 'atMost') ? 'atMost' : 'atLeast';
+    const targetColumn = (usesTarget || refKind === 'column') ? targetColumnSelect.value : '';
+    const targetAgg = (targetColumn && GristBI.data.TARGET_AGGS.includes(targetAggSelect.value)) ? targetAggSelect.value : '';
+    const targetDir = (hasLevels && targetDirSelect.value === 'atMost') ? 'atMost' : 'atLeast';
     const goodPct = Number(goodPctInput.value);
     const warnPct = Number(warnPctInput.value);
     const textValue = isText ? tileTextInput.value.slice(0, GristBI.data.TEXT_TILE_MAX) : '';
@@ -521,7 +528,8 @@
     if (isTable && !tableColumns.length) fail('tile-columns', 'tileForm.error.columnsRequired');
     if (usesTarget && target !== undefined && !(Number.isFinite(target) && target > 0)) fail('tile-target', 'tileForm.error.targetPositive');
     else if (isProgress && target === undefined && !targetColumn) fail('tile-target', 'tileForm.error.targetRequired');
-    if (usesTarget && (target !== undefined || targetColumn)) {
+    if (refKind === 'column' && !targetColumn) fail('tile-target-column', 'tileForm.error.refColumnRequired');
+    if ((usesTarget && (target !== undefined || targetColumn)) || colorTarget) {
       if (targetDir === 'atMost') {
         if (!(Number.isFinite(goodPct) && Number.isFinite(warnPct) && goodPct > 0 && goodPct < warnPct)) fail('tile-good-pct', 'tileForm.error.thresholdsMax');
       } else if (!(Number.isFinite(goodPct) && Number.isFinite(warnPct) && warnPct >= 0 && goodPct > warnPct)) {
@@ -541,14 +549,11 @@
     }
     if (isScatter && !measureYSelect.value) fail('tile-measure-y', 'tileForm.error.measureYRequired'); // 2e mesure obligatoire pour un nuage de points
     if (isHistogram && binsValue !== undefined && !(Number.isInteger(binsValue) && binsValue >= 2 && binsValue <= GristBI.data.HISTOGRAM_MAX_BINS)) fail('tile-bins', 'tileForm.error.binsRange');
-    // Ligne de repère : une valeur fixe demande un nombre.
-    const stackPctForm = !!seriesSelect.value && stackedCheckbox.checked && stackPercentCheckbox.checked && ((isBar && !measureMode) || (type === 'line' && areaCheckbox.checked));
-    // Petits multiples : jamais d'empilé, de barres horizontales, de ligne de repère ni d'étiquettes (les champs sont masqués, leur valeur écartée).
-    const smallOnForm = !!seriesSelect.value && smallMultiplesCheckbox.checked && ((isBar && !measureMode) || type === 'line');
-    const refKind = (GristBI.data.supportsRefLine({ type, measureMode }) && !stackPctForm && !smallOnForm) ? refLineSelect.value : '';
+    // Ligne de repère : une valeur fixe demande un nombre ; une colonne d'objectifs, une colonne (vérifiée plus haut).
     const refRaw = refKind === 'value' ? refValueInput.value.trim() : '';
     const refValue = refRaw === '' ? undefined : Number(refRaw);
     if (refKind === 'value' && !(refValue !== undefined && Number.isFinite(refValue))) fail('tile-refvalue', 'tileForm.error.refValueRequired');
+    else if (colorTarget && refKind === 'value' && !(refValue > 0)) fail('tile-refvalue', 'tileForm.error.targetPositive'); // une couleur selon l'objectif demande un objectif positif
     if (isCombo && !comboPareto && !measureYSelect.value) fail('tile-measure-y', 'tileForm.error.comboMeasureRequired'); // la courbe d'un combo a sa propre mesure
     if (measureMode && !dateColumn) fail('tile-date-column', 'tileForm.alert.dateColumnRequired');
     if (isGrid && !columnDimension) fail('tile-column-dimension', isSankey ? 'tileForm.error.sankeyTargetRequired' : 'tileForm.error.columnDimensionRequired'); // 2e dimension obligatoire pour un tableau croisé / une carte de chaleur / un flux
@@ -622,12 +627,13 @@
     // Objectif : `undefined` hors des deux types concernés (effacer plutôt que laisser une valeur fantôme, voir plus haut).
     // Les seuils ne sont écrits que s'ils diffèrent des valeurs par défaut (90 % / 60 %) : une tuile qui n'y a pas touché
     // garde une configuration sans eux.
-    const hasTarget = usesTarget && (target !== undefined || Boolean(targetColumn));
+    const hasTarget = (usesTarget && (target !== undefined || Boolean(targetColumn))) || colorTarget;
     tileData.target = usesTarget && target !== undefined ? target : undefined;
-    tileData.targetColumn = usesTarget && targetColumn ? targetColumn : undefined;
+    tileData.targetColumn = targetColumn || undefined;
+    tileData.colorByTarget = colorTarget ? true : undefined;
     // Agrégation et sens ne sont écrits que s'ils diffèrent du défaut (comme la mesure, « atteindre ou dépasser ») : une tuile qui n'y a pas touché
     // garde exactement sa configuration d'avant. Les seuils se comparent aux défauts DU SENS choisi.
-    tileData.targetAgg = hasTarget && targetColumn && targetAgg ? targetAgg : undefined;
+    tileData.targetAgg = targetColumn && targetAgg ? targetAgg : undefined;
     tileData.targetDir = hasTarget && targetDir === 'atMost' ? 'atMost' : undefined;
     const thresholdDefaults = GristBI.data.defaultThresholds(targetDir);
     tileData.goodPct = hasTarget && goodPct !== thresholdDefaults.good ? goodPct : undefined;

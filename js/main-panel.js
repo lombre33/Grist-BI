@@ -16,7 +16,7 @@
     dimensionSelect, donutCheckbox, drillCrossFilterCheckbox, endColumnSelect, gaugeMaxInput, gaugeMinInput,
     goodPctInput, horizontalCheckbox, icon, lineShapeSelect, measureModeSelect, measureSelect, measureSizeSelect,
     measureYSelect, paletteSelect, panelBackBtn, pivotHeatCheckbox, radarCompareAverageCheckbox, radarEntityColumnSelect,
-    radarEntityValueSelect, radarModeSelect, readTileForm, refLineSelect, refValueInput, resetDrillLevels,
+    colorTargetCheckbox, radarEntityValueSelect, radarModeSelect, readTileForm, refLineSelect, refValueInput, resetDrillLevels,
     resetRadarAxes, seriesSelect, setColumnsPicker, setDrillLevels, setNumberFormatForm, setRadarAxes, setTargetDirForm, showFormErrors,
     showPctCheckbox, smallMultiplesCheckbox, sortSelect, sparklineCheckbox, stackPercentCheckbox, stackedCheckbox,
     startColumnSelect, stopEditTile, store, submitTileBtn, targetAggSelect, targetColumnSelect, targetInput, tileAdviceEl, tileLinkNoteEl,
@@ -200,6 +200,7 @@
     pivotHeatCheckbox.checked = false;
     refLineSelect.value = '';
     refValueInput.value = '';
+    colorTargetCheckbox.checked = false;
     setNumberFormatForm(null);
     donutCheckbox.checked = false;
     showPctCheckbox.checked = false;

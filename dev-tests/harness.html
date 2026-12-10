@@ -771,12 +771,12 @@
         <input type="number" id="tile-target" min="0" step="any" />
       </div>
       <div class="field" id="tile-target-column-field" hidden>
-        <label for="tile-target-column" data-i18n="tileForm.targetColumn.label">Objectif (colonne, facultatif)</label>
+        <label for="tile-target-column" id="tile-target-column-label" data-i18n="tileForm.targetColumn.label">Objectif (colonne, facultatif)</label>
         <div class="combobox">
           <input type="text" id="tile-target-column" class="combobox-input" />
           <ul class="combobox-list" hidden></ul>
         </div>
-        <p class="field-hint" data-i18n="tileForm.target.hint">Une colonne d'objectifs prend le pas sur la valeur saisie et suit les filtres ; la valeur saisie, elle, reste la même quels que soient les filtres.</p>
+        <p class="field-hint" id="tile-target-column-hint" data-i18n="tileForm.target.hint">Une colonne d'objectifs prend le pas sur la valeur saisie et suit les filtres ; la valeur saisie, elle, reste la même quels que soient les filtres.</p>
       </div>
       <div class="field" id="tile-target-agg-field" hidden>
         <label for="tile-target-agg" data-i18n="tileForm.targetAgg.label">Agrégation de l'objectif</label>
@@ -788,6 +788,13 @@
           <option value="min" data-i18n="tileForm.agg.min">Min</option>
         </select>
         <p class="field-hint" data-i18n="tileForm.targetAgg.hint">Un objectif recopié sur chaque ligne (une cible par région répétée sur chaque vente) : choisissez Max ou Moyenne, sinon il est additionné autant de fois. Une seule ligne par catégorie : Somme.</p>
+      </div>
+      <div class="field field-checkbox" id="tile-color-target-field" hidden>
+        <label for="tile-color-target">
+          <input type="checkbox" id="tile-color-target" />
+          <span data-i18n="tileForm.colorTarget.label">Colorer les barres selon l'objectif</span>
+        </label>
+        <p class="field-hint" data-i18n="tileForm.colorTarget.hint">Vert, orange ou rouge selon la part de l'objectif atteinte (mêmes seuils que la carte chiffre clé). La couleur n'est jamais seule : l'infobulle donne le réel, l'objectif et le pourcentage.</p>
       </div>
       <div class="field" id="tile-target-dir-field" hidden>
         <label for="tile-target-dir" data-i18n="tileForm.targetDir.label">Sens de l'objectif</label>
@@ -923,12 +930,14 @@
                 <option value="" data-i18n="tileForm.refLine.none">Aucune</option>
                 <option value="average" data-i18n="tileForm.refLine.average">Moyenne des valeurs affichées</option>
                 <option value="value" data-i18n="tileForm.refLine.value">Valeur fixe (objectif)</option>
+                <option value="column" data-i18n="tileForm.refLine.column">Colonne d’objectifs (un trait par catégorie)</option>
               </select>
             </div>
             <div class="field" id="tile-refvalue-field" hidden>
               <label for="tile-refvalue" data-i18n="tileForm.refValue.label">Valeur de la ligne</label>
               <input type="number" id="tile-refvalue" step="any" />
             </div>
+            <div id="tile-target-slot"></div>
             <div class="field" id="tile-palette-field" hidden>
               <label for="tile-palette" data-i18n="tileForm.palette.label">Palette de couleurs</label>
               <select id="tile-palette">
@@ -1075,6 +1084,7 @@
   <script src="../js/charts-cards.js"></script>
   <script src="../js/charts-cloud.js"></script>
   <script src="../js/charts-extra.js"></script>
+  <script src="../js/charts-targets.js"></script>
   <script src="../js/charts.js"></script>
   <script src="../js/export.js"></script>
   

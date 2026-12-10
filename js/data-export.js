@@ -41,6 +41,7 @@
   const tableSheet = (...args) => tileFunctions.tableSheet(...args);
   const targetProgress = (...args) => tileFunctions.targetProgress(...args);
   const targetAggOf = (...args) => tileFunctions.targetAggOf(...args);
+  const targetMarkRows = (...args) => tileFunctions.targetMarkRows(...args);
   const signedGap = (...args) => tileFunctions.signedGap(...args);
   const finiteNumber = (...args) => tileFunctions.finiteNumber(...args);
 
@@ -261,15 +262,34 @@
         name: sr.name, groups: groupByAggregate(sr.rows, dimension, tile.measure, tile.aggFn)
       }));
       const assembled = assembleSeries(categories, perSeries, tile.sortMode);
+      // Colonne d'objectifs (lot 2 de « Objectifs et cibles ») : le trait de chaque catégorie, en dernière colonne (plusieurs séries : pas de %).
+      const seriesMarks = barTargetMarks(tile, rows, dimension, assembled.categories, null);
       return {
         name: title,
-        header: [dimension].concat(assembled.series.map((sr) => sr.name)),
-        rows: assembled.categories.map((c, i) => [c].concat(assembled.series.map((sr) => (sr.values[i] == null ? '' : sr.values[i]))))
+        header: [dimension].concat(assembled.series.map((sr) => sr.name), seriesMarks ? ['Objectif'] : []),
+        rows: assembled.categories.map((c, i) => [c].concat(assembled.series.map((sr) => (sr.values[i] == null ? '' : sr.values[i])), seriesMarks ? [seriesMarks[i].target == null ? '' : seriesMarks[i].target] : []))
       };
     }
     // Même tri que le rendu (js/charts.js:renderChart) : jamais appliqué à un type non triable.
     const agg = sortGroups(groupByAggregate(rows, dimension, tile.measure, tile.aggFn), isSortableTile(tile) ? tile.sortMode : undefined);
+    // Barres ou courbe avec objectif par catégorie (colonne d'objectifs, ou valeur fixe pour des barres colorées) : les trois colonnes de la
+    // Progression, avec l'objectif tel que le trait le dessine (cellule vide là où il n'y en a pas).
+    const marks = barTargetMarks(tile, rows, dimension, agg.map((d) => d.dimension), agg.map((d) => d.value));
+    if (marks) {
+      return {
+        name: title,
+        header: [dimension, tile.measure, 'Objectif', '% de l’objectif', 'Écart à l’objectif'],
+        rows: agg.map((d, i) => [d.dimension, d.value, marks[i].target == null ? '' : marks[i].target, marks[i].pct == null ? '' : Math.round(marks[i].pct * 10) / 10, signedGap(d.value, marks[i].target)])
+      };
+    }
     return { name: title, header: [dimension, tile.measure], rows: agg.map((d) => [d.dimension, d.value]) };
+  }
+
+  // Les objectifs par catégorie d'un graphique (voir `targetMarkRows`) pour l'export, ou `null` quand la tuile n'en trace pas : mêmes
+  // agrégats et mêmes catégories que le rendu, donc le fichier montre ce que montre l'écran.
+  function barTargetMarks(tile, rows, dimension, categories, values) {
+    const targetGroups = tile.refLine === 'column' && tile.targetColumn ? groupByAggregate(rows, dimension, tile.targetColumn, targetAggOf(tile)) : null;
+    return targetMarkRows(tile, categories, values, targetGroups);
   }
 
   // Un nom de feuille Excel ne peut pas dépasser 31 caractères, ne peut pas contenir

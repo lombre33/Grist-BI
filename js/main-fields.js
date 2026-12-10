@@ -16,7 +16,8 @@
     numFmtSelect, paletteHint, paletteSelect, paletteSwatch, pivotHeatCheckbox, radarAxesContainer,
     radarEntityColumnSelect, radarEntityValueSelect, radarModeSelect, seriesSelect, startColumnSelect, store,
     suggestDateHierarchyBtn, targetColumnSelect, tileColumnsList, tileTypeSelect, trendDimensionSelect,
-    wordCloudSplitCheckbox
+    wordCloudSplitCheckbox, colorTargetCheckbox, colorTargetField, gaugeMinField, refLineField, refLineSelect, targetAggField,
+    targetColumnField, targetColumnHint, targetColumnLabel, targetDirField, targetSlotEl, thresholdsField
   } = parts;
   // La table que lit la tuile du FORMULAIRE quand ce n'est pas la table de travail (champ « Table », lot 2 de « colonnes de toutes les tables »,
   // 26/11/2026) ; '' = la table de travail. Réglée par `changeFormTable` (js/main-form.js), remise à '' par `resetTileForm`.
@@ -33,8 +34,33 @@
     fillColumnPick, numericColumns, readColumnsOrder, readColumnsPicker, refreshColumnSelects, renderColumnsPicker, resetDrillLevels,
     resetRadarAxes, setColumnsPicker, setNumberFormatForm, showError, showNotice, supportsLevels, updateDrillLevelsUI,
     updateNumberFormatUI, updatePaletteSwatch, updateRadarAxesUI, updateRadarEntityValueOptions,
-    updateSuggestDateHierarchyVisibility, withDateHierarchies, writeTableNote
+    updateSuggestDateHierarchyVisibility, updateTargetFields, withDateHierarchies, writeTableNote
   });
+
+  // Objectifs (lot 2 d'« Objectifs et cibles », 10/12/2026) : la carte chiffre clé et la Progression règlent leur objectif dans le formulaire de
+  // base ; les barres et la courbe, dans les Options avancées, sous la ligne de repère (option « Colonne d'objectifs »), avec la case « Colorer
+  // les barres selon l'objectif ». Les champs sont DÉPLACÉS d'un endroit à l'autre, jamais recréés (leur combobox reste branché).
+  // À appeler APRÈS le calcul de `refLineField.hidden` (100 % empilé et petits multiples l'ont déjà masqué) ; `isBarBrut` = barres hors mode mesure.
+  function updateTargetFields(type, isBarBrut) {
+    const onChart = type === 'bar' || type === 'line';
+    const own = type === 'kpi' || type === 'progress';
+    const refShown = !refLineField.hidden;
+    const columnKind = onChart && refShown && refLineSelect.value === 'column';
+    const colorShown = isBarBrut && refShown && !seriesSelect.value && (refLineSelect.value === 'value' || columnKind);
+    if (onChart && targetColumnField.parentNode !== targetSlotEl) {
+      targetSlotEl.append(targetColumnField, targetAggField, colorTargetField, targetDirField, thresholdsField);
+    } else if (!onChart && targetColumnField.parentNode === targetSlotEl) {
+      gaugeMinField.before(targetColumnField, targetAggField, colorTargetField, targetDirField, thresholdsField);
+    }
+    targetColumnLabel.textContent = t(onChart ? 'tileForm.targetColumn.labelBars' : 'tileForm.targetColumn.label');
+    targetColumnHint.textContent = t(onChart ? 'tileForm.targetColumn.hintBars' : 'tileForm.target.hint');
+    targetColumnField.hidden = !(own || columnKind);
+    // Agrégation de la colonne d'objectifs : seulement quand une colonne est choisie (la valeur saisie n'est pas agrégée). Sens et seuils : dès
+    // qu'un niveau (vert / orange / rouge) est affiché — carte et Progression toujours, barres seulement colorées.
+    targetAggField.hidden = !((own || columnKind) && targetColumnSelect.value);
+    colorTargetField.hidden = !colorShown;
+    targetDirField.hidden = thresholdsField.hidden = !(own || (colorShown && colorTargetCheckbox.checked));
+  }
 
   // La phrase sous un champ « Table » (formulaire de tuile, menu Filtre) : rien pour la table de travail ; pour une autre table, lecture en cours,
   // illisible, ou la portée de ce que l'on règle (`keys` = les trois clés i18n { failed, loading, scope }).

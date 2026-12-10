@@ -7,7 +7,8 @@
  * Ce fichier est le POINT D ENTRÉE : il aiguille chaque tuile vers son rendu, gère le clic et expose
  * GristBI.charts. Le reste est coupé par responsabilité (chargés AVANT lui, dans cet ordre) :
  * charts-core.js (socle), charts-cards.js (cartes, tables, jauge, tableau croisé), charts-cloud.js
- * (nuage de mots), charts-extra.js (types ECharts récents, petits multiples). Ils partagent
+ * (nuage de mots), charts-extra.js (types ECharts récents, petits multiples), charts-targets.js (objectifs
+ * sur les barres et la courbe). Ils partagent
  * GristBI.chartParts (interne : ne pas s en servir ailleurs).
  */
 (function (global) {
@@ -17,7 +18,7 @@
     sameValue, waterfallSeries, sortGroups, isSortableTile, isSeriesTile, sunburstFilterToggles, isSmallMultiplesTile, comboSeries, comboModeOf, histogramFilter, isBubbleTile, bubblePoints, bubbleDiameters, filterSelects, lineShapeOf, isStackedPercentTile, stackShares, supportsValueLabels, refLineValue, heatTextColor, isStackedTile, assembleSeries, paletteColors, escapeHtml, tileDrillLevels, currentDimension, rowsForTile
   } = GristBI.data;
   const { t } = GristBI.i18n;
-  const { CATEGORICAL_PALETTE, useDuckDb, setDuckDbThreshold, addRefLine, buildSmallMultiplesOption, bumpSeq, chartInstances, chartTheme, computeAggregateSingle, computeGroupBy, computeScatterSplit, computeSeriesGroups, finalizeOption, fmtFor, getOrCreateChartInstance, isStale, loadingInstances, numericGrid, renderBox, renderBreadcrumb, renderCalendar, renderGantt, renderGauge, renderHeatmap, renderHistogram, renderKpi, renderMeasureChart, renderPivot, renderProgress, renderSankey, renderSeq, renderSunburst, renderTable, renderText, renderWordCloud, tableSort, toggleCellFilters, trackPending, whenSettled } = parts;
+  const { CATEGORICAL_PALETTE, useDuckDb, setDuckDbThreshold, addRefLine, addTargetMarks, buildSmallMultiplesOption, bumpSeq, chartInstances, chartTheme, computeAggregateSingle, computeGroupBy, computeScatterSplit, computeSeriesGroups, computeTargetGroups, finalizeOption, fmtFor, getOrCreateChartInstance, isStale, loadingInstances, numericGrid, renderBox, renderBreadcrumb, renderCalendar, renderGantt, renderGauge, renderHeatmap, renderHistogram, renderKpi, renderMeasureChart, renderPivot, renderProgress, renderSankey, renderSeq, renderSunburst, renderTable, renderText, renderWordCloud, tableSort, toggleCellFilters, trackPending, whenSettled } = parts;
 
   // Rend la promesse du dessin (ou `undefined` pour une tuile synchrone) : l'écran l'ignore, les exports l'attendent (js/export.js pour l'image
   // d'un graphique) et `whenSettled` aussi (js/snapshot.js : rien n'est photographié tant qu'un calcul DuckDB est en vol).
@@ -276,7 +277,7 @@
     // l'entité comparée (ses propres lignes seulement) est elle aussi calculée en parallèle du
     // reste plutôt qu'après coup.
     const hasSeries = isSeriesTile(tile);
-    const [agg, aggY, radarColumnValues, radarEntityColumnValues, radarEntityAgg, seriesGroups, aggSize, scatterSplit] = await Promise.all([
+    const [agg, aggY, radarColumnValues, radarEntityColumnValues, radarEntityAgg, seriesGroups, aggSize, scatterSplit, targetGroups] = await Promise.all([
       isRadarColumns ? Promise.resolve(null) : computeGroupBy(rows, dimension, tile.measure, tile.aggFn),
       tile.type === 'scatter' ? computeGroupBy(rows, dimension, tile.measureY, tile.aggFn)
         // Combo : la 2e mesure (courbe) a son propre agrégat ; en Pareto la courbe se déduit des barres.
@@ -288,7 +289,8 @@
       hasSeries ? computeSeriesGroups(rows, dimension, tile.seriesColumn, tile.measure, tile.aggFn) : Promise.resolve(null),
       // Bulles : la 3e mesure (taille, son propre agrégat) ; avec une colonne de couleur, tout se calcule PAR couleur (computeScatterSplit).
       (tile.type === 'scatter' && tile.measureSize && !tile.seriesColumn) ? computeGroupBy(rows, dimension, tile.measureSize, tile.aggFnSize || tile.aggFn) : Promise.resolve(null),
-      (tile.type === 'scatter' && tile.seriesColumn) ? computeScatterSplit(rows, dimension, tile) : Promise.resolve(null)
+      (tile.type === 'scatter' && tile.seriesColumn) ? computeScatterSplit(rows, dimension, tile) : Promise.resolve(null),
+      computeTargetGroups(rows, dimension, tile) // colonne d'objectifs de la ligne de repère (lot 2), agrégée par catégorie
     ]);
     if (isStale(tile.id, seq) || instance.isDisposed()) return; // rendu plus récent entre-temps
     // Inconditionnel, même raison que renderGauge ci-dessus : un rendu qui repasse sous le seuil
@@ -815,6 +817,7 @@
     if (!stackPct && option.series && option.series.length && (tile.type === 'bar' || tile.type === 'line')) {
       const ref = refLineValue(tile, groups.map((g) => g.value));
       if (ref !== null) addRefLine(option, tile, ref, tileFormat, instance);
+      addTargetMarks(option, tile, targetGroups, tileFormat); // un trait d'objectif par catégorie, barres colorées selon l'objectif
     }
     finalizeOption(option, instance);
     instance.setOption(option, true);

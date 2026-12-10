@@ -6,7 +6,7 @@ import { estEmpile, optionCartesienne } from './option-cartesien.js';
 import { SEUILS_VOLUME } from './seuils.js';
 
 // Les réglages d'aspect que ce lot ne dessine pas encore (ils ne changent pas ce que les barres disent, seulement ce qu'on y ajoute) : dits dans `nonDessines`.
-const ASPECT_NON_DESSINE = ['refLine', 'refValue', 'valueLabels'];
+const ASPECT_NON_DESSINE = ['refLine', 'refValue', 'valueLabels', 'colorByTarget'];
 
 // Ce qui change le SENS du graphique (100 %, petits multiples) n'est pas dessiné par ce lot : le refus vaut mieux qu'un graphique qui dit autre chose.
 function refusDeSens(definition) {

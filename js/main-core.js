@@ -276,6 +276,16 @@
 
   const targetDirField = document.getElementById('tile-target-dir-field');
 
+  const colorTargetField = document.getElementById('tile-color-target-field');
+
+  const colorTargetCheckbox = document.getElementById('tile-color-target');
+
+  const targetSlotEl = document.getElementById('tile-target-slot');
+
+  const targetColumnLabel = document.getElementById('tile-target-column-label');
+
+  const targetColumnHint = document.getElementById('tile-target-column-hint');
+
   const targetDirSelect = document.getElementById('tile-target-dir');
 
   const goodPctLabel = document.getElementById('tile-good-pct-label');
@@ -756,6 +766,7 @@
     showPctField, smallMultiplesCheckbox, smallMultiplesField, sortField, sortSelect, sparklineCheckbox,
     sparklineField, stackField, stackPercentCheckbox, stackPercentField, stackedCheckbox, startColumnField,
     startColumnSelect, store, styleOptionsEl, submitTileBtn, suggestDateHierarchyBtn, tableSelectInput,
+    colorTargetCheckbox, colorTargetField, targetSlotEl, targetColumnLabel, targetColumnHint,
     targetAggField, targetAggSelect, targetColumnField, targetColumnSelect, targetDirField, targetDirSelect, targetField, targetInput, goodPctLabel, warnPctLabel, thresholdsField, tileAdviceEl, tileColumnsField, tileCompleteEl, tileCompleteListEl, tileCompleteLiveEl,
     tileColumnEl, columnPickEl, columnTableField, columnTablesEl, columnTableNoteEl, columnProfileEl, columnUsedEl, columnEmptyEl, columnListEl, columnLiveEl,
     tileJoinEl, tileJoinListEl, tileJoinDoneEl,

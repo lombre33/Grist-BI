@@ -164,7 +164,7 @@ export function poser(definition, id, valeur) {
 // Les réglages que la définition connaît (`CHAMPS_CONNUS`) et que le panneau ne propose pas : ils ne viennent que d'une définition qu'on OUVRE pour la modifier (une tuile de Grist BI) et se gardent
 // tels quels, jamais effacés en silence ; le module les dessine, les refuse ou dit qu'il ne les dessine pas encore, et le panneau le répète (`refus.*`). Un essai vérifie que cette liste et le
 // catalogue de chaque forme couvrent EXACTEMENT les champs connus : un champ ajouté à la définition oblige à choisir (le proposer, ou le garder tel quel).
-export const HORS_PANNEAU = ['columnDimension', 'columns', 'dateColumn', 'drillCrossFilter', 'drillDimension', 'drillDimensions', 'endColumn', 'gaugeMax', 'gaugeMin', 'goodPct', 'kpiSparkline', 'measureMode',
+export const HORS_PANNEAU = ['colorByTarget', 'columnDimension', 'columns', 'dateColumn', 'drillCrossFilter', 'drillDimension', 'drillDimensions', 'endColumn', 'gaugeMax', 'gaugeMin', 'goodPct', 'kpiSparkline', 'measureMode',
   'measures', 'numberFormat', 'pivotHeat', 'refLine', 'refValue', 'smallMultiples', 'stackPercent', 'startColumn', 'target', 'targetAgg', 'targetColumn', 'targetDir', 'text', 'titleKey', 'titleVars', 'trendDimension', 'valueLabels',
   'warnPct', 'wordCloudSplit'];
 
