@@ -185,10 +185,12 @@
     'models.need.time': { fr: 'une colonne de dates (ou d’années)', en: 'a column of dates (or years)' },
     'models.need.category': { fr: 'une colonne de catégories (du texte qui se répète)', en: 'a column of categories (text that repeats)' },
     'models.needAnd': { fr: 'et', en: 'and' },
-    'models.noFit': { fr: 'Ce modèle n’a pas été ouvert : il lui faut {needs}, et aucune table de ce document n’en a.', en: 'This template was not opened: it needs {needs}, and no table in this document has it.' },
-    'models.noTables': { fr: 'Ce modèle n’a pas été ouvert : ce document n’a encore aucune table à analyser.', en: 'This template was not opened: this document has no table to analyse yet.' },
+    'models.noFit': { fr: 'Ce modèle n’a pas été ouvert : il lui faut {needs}, et aucune table de ce document n’en a. Importez un fichier (CSV) qui en contient, ou ajoutez-les à une table dans Grist, puis rouvrez le modèle.', en: 'This template was not opened: it needs {needs}, and no table in this document has it. Import a file (CSV) that has them, or add them to a table in Grist, then open the template again.' },
+    'models.noTables': { fr: 'Ce modèle n’a pas été ouvert : ce document n’a encore aucune table à analyser. Importez un fichier (CSV) pour en créer une, ou créez-en une dans Grist, puis rouvrez le modèle.', en: 'This template was not opened: this document has no table to analyse yet. Import a file (CSV) to create one, or create one in Grist, then open the template again.' },
+    'models.notOpened.title': { fr: 'Modèle non ouvert', en: 'Template not opened' },
+    'models.importFile': { fr: 'Importer un fichier…', en: 'Import a file…' },
     'models.unknown': { fr: 'Ce modèle n’a pas été ouvert : cette version de Grist BI ne le connaît pas.', en: 'This template was not opened: this version of Grist BI does not know it.' },
-    'models.failed': { fr: 'Ce modèle n’a pas pu être ouvert : la lecture du document a échoué.', en: 'This template could not be opened: reading the document failed.' },
+    'models.failed': { fr: 'Ce modèle n’a pas pu être ouvert : la lecture du document a échoué. Rechargez la page, puis rouvrez le modèle.', en: 'This template could not be opened: reading the document failed. Reload the page, then open the template again.' },
 
     // --- Écran d'accueil d'un tableau de bord sans tuile (js/welcome.js) ---
     'welcome.title': { fr: 'Pour commencer', en: 'Get started' },

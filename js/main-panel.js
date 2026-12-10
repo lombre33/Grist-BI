@@ -267,6 +267,13 @@
   // l'extension ; l'app seule montre la fenêtre du grisé du guide (section 5). Rien n'est jamais ajouté sans le geste de la personne.
   async function requestExtension(extensionId, type) {
     const state = await GristBI.extensions.requestInstall(extensionId);
+    if (state === 'refused') {
+      await GristBI.dialogs.notice({
+        title: t('ext.install.failed.title'),
+        message: t('ext.install.failed.body', { extension: t('ext.name.' + extensionId) })
+      });
+      return;
+    }
     if (state !== 'standalone') return;
     await GristBI.dialogs.notice({
       title: t('ext.standalone.title'),
@@ -370,6 +377,8 @@
     }
   }
 
+  // Le bouton « Ajouter l'extension » de la tuile du nuage de mots (js/charts-cloud.js) fait le même geste que sa carte de type.
+  GristBI.requestExtension = requestExtension;
   GristBI.openTilePanel = openTilePanel;
 
   GristBI.closeTilePanel = closeTilePanel;
