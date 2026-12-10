@@ -20,6 +20,12 @@
 
   const MODULE_KEY = 'pdfjs-dist/build/pdf.min.mjs';
 
+  // Le texte d'une erreur que la personne peut lire (js/keywords-panel.js l'affiche) : celui de l'interface dans sa langue, avec le nom de la
+  // suite mis par js/i18n.js (marque blanche comprise, consigne GFS 038) ; sans ce module (essais Node), `fallback`, qui ne nomme personne.
+  function messageOf(key, fallback) {
+    return (GristBI.i18n && GristBI.i18n.STRINGS && GristBI.i18n.STRINGS[key]) ? GristBI.i18n.t(key) : fallback;
+  }
+
   // Le module pdf.js posé par GFS dans `GfsPaquets`, ou null. Relu à chaque appel (jamais figé).
   function libraryFrom(scope) {
     const set = scope && scope.GfsPaquets && scope.GfsPaquets.pdfjs;
@@ -36,7 +42,7 @@
     const ready = libraryFrom(globalThis);
     if (ready) return Promise.resolve(ready);
     if (!source || !source.src || !source.integrite) {
-      const err = new Error('GFS ne donne pas pdf.js : l\'extension n\'est pas active (voir GFS-ETAT.md).');
+      const err = new Error(messageOf('pdf.error.notProvided', 'pdf.js is not provided: the extension is not active.'));
       err.code = 'PDFJS_NOT_AVAILABLE';
       return Promise.reject(err);
     }
@@ -93,7 +99,7 @@
    */
   async function readPdf(arrayBuffer, options) {
     if (!isAvailable()) {
-      const err = new Error('PDF.js non disponible : extraction de texte PDF désactivée tant que GFS n\'a pas ajouté la bibliothèque (voir GFS-ETAT.md).');
+      const err = new Error(messageOf('pdf.error.unavailable', 'PDF.js unavailable: PDF text extraction is off until the library is added.'));
       err.code = 'PDFJS_NOT_AVAILABLE';
       throw err;
     }

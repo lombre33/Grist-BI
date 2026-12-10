@@ -108,12 +108,15 @@
       fr: 'L’extension « Mots-clés des PDF » n’est plus ajoutée, ou son fichier a été refusé par le navigateur.',
       en: 'The “PDF keywords” extension is no longer added, or the browser refused its file.'
     },
+    // Les deux messages de js/pdf-text.js (affichés par keywords.error.pdfjs) : le nom de la suite se met par `{nom.gfs}`, jamais écrit à la main.
+    'pdf.error.notProvided': { fr: '{nom.gfs} ne donne pas pdf.js : l’extension n’est pas active.', en: '{nom.gfs} does not provide pdf.js: the extension is not active.' },
+    'pdf.error.unavailable': { fr: 'PDF.js non disponible : extraction de texte PDF désactivée tant que {nom.gfs} n’a pas ajouté la bibliothèque.', en: 'PDF.js unavailable: PDF text extraction is off until {nom.gfs} has added the library.' },
     'keywords.error.pdfjs': { fr: 'PDF.js n’a pas pu être chargé : {message}', en: 'PDF.js could not be loaded: {message}' },
     'keywords.error.column': { fr: 'La colonne « {name} » n’a pas pu être créée : {message}', en: 'The “{name}” column could not be created: {message}' },
     'keywords.sample': { fr: 'Ligne {id} : {words}', en: 'Row {id}: {words}' },
     'keywords.needsGfs.note': {
-      fr: 'Demande l’extension « Mots-clés des PDF » de Grist Factory Suite.',
-      en: 'Needs the “PDF keywords” extension of Grist Factory Suite.'
+      fr: 'Demande l’extension « Mots-clés des PDF » de {nom.suite}.',
+      en: 'Needs the “PDF keywords” extension of {nom.suite}.'
     },
     'keywords.needsGfs.add': { fr: 'Ajouter l’extension', en: 'Add the extension' },
     'keywords.needsGfs.how': { fr: 'Comment l’avoir', en: 'How to get it' },
@@ -374,11 +377,11 @@
     'ext.name.nuage-de-mots': { fr: 'Nuage de mots', en: 'Word cloud' },
     'ext.name.mots-cles-pdf': { fr: 'Mots-clés des PDF', en: 'PDF keywords' },
     'ext.pending.hosted': { fr: 'Pas encore : extension « {extension} » à ajouter', en: 'Not yet: add the “{extension}” extension' },
-    'ext.pending.standalone': { fr: 'Pas encore : disponible dans Grist Factory Suite', en: 'Not yet: available in Grist Factory Suite' },
-    'ext.standalone.title': { fr: 'Cette fonction demande Grist Factory Suite', en: 'This feature needs Grist Factory Suite' },
+    'ext.pending.standalone': { fr: 'Pas encore : disponible dans {nom.suite}', en: 'Not yet: available in {nom.suite}' },
+    'ext.standalone.title': { fr: 'Cette fonction demande {nom.suite}', en: 'This feature needs {nom.suite}' },
     'ext.standalone.body': {
-      fr: '« {feature} » fait partie de l’extension « {extension} », disponible quand Grist BI tourne dans Grist Factory Suite. Pour l’ajouter sans rien perdre : dans le panneau de droite de Grist, remplacez l’adresse du widget par celle de Grist Factory Suite. Ne passez pas par la galerie des widgets : elle effacerait les réglages de cette vue. Vos rapports et vos réglages restent tels quels, et vous pourrez revenir à l’adresse de Grist BI à tout moment.',
-      en: '“{feature}” is part of the “{extension}” extension, available when Grist BI runs inside Grist Factory Suite. To add it without losing anything: in Grist’s right panel, replace the widget’s address with the Grist Factory Suite address. Do not use the widget gallery: it would erase this view’s settings. Your reports and settings stay as they are, and you can switch back to the Grist BI address at any time.'
+      fr: '« {feature} » fait partie de l’extension « {extension} », disponible quand Grist BI tourne dans {nom.suite}. Pour l’ajouter sans rien perdre : dans le panneau de droite de Grist, remplacez l’adresse du widget par celle de {nom.suite}. Ne passez pas par la galerie des widgets : elle effacerait les réglages de cette vue. Vos rapports et vos réglages restent tels quels, et vous pourrez revenir à l’adresse de Grist BI à tout moment.',
+      en: '“{feature}” is part of the “{extension}” extension, available when Grist BI runs inside {nom.suite}. To add it without losing anything: in Grist’s right panel, replace the widget’s address with the {nom.suite} address. Do not use the widget gallery: it would erase this view’s settings. Your reports and settings stay as they are, and you can switch back to the Grist BI address at any time.'
     },
     'dialog.error.title': { fr: 'Une erreur est survenue', en: 'Something went wrong' },
     'pages.new.title': { fr: 'Nouvel onglet', en: 'New tab' },

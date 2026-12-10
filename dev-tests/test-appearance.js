@@ -357,7 +357,9 @@ function checkSources(src, strings) {
   });
   ok('i18n : le verrou par un style cite le style ({style}) dans les deux langues', strings['appearance.palette.lockStyle'] && /\{style\}/.test(strings['appearance.palette.lockStyle'].fr) && /\{style\}/.test(strings['appearance.palette.lockStyle'].en));
   ok('i18n : « Automatique » (fr) / « Automatic » (en), jamais « Système » (c\'est Grist qui passe avant)', strings['appearance.theme.system'] && strings['appearance.theme.system'].fr === 'Automatique' && strings['appearance.theme.system'].en === 'Automatic');
-  ok('i18n : « Grist Factory » n\'est pas traduit', strings['appearance.palette.factory'] && strings['appearance.palette.factory'].fr === 'Grist Factory' && strings['appearance.palette.factory'].en === 'Grist Factory');
+  // Depuis la marque blanche (consigne GFS 038) le nom n'est plus écrit en dur : `{nom.marque}` (« Grist Factory » sans le paramètre `marque=0`, voir js/marque-blanche.js et
+  // dev-tests/test-marque-blanche.js), et le même nom dans les deux langues (un nom propre n'est pas traduit).
+  ok('i18n : « Grist Factory » n\'est pas traduit', strings['appearance.palette.factory'] && strings['appearance.palette.factory'].fr === '{nom.marque}' && strings['appearance.palette.factory'].en === '{nom.marque}' && i18n.t('appearance.palette.factory') === 'Grist Factory');
 
   // La feuille de style : les règles du thème « Grist ».
   const rules = parseCssRules(src.css).filter((r) => r.selector.includes('[data-palette="grist"]'));
