@@ -1,6 +1,6 @@
 /*
  * Le dessin du module graphique (js/graphique/) dans un VRAI navigateur, face à celui de Grist BI :
- *  - PARITÉ : les mêmes tuiles (barres, barres horizontales, séries, pile, courbe, aire, lissée, camembert, anneau) dessinées par Grist BI (`GristBI.charts.renderTile`, le harnais de dev-tests/)
+ *  - PARITÉ : les mêmes tuiles (barres, barres horizontales, séries, pile, courbe, aire, lissée, camembert, anneau, nuage de points, bulles) dessinées par Grist BI (`GristBI.charts.renderTile`, le harnais de dev-tests/)
  *    et par `graphique.image()` à la même taille, au même thème, avec le vrai ECharts du dépôt ; les pixels sont comparés (tolérance par canal, part de pixels différents bornée) et les écarts
  *    d'option réellement voulus sont listés ;
  *  - CHARGE : 500 appels de suite à `image()` sur 20 lignes (temps par appel, mémoire du tas avant/après, toiles encore vivantes) ;
@@ -70,7 +70,12 @@ const TUILES = [
   ['courbe lissée par année', { type: 'line', dimension: 'Annee', measure: 'Montant', aggFn: 'avg', lineShape: 'smooth' }],
   ['camembert par région', { type: 'pie', dimension: 'Region', measure: 'Montant', aggFn: 'sum' }],
   ['anneau avec parts par produit', { type: 'pie', dimension: 'Produit', measure: 'Montant', aggFn: 'sum', donut: true, showPct: true }],
+  ['nuage de points, quantité et montant par produit', { type: 'scatter', dimension: 'Produit', measure: 'Quantite', measureY: 'Montant', aggFn: 'sum' }],
+  ['bulles par mois, taille = montant', { type: 'scatter', dimension: 'Mois', measure: 'Quantite', measureY: 'Montant', aggFn: 'avg', measureSize: 'Montant', aggFnSize: 'sum' }],
+  ['bulles par région, une couleur par produit', { type: 'scatter', dimension: 'Region', measure: 'Quantite', measureY: 'Montant', aggFn: 'sum', seriesColumn: 'Produit', measureSize: 'Quantite', aggFnSize: 'count' }],
 ];
+// Les tuiles rejouées avec l'agrégation par DuckDB côté Grist BI : barres, séries, pile, courbe, aire, camembert, puis les bulles à une couleur par produit.
+const TUILES_DUCKDB = [0, 3, 4, 5, 6, 8, 12];
 
 // Ce que la page exécute : tout y vit (le module, ECharts, le harnais de Grist BI).
 const DANS_LA_PAGE = {};
@@ -275,6 +280,10 @@ const ms = (x) => `${x.toFixed(1)} ms`;
         ['barres, une catégorie par ligne (identifiants uniques)', { type: 'bar', dimension: 'Ref', measure: 'Montant', aggFn: 'sum' }],
         ['camembert, une part par ligne (identifiants uniques)', { type: 'pie', dimension: 'Ref', measure: 'Montant', aggFn: 'sum' }],
         ['camembert par région', { type: 'pie', dimension: 'Region', measure: 'Montant', aggFn: 'sum' }],
+        ['nuage de points par client (5 000 points)', { type: 'scatter', dimension: 'Client', measure: 'Quantite', measureY: 'Montant', aggFn: 'sum' }],
+        ['bulles par client, taille = montant (5 000 bulles)', { type: 'scatter', dimension: 'Client', measure: 'Quantite', measureY: 'Montant', aggFn: 'sum', measureSize: 'Montant' }],
+        ['nuage de points, un point par ligne (identifiants uniques)', { type: 'scatter', dimension: 'Ref', measure: 'Quantite', measureY: 'Montant', aggFn: 'sum' }],
+        ['nuage de points, un point par ligne (« aucun », échantillonné)', { type: 'scatter', dimension: 'Ref', measure: 'Quantite', measureY: 'Montant', aggFn: 'none' }],
       ];
       // Une catégorie par ligne : dessinée jusqu'aux plafonds de `SEUILS_VOLUME`, refusée (`volume`) au-delà, vite — c'est ce que la mesure vérifie à 500 000 lignes.
       for (const n of (process.env.TAILLES || '5000,20000,50000,500000').split(',').map(Number)) {
@@ -287,7 +296,7 @@ const ms = (x) => `${x.toFixed(1)} ms`;
     // ramène donc à 5 000 pour que ce chemin reste exercé ; le module reste en JS pur ; les images doivent être les mêmes.
     const grand = await ouvrirHarnais(navigateur, base, N_DUCKDB, erreurs);
     await grand.evaluate(() => window.GristBI.charts.setDuckDbThreshold(5000));
-    await parite(grand, TUILES.filter((_, i) => [0, 3, 4, 5, 6, 8].includes(i)), `${N_DUCKDB} lignes, DuckDB côté Grist BI`, echecs);
+    await parite(grand, TUILES.filter((_, i) => TUILES_DUCKDB.includes(i)), `${N_DUCKDB} lignes, DuckDB côté Grist BI`, echecs);
     await grand.context().close();
     if (erreurs.length) { echecs.push(`erreurs de page : ${erreurs.slice(0, 3).join(' | ')}`); console.error(erreurs.join('\n')); }
   } finally {
