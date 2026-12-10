@@ -9,6 +9,7 @@
   const S = parts.S;
   // Définies dans un fichier chargé plus tard : liaison tardive, résolue à l'appel.
   const flushPendingSave = (...args) => parts.flushPendingSave(...args);
+  const closeAfterFlush = (...args) => parts.closeAfterFlush(...args);
   const openBlankReport = (...args) => parts.openBlankReport(...args);
   const openModelById = (...args) => parts.openModelById(...args);
   const openReportById = (...args) => parts.openReportById(...args);
@@ -52,11 +53,12 @@
     // importe ci-dessus - un module ES est mis en cache par URL, donc les deux `import()` rendent le
     // MÊME singleton `GfsLink` : Grist-BI n'a pas son propre lien avec GFS, contrairement à
     // Publipostage+, jamais un second lien démarré ici), qui câble :
-    //  - `onClose` (006/008) : répond à l'appel « fermer » de GFS. L'autosave de ce widget
+    //  - `onClose` (006/008, 036) : répond à l'appel « fermer » de GFS. L'autosave de ce widget
     //    (scheduleSave/flushPendingSave, plus bas) est TOUJOURS allumée, jamais de brouillon
-    //    distinct - la règle de la 006 se réduit donc systématiquement à son cas du milieu
-    //    (« enregistrement automatique allumé ») : `flushPendingSave()` jusqu'au bout puis `true`,
-    //    sans jamais poser de question.
+    //    distinct - la règle de la 006 se réduit donc à son cas du milieu (« enregistrement
+    //    automatique allumé ») : `closeAfterFlush()` écrit jusqu'au bout puis rend `true`, sans
+    //    poser de question ; seule une écriture que Grist REFUSE encore pose la question
+    //    (Rester / Abandonner, règle 16 point d, consigne 036).
     //  - `onOpen` (007, point 3) : GFS demande d'ouvrir un autre rapport pendant que l'app est déjà
     //    ouverte (double-clic sur un autre fichier, ou « Nouveau ») - `openReportById`/le départ
     //    vierge sont définis plus bas dans ce fichier, mais déjà en portée ici (fonctions
@@ -78,10 +80,7 @@
           if (typeof parts.refreshAppearanceOptions === 'function') parts.refreshAppearanceOptions();
         });
       }
-      GfsLink.onClose(async () => {
-        await flushPendingSave();
-        return true;
-      });
+      GfsLink.onClose(() => closeAfterFlush());
       GfsLink.onOpen(async ({ fichier, type, modele }) => {
         // openReportById/openBlankReport/openModelById (plus bas) appellent déjà flushPendingSave()
         // en premier - pas la peine de le refaire ici.
@@ -592,6 +591,8 @@
 
   const sharedReadOnlyWarning = document.getElementById('shared-readonly-warning');
 
+  const saveErrorWarning = document.getElementById('save-error-warning');
+
   const settingsBtn = document.getElementById('open-settings');
 
   const settingsModal = document.getElementById('settings-modal');
@@ -719,7 +720,7 @@
     radarCompareAverageCheckbox, radarCompareAverageField, radarEntityColumnField, radarEntityColumnSelect,
     radarEntityValueField, radarEntityValueSelect, radarModeField, radarModeSelect, refLineField, refLineSelect,
     refValueField, refValueInput, renderTimeEl, retryConnectBtn, rowCountEl, saveBookmarkBtn, seriesField,
-    seriesLabel, seriesSelect, settingsBtn, settingsCloseBtn, settingsModal, sharedReadOnlyWarning, showPctCheckbox,
+    seriesLabel, seriesSelect, settingsBtn, settingsCloseBtn, settingsModal, saveErrorWarning, sharedReadOnlyWarning, showPctCheckbox,
     showPctField, smallMultiplesCheckbox, smallMultiplesField, sortField, sortSelect, sparklineCheckbox,
     sparklineField, stackField, stackPercentCheckbox, stackPercentField, stackedCheckbox, startColumnField,
     startColumnSelect, store, styleOptionsEl, submitTileBtn, suggestDateHierarchyBtn, tableSelectInput,
