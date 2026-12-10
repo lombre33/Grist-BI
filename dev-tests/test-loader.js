@@ -165,7 +165,7 @@ const refusedWith = (fn, pattern, why) => assert.throws(fn, (e) => e.code === 'L
     // modules.js : des chemins littéraux, une ligne par module permis, des fichiers qui existent
     const modules = stripComments(read('js/modules.js'));
     const entries = Array.from(modules.matchAll(/'([a-z0-9-]+)': \(\) => import\('(\.\.?\/[A-Za-z0-9_./-]+\.m?js)'\)/g)).map((m) => [m[1], m[2]]);
-    assert.deepStrictEqual(entries.map((e) => e[0]), ['kit-ambiance', 'kit-gfs-link', 'kit-dialogs', 'kit-names-update', 'kit-i18n', 'duckdb']);
+    assert.deepStrictEqual(entries.map((e) => e[0]), ['kit-ambiance', 'kit-marque', 'kit-noms', 'kit-gfs-link', 'kit-dialogs', 'kit-names-update', 'kit-i18n', 'duckdb']);
     assert.strictEqual((modules.match(/\bimport\(/g) || []).length, entries.length, 'tous les import() de modules.js sont des chemins littéraux');
     for (const [name, rel] of entries) {
       assert.ok(!/(https?:|\/\/)/.test(rel), name + ' : un chemin du dépôt, jamais une adresse');
