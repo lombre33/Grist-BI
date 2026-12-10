@@ -609,3 +609,48 @@ const find = (list, id) => list.find((p) => p.id === id);
   assert.ok(suggest(tasks, 8).some((s) => s.type === 'kpi' && s.tileData.measure === 'Avancement' && s.tileData.aggFn === 'avg'), 'l\'avancement moyen reste proposé');
   console.log('OK nombre en tête sans rien à additionner — candidatures : nombre par statut, chiffre clé et évolution dans les trois premières, note moyenne gardée ; 4 flux qui additionnent inchangés ; sans durée, tickets compte ; avec un montant, candidatures garde le montant devant ; sans état ou sans clé : rien');
 }
+
+// ---------------------------------------------------------------------------------------------------------------------------------
+// 12. Un lien presque parfait passe devant ce qui a la même note (produits, lot F du suivi, 10/12/2026)
+// ---------------------------------------------------------------------------------------------------------------------------------
+{
+  // Sur `produits` (ventes, marge, prix) la marge suit les ventes à r = 1 : « lien entre ventes et marge » (nuage de points ET barres + courbe) a la
+  // note 1, et la boîte à moustaches de la marge aussi (écart de médianes saturé) : à note égale l'ordre des colonnes décidait. Le lien le plus net
+  // reçoit jusqu'à 0,6 point de SCORE (jamais de note) au-dessus de |r| = 0,8.
+  const produits = table('produits');
+  const top = suggest(produits, 9);
+  const relRank = top.findIndex((s) => (s.type === 'scatter' || s.type === 'combo') && s.tileData.measure === 'Ventes' && s.tileData.measureY === 'Marge');
+  assert.ok(relRank >= 0 && relRank < 3, `le lien entre ventes et marge dans les trois premières (rang ${relRank + 1})`);
+  assert.ok(top.some((s) => s.type === 'box' && s.tileData.measure === 'Marge'), 'la boîte à moustaches de la marge reste proposée');
+
+  // Le bonus est exactement 0,6 x (|r| - 0,8) / 0,2, plafonné, nul à 0,8 et en dessous : formule ÉCRITE ICI, jamais lue dans le module. Même table,
+  // même colonnes, seul le bruit change : le score d'un lien ne dépend alors que de sa note (4 x (note - 0,4), écart de 4 comme le module) et de son bonus.
+  // (Le module arrondit le score à 2 décimales, la note à 3 et r à 4 : d'où la marge de 0,012 ; le bonus le plus petit qu'on distingue de 0 dépasse 0,1.)
+  const clamp = (x) => Math.max(0, Math.min(1, x));
+  const bonusOf = (r) => 0.6 * clamp((Math.abs(r) - 0.8) / 0.2);
+  const linked = (noise) => Array.from({ length: 12 }, (_, i) => { const v = 100 * (i + 1); return { id: i + 1, Produit: 'P' + (i + 1), Ventes: v, Marge: Math.round(0.3 * v + noise * (((i * 37) % 11) - 5) * 10), Stock: 50 + ((i * 29) % 17) }; });
+  const relationOf = (rows, type) => suggest({ rows, info: {} }, 60).find((s) => s.type === type && s.facts && s.facts.r !== undefined);
+  const NOISES = [0.2, 1, 1.5, 2, 3, 4]; // r = 0,998 ; 0,956 ; 0,911 ; 0,860 ; 0,759 ; 0,671
+  ['scatter', 'combo'].forEach((type) => {
+    const found = NOISES.map((noise) => relationOf(linked(noise), type));
+    assert.ok(found.every(Boolean), `${type} proposé à tous les niveaux de bruit`);
+    const rs = found.map((s) => Math.abs(s.facts.r));
+    assert.ok(rs.every((r, i) => i === 0 || r < rs[i - 1]), `${type} : le lien s'affaiblit avec le bruit (${rs.map((r) => r.toFixed(3)).join(', ')})`);
+    assert.ok(rs[0] > 0.99 && rs.some((r) => r > 0.8 && r < 0.95) && rs.some((r) => r < 0.8), `${type} : des liens de part et d'autre de 0,8`);
+    // Ce qui reste quand on retire la note et le bonus (l'a priori du type, le nom des colonnes) est le MÊME à tous les niveaux.
+    const offsets = found.map((s, i) => s.score - 4 * (s.interest - 0.4) - bonusOf(s.facts.r));
+    offsets.forEach((o, i) => assert.ok(Math.abs(o - offsets[0]) < 0.012, `${type} r = ${rs[i].toFixed(3)} : score = a priori + 4 x (note - 0,4) + bonus (écart ${o - offsets[0]})`));
+    // La note d'un lien n'est jamais touchée : c'est |r|.
+    found.forEach((s) => assert.ok(Math.abs(s.interest - Math.abs(s.facts.r)) < 0.001, `${type} : la note d'un lien est |r|`));
+    // Et le bonus existe bien (sans lui les écarts de score ne seraient que 4 x l'écart de note).
+    assert.ok(found[0].score - found[4].score > 4 * (found[0].interest - found[4].interest) + 0.3, `${type} : un lien presque parfait gagne plus que sa note`);
+  });
+  // Sur tout le corpus : la note d'un lien (nuage de points, barres + courbe) reste |r|, que le bonus s'applique ou non.
+  let linkNotes = 0;
+  tables.forEach((tbl) => suggest(tbl, 60).filter((s) => (s.type === 'scatter' || s.type === 'combo') && s.facts && s.facts.r !== undefined && s.tileData.comboMode !== 'pareto').forEach((s) => {
+    linkNotes += 1;
+    assert.ok(Math.abs(s.interest - Math.abs(s.facts.r)) < 0.001, `${tbl.name} ${s.type} : la note d'un lien est |r|`);
+  }));
+  assert.ok(linkNotes >= 6, `assez de liens dans le corpus pour comparer (${linkNotes})`);
+  console.log(`OK lien net devant — produits : lien ventes/marge au rang ${relRank + 1}, boîte de la marge gardée ; score = a priori + 4 x (note - 0,4) + 0,6 x (|r| - 0,8)/0,2 sur 6 niveaux de bruit (nuage et barres + courbe), la note reste |r| sur ${linkNotes} liens du corpus`);
+}
