@@ -80,6 +80,24 @@
     'tileForm.columns.pending': { fr: '{column} (relie la table « {table} »)', en: '{column} (links table “{table}”)' },
     'filters.column.ariaLinked': { fr: '{name}, colonne de type {kind}, relie la table « {table} »', en: '{name}, {kind} column, links table “{table}”' },
     'joins.pick.hint': { fr: 'Relie la table « {table} » à celle-ci', en: 'Links table “{table}” to this one' },
+    'joins.pick.hintChildren': {
+      fr: 'Résume, pour chaque ligne, les lignes de « {table} » qui la visent',
+      en: 'Summarizes, for each row, the rows of “{table}” that point to it',
+    },
+    'joins.viaChildren': { fr: 'lignes liées par {column}', en: 'rows linked by {column}' },
+    'joins.agg.count': { fr: 'nombre de lignes', en: 'number of rows' },
+    'joins.agg.sum': { fr: '{column} (somme)', en: '{column} (sum)' },
+    'joins.agg.average': { fr: '{column} (moyenne)', en: '{column} (average)' },
+    'joins.agg.min': { fr: '{column} (min)', en: '{column} (min)' },
+    'joins.agg.max': { fr: '{column} (max)', en: '{column} (max)' },
+    'joins.fullMeasures': {
+      fr: 'Ce résumé ne peut pas être ajouté : {max} résumés au plus par table liée.',
+      en: 'This summary cannot be added: at most {max} summaries per linked table.',
+    },
+    'joins.pick.doneChildren': {
+      fr: 'Lignes de « {tables} » résumées pour chaque ligne, toutes les lignes de la table comprises : les filtres du tableau de bord ne s\'y appliquent pas. Pour retirer le résumé : menu des données, en haut, rubrique « Tables liées ».',
+      en: 'Rows of “{tables}” summarized for each row, counting every row of that table: the dashboard filters do not apply to them. To remove the summary: data menu at the top, “Linked tables”.',
+    },
     'joins.pick.done': {
       fr: 'Table « {tables} » reliée. Pour la délier : menu des données, en haut, rubrique « Tables liées ».',
       en: 'Table “{tables}” linked. To unlink it: data menu at the top, “Linked tables”.',
@@ -106,7 +124,6 @@
     'bookmarks.exportPdf': { fr: 'Exporter en PDF', en: 'Export to PDF' },
     'bookmarks.exportPptx': { fr: 'Exporter en PPTX', en: 'Export to PPTX' },
     'export.none': { fr: 'Aucune tuile à exporter.', en: 'No tile to export.' },
-    'export.soon': { fr: 'bientôt disponible', en: 'coming soon' },
     'export.failed': { fr: "Échec de l'export Excel — voir la console (F12).", en: 'Excel export failed — see the console (F12).' },
     // Classeur Excel (js/export.js) : par page, une feuille « tableau de bord » (une image par tuile, à sa place) et une feuille de données (un tableau Excel par tuile).
     'export.xlsx.subtitle': { fr: 'Exporté le {date} · {rows} {rows|ligne|lignes} de données', en: 'Exported on {date} · {rows} data {rows|row|rows}' },
