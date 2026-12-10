@@ -234,11 +234,12 @@ const GLOBAL_NEVER = [
 // déterministes, donc ces nombres se reproduisent à l'identique ; un essai échoue si une table descend de plus d'un point (ou de 5 points de couverture)
 // sous sa base. Quand une amélioration FAIT monter une table, relever sa base ici (l'essai le dit) : le score ne doit jamais redescendre en silence.
 // Relevée le 10/12/2026 pour candidatures (le nombre de candidatures passe en première mesure : 88,4 -> 91,2, couverture 67 % -> 83 %).
+// Relevée le 10/12/2026 pour produits (un lien presque parfait gagne jusqu'à 0,6 point de score : 88,4 -> 96,7).
 const BASELINE = {
   rh: { score: 95.9, coverage: 1 }, notes: { score: 93.4, coverage: 1 }, tickets: { score: 92.5, coverage: 1 }, compta: { score: 92.5, coverage: 1 },
   projet: { score: 96.7, coverage: 1 }, enquete: { score: 93.4, coverage: 1 }, crm: { score: 96.7, coverage: 1 }, large: { score: 96.7, coverage: 1 },
   contacts: { score: 96.7, coverage: 1 }, commandes: { score: 92.5, coverage: 1 }, ventes: { score: 90.1, coverage: 0.8 }, resultat: { score: 96.7, coverage: 1 },
-  parcours: { score: 92.5, coverage: 0.75 }, produits: { score: 88.4, coverage: 1 }, activite: { score: 93.4, coverage: 0.8 }, objectifs: { score: 100, coverage: 1 },
+  parcours: { score: 92.5, coverage: 0.75 }, produits: { score: 96.7, coverage: 1 }, activite: { score: 93.4, coverage: 0.8 }, objectifs: { score: 100, coverage: 1 },
   organisation: { score: 88.4, coverage: 1 }, support: { score: 96.7, coverage: 1 }, boutique: { score: 84.8, coverage: 0.83 },
   candidatures: { score: 91.2, coverage: 0.83 }
 };

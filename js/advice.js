@@ -997,6 +997,7 @@
         } else {
           facts = { r: corr.r, n: corr.n };
           note = insights.interest.relation(corr);
+          c.score += insights.interest.relationBonus(corr);
           const vars = { measure, measureY: td.measureY, r: insights.formatCorrelation(corr.r, ctx.lang) };
           insight = { key: corr.r >= 0.5 ? 'advice.insight.scatterUp' : (corr.r <= -0.5 ? 'advice.insight.scatterDown' : 'advice.insight.scatterWeak'), vars };
         }
@@ -1012,7 +1013,7 @@
         }
       } else if (types.handles(c)) {
         const typed = types.annotate(c, ctx, typeCore);
-        if (typed) { facts = typed.facts; note = typed.note; insight = typed.insight; }
+        if (typed) { facts = typed.facts; note = typed.note; insight = typed.insight; if (typed.bonus) c.score += typed.bonus; }
       } else if (c.type === 'radar') {
         const axes = td.radarAxisMode === 'columns' ? (td.radarAxes || []) : [];
         const means = axes.map((col) => ({ dimension: col, value: data.aggregateSingle(ctx.insightRows, col, 'avg') }));
