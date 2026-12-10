@@ -18,9 +18,6 @@
  * Chaque bloc a été vu ÉCHOUER sur une version fautive (voir la note « mutations » de HYPOTHESES.md, niveau 2c).
  */
 'use strict';
-const assert = require('assert');
-const fs = require('fs');
-const path = require('path');
 const advice = require('../js/advice.js');
 const insights = require('../js/advice-insights.js');
 const types = require('../js/advice-types.js');
@@ -29,16 +26,12 @@ const gridTypes = require('../js/advice-types-grid.js');
 const welcome = require('../js/welcome.js');
 const i18n = require('../js/i18n.js');
 const corpus = require('./lib/advice-corpus.js');
+const { setup, quantile, assertCitedKeysTranslated, assertPreviewUnit, assertDeterministic, assertFactsFinite, assertTypeFilePure } = require('./lib/advice-helpers.js');
+const { assert, fs, path, assertScriptOrder } = require('./lib/shared.js');
 
-const tables = corpus.build();
-const table = (name) => tables.find((t) => t.name === name);
+const { tables, table, suggest } = setup(advice);
 const NEW_TYPES = ['calendar', 'gantt', 'heatmap', 'sunburst', 'progress'];
 const isNew = (s) => NEW_TYPES.indexOf(s.type) !== -1 || (s.type === 'kpi' && !!s.tileData.targetColumn);
-const suggest = (rowsOrTable, opts) => {
-  const t = Array.isArray(rowsOrTable) ? { rows: rowsOrTable, info: {} } : rowsOrTable;
-  advice.setColumnInfo(t.info || {});
-  return advice.suggestTiles(t.rows, undefined, Object.assign({ limit: 40, lang: 'fr', columnInfo: t.info || {} }, opts || {}));
-};
 const of = (list, type) => list.filter((s) => s.type === type);
 const goalKpi = (list) => list.filter((s) => s.type === 'kpi' && s.tileData.targetColumn);
 const plainKpi = (list) => list.filter((s) => s.type === 'kpi' && !s.tileData.targetColumn);
@@ -49,7 +42,6 @@ const near = (a, b, eps, label) => assert.ok(Math.abs(a - b) <= eps, `${label} :
 const utcDay = (iso) => Date.UTC(+iso.slice(0, 4), +iso.slice(5, 7) - 1, +iso.slice(8, 10)) / 86400000;
 const isoOfDay = (n) => new Date(n * 86400000).toISOString().slice(0, 10);
 const weekdayOf = (iso) => new Date(iso + 'T00:00:00Z').getUTCDay(); // 0 = dimanche
-const quantile = (xs, q) => { const s = xs.slice().sort((a, b) => a - b); const pos = (s.length - 1) * q; const lo = Math.floor(pos); const hi = Math.ceil(pos); return s[lo] + (s[hi] - s[lo]) * (pos - lo); };
 const sumBy = (rows, key, valueOf) => { const m = new Map(); rows.forEach((r) => { const k = String(r[key]); m.set(k, (m.get(k) || 0) + valueOf(r)); }); return m; };
 const FR_DAYS = ['dimanche', 'lundi', 'mardi', 'mercredi', 'jeudi', 'vendredi', 'samedi'];
 const EN_DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
@@ -368,7 +360,7 @@ const withDate = (rows) => ({ rows, info: DATE_INFO });
   tables.forEach((t) => ['fr', 'en'].forEach((lang) => suggest(t, { lang }).filter(isNew).forEach((s) => {
     const text = resolve(s, lang);
     assert.ok(text && !/[{}]/.test(text) && !/undefined|NaN|null|Infinity/.test(text), `${t.name} / ${s.type} (${lang}) : phrase mal résolue « ${text} »`);
-    if (s.facts) Object.keys(s.facts).forEach((key) => { if (typeof s.facts[key] === 'number') assert.ok(Number.isFinite(s.facts[key]), `${t.name} / ${s.type} : ${key} fini`); });
+    assertFactsFinite(s, t);
     keys.add(s.insightKey || s.reasonKey);
     if (lang === 'fr') checked++;
   })));
@@ -378,19 +370,7 @@ const withDate = (rows) => ({ rows, info: DATE_INFO });
   const vars = { dimension: 'Date', best: 'mardi', pct: 26, worst: 'dimanche', pct2: 0, start: 'Debut', end: 'Fin', n: 40, days: 323, name: 'Tâche 24', d: 289, k: 5,
     row: 'Incident', col: 'Delta', lift: '2,0', top: 'Nord', child: 'Lille', low: 'Anne', high: 'Hugo', behind: 3, measure: 'Montant', goal: '1 200', target: 'Objectif',
     columnDimension: 'Equipe', levels: 'Region › Departement' };
-  const sources = ['advice-types-time.js', 'advice-types-grid.js'].map((f) => fs.readFileSync(path.join(__dirname, '..', 'js', f), 'utf8')).join('\n');
-  const cited = new Set((sources.match(/'advice\.(insight|reason|title)\.[A-Za-z]+'/g) || []).map((x) => x.slice(1, -1)));
-  assert.ok(cited.size >= 15, `${cited.size} clés citées`);
-  cited.forEach((key) => {
-    assert.ok(i18n.STRINGS[key] && i18n.STRINGS[key].fr && i18n.STRINGS[key].en, `traduction fr ET en : ${key}`);
-    ['fr', 'en'].forEach((lang) => { i18n.setLang(lang); const text = i18n.t(key, vars); assert.ok(!/[{}]/.test(text), `${key} (${lang}) : variable non résolue dans « ${text} »`); });
-  });
-  i18n.setLang('fr');
-  (sources.match(/'tileTitle\.[A-Za-z]+'/g) || []).forEach((x) => assert.ok(i18n.STRINGS[x.slice(1, -1)], `titre de tuile : ${x}`));
-  ['rhythm', 'schedule', 'structure', 'goal'].forEach((intent) => {
-    assert.strictEqual(advice.INTENT_KEYS[intent], 'advice.intent.' + intent);
-    assert.ok(i18n.STRINGS['advice.intent.' + intent].fr && i18n.STRINGS['advice.intent.' + intent].en);
-  });
+  const cited = assertCitedKeysTranslated({ files: ['advice-types-time.js', 'advice-types-grid.js'], minKeys: 15, vars, intents: ['rhythm', 'schedule', 'structure', 'goal'], i18n, advice });
   assert.strictEqual(advice.INTENT_KEYS.cross, 'advice.intent.cross', 'la carte de chaleur garde l\'intention du tableau croisé');
   console.log(`OK phrases — ${checked} suggestions du corpus et ${cited.size} clés résolues en français et en anglais, sans variable orpheline ni NaN, jours nommés dans la langue`);
 }
@@ -441,18 +421,12 @@ const withDate = (rows) => ({ rows, info: DATE_INFO });
 // 5. Miniatures
 // ---------------------------------------------------------------------------------------------------------------------------------
 {
-  const unit = (pv, kind) => {
-    const numbers = [];
-    (function walk(v) { if (typeof v === 'number') numbers.push(v); else if (v && typeof v === 'object') Object.keys(v).forEach((x) => walk(v[x])); })(pv);
-    assert.ok(numbers.length > 0, `${kind} : des valeurs à dessiner`);
-    numbers.forEach((n) => assert.ok(Number.isFinite(n) && n >= -1e-9 && n <= 1 + 1e-9, `${kind} : valeur hors de [0 ; 1] : ${n}`));
-  };
   const preview = (name, type, kind) => {
     const t = table(name);
     const s = of(suggest(t), type)[0];
     const pv = advice.previewFor(s.tileData, t.rows);
     assert.ok(pv && pv.kind === kind, `${type} : miniature ${kind} (${pv && pv.kind})`);
-    unit(pv, kind);
+    assertPreviewUnit(pv, kind);
     const svg = welcome.previewSvg(pv, { lang: 'fr' });
     assert.ok(svg.startsWith('<svg') && !/NaN|undefined|Infinity/.test(svg), `${kind} : SVG sain`);
     return pv;
@@ -529,28 +503,11 @@ const withDate = (rows) => ({ rows, info: DATE_INFO });
   assert.strictEqual(gridTypes.previewFor({ type: 'heatmap', dimension: 'Absente', columnDimension: 'Aussi', measure: 'x', aggFn: 'count' }, rows, { sampleOf: (r) => r }), null, 'colonnes absentes');
 
   // Déterministe : mêmes entrées, mêmes suggestions, même ordre.
-  const a = suggest(table('objectifs')).map((s) => s.type + s.tileData.dimension + s.score).join('|');
-  const b = suggest(table('objectifs')).map((s) => s.type + s.tileData.dimension + s.score).join('|');
-  assert.strictEqual(a, b, 'déterministe');
+  assertDeterministic(suggest, table('objectifs'));
 
   // Hygiène des deux fichiers : aucun accès au navigateur, aucune horloge, aucun import circulaire, aucun texte en dur, moins de 600 lignes.
-  ['advice-types-time.js', 'advice-types-grid.js'].forEach((file) => {
-    const source = fs.readFileSync(path.join(__dirname, '..', 'js', file), 'utf8');
-    const code = source.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, '');
-    assert.ok(!/require\(['"]\.\/advice\.js['"]\)/.test(code) && !/require\(['"]\.\/advice-types\.js['"]\)/.test(code) && !/GristBI\.advice\b(?!Types|Insights)/.test(code), `${file} : pas d'import circulaire`);
-    ['document', 'window', 'localStorage', 'fetch(', 'eval(', 'Function(', 'Math.random', 'Date.now', 'new Date'].forEach((w) => assert.ok(!code.includes(w), `${file} : jamais ${w}`));
-    const strings = (code.match(/'[^'\n]*'/g) || []).map((x) => x.slice(1, -1)).filter((x) => /[A-Za-zÀ-ÿ]{4,} [A-Za-zÀ-ÿ]{3,}/.test(x));
-    assert.deepStrictEqual(strings.filter((x) => !/^(advice|tileTitle)\./.test(x) && !/^[a-z-]+$/.test(x)), [], `${file} : aucun texte lisible en dur, que des clés i18n`);
-    assert.ok(source.split('\n').length < 600, `${file} : moins de 600 lignes`);
-  });
-  const indexHtml = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
-  const harness = fs.readFileSync(path.join(__dirname, 'harness.html'), 'utf8');
-  const order = (html, prefix) => ['advice-names.js', 'advice-insights.js', 'advice-types-time.js', 'advice-types-grid.js', 'advice-types.js', 'advice.js'].map((n) => html.indexOf(`<script src="${prefix}js/${n}"></script>`));
-  [[indexHtml, ''], [harness, '../']].forEach(([html, prefix]) => {
-    const at = order(html, prefix);
-    assert.ok(at.every((x) => x > 0), `les six scripts sont chargés (${prefix || 'index'}) : ${at}`);
-    assert.deepStrictEqual(at.slice().sort((x, y) => x - y), at, 'ordre de chargement : noms, insights, temps, grille, types, advice');
-  });
+  ['advice-types-time.js', 'advice-types-grid.js'].forEach(assertTypeFilePure);
+  assertScriptOrder(['advice-names.js', 'advice-insights.js', 'advice-types-time.js', 'advice-types-grid.js', 'advice-types.js', 'advice.js'], 'ordre de chargement : noms, insights, temps, grille, types, advice');
   console.log(`OK robustesse — cellules vides, dates illisibles, 300 000 lignes en ${elapsed} ms, générateurs isolés, déterministe, fichiers purs sans texte en dur`);
 }
 

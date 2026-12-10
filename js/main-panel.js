@@ -24,22 +24,16 @@
     tileTitleInput, tileTypeSelect, trendDimensionSelect, typeGridEl, typeLineNameEl, updateFormFieldsForType,
     updateNumberFormatUI, valueLabelsCheckbox, warnPctInput, welcomeAddBtn, wordCloudSplitCheckbox, workspaceEl,
     workspaceMainEl, clearFormColumns, fillCombobox, formRows, refreshFormColumns, tableInput, tableNoteEl,
-    updateTableFieldVisibility
+    updateTableFieldVisibility, writeTableNote, fillCommonFields
   } = parts;
   // Définies dans un fichier chargé plus tard (les suggestions : js/main-suggest.js, juste après celui-ci) : liaison tardive, résolue à l'appel.
-  const buildTileElement = (...args) => parts.buildTileElement(...args);
-  const setMode = (...args) => parts.setMode(...args);
-  const ensureTableRows = (...args) => parts.ensureTableRows(...args);
-  const hideColumnResults = (...args) => parts.hideColumnResults(...args);
-  const hideCompletion = (...args) => parts.hideCompletion(...args);
-  const hideJoin = (...args) => parts.hideJoin(...args);
-  const hidePages = (...args) => parts.hidePages(...args);
-  const loadColumnTables = (...args) => parts.loadColumnTables(...args);
-  const renderColumnHelper = (...args) => parts.renderColumnHelper(...args);
-  const renderCompletion = (...args) => parts.renderCompletion(...args);
-  const renderJoin = (...args) => parts.renderJoin(...args);
-  const renderPages = (...args) => parts.renderPages(...args);
-  const resetColumnTable = (...args) => parts.resetColumnTable(...args);
+  const {
+    buildTileElement, setMode, ensureTableRows, hideColumnResults, hideCompletion, hideJoin, hidePages,
+    loadColumnTables, renderColumnHelper, renderCompletion, renderJoin, renderPages, resetColumnTable
+  } = parts.late(
+    'buildTileElement', 'setMode', 'ensureTableRows', 'hideColumnResults', 'hideCompletion', 'hideJoin', 'hidePages',
+    'loadColumnTables', 'renderColumnHelper', 'renderCompletion', 'renderJoin', 'renderPages', 'resetColumnTable'
+  );
   Object.assign(parts, {
     closeTilePanel, flashTile, openTilePanel, refreshTableField, refreshTilePanelTexts, schedulePreview, updateAdvancedVisibility, updatePanelTexts
   });
@@ -134,14 +128,7 @@
 
   // Ce que dit le champ de la table choisie : lecture en cours, illisible, ou la portée de la tuile (ses filtres sont ceux de SA table).
   function updateTableNote() {
-    const table = S.formTable;
-    let key = '';
-    if (table) {
-      const status = GristBI.data.tableRowsStatus(store.getState(), table);
-      key = status === 'failed' ? 'tileTable.failed' : (status === 'loading' ? 'tileForm.table.loading' : 'tileForm.table.other');
-    }
-    tableNoteEl.hidden = !key;
-    tableNoteEl.textContent = key ? t(key, { table }) : '';
+    writeTableNote(tableNoteEl, S.formTable, { failed: 'tileTable.failed', loading: 'tileForm.table.loading', scope: 'tileForm.table.other' });
   }
 
   // Un seul changement à la fois compte : le dernier (une lecture lente d'une table abandonnée n'écrit rien dans le formulaire).
@@ -233,22 +220,11 @@
     const typeDefaults = GristBI.advice ? GristBI.advice.defaultsForType(type, rows, availableColumns(rows)) : null;
     if (typeDefaults) {
       if (typeDefaults.dimension) dimensionSelect.value = typeDefaults.dimension;
-      columnDimensionSelect.value = typeDefaults.columnDimension || '';
-      startColumnSelect.value = typeDefaults.startColumn || '';
-      endColumnSelect.value = typeDefaults.endColumn || '';
-      seriesSelect.value = typeDefaults.seriesColumn || '';
-      measureYSelect.value = typeDefaults.measureY || '';
-      comboModeSelect.value = typeDefaults.comboMode === 'pareto' ? 'pareto' : 'measure';
+      fillCommonFields(typeDefaults);
       if (typeDefaults.drillDimensions) setDrillLevels(typeDefaults.drillDimensions);
       if (Number.isFinite(typeDefaults.gaugeMin)) gaugeMinInput.value = typeDefaults.gaugeMin;
       if (Number.isFinite(typeDefaults.gaugeMax)) gaugeMaxInput.value = typeDefaults.gaugeMax;
-      radarModeSelect.value = typeDefaults.radarAxisMode === 'columns' ? 'columns' : 'dimension';
       if (typeDefaults.radarAxisMode === 'columns') setRadarAxes(typeDefaults.radarAxes);
-      wordCloudSplitCheckbox.checked = !!typeDefaults.wordCloudSplit;
-      sortSelect.value = typeDefaults.sortMode || '';
-      horizontalCheckbox.checked = !!typeDefaults.horizontal;
-      areaCheckbox.checked = !!typeDefaults.areaFill;
-      stackedCheckbox.checked = !!typeDefaults.stacked;
       donutCheckbox.checked = !!typeDefaults.donut;
       showPctCheckbox.checked = !!typeDefaults.showPct;
       if (typeDefaults.columns) setColumnsPicker(typeDefaults.columns);

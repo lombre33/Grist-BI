@@ -9,29 +9,15 @@
  * Ce qui ne se joue QUE dans un navigateur (un vrai clic sur un résumé, la liste « Tables liées », le cadre isolé) : `dev-tests/test-browser.js`, pas 13.
  */
 'use strict';
-const assert = require('assert');
-const vm = require('vm');
-const fs = require('fs');
-const path = require('path');
 const Module = require('module');
 const i18n = require('../js/i18n.js');
 const { read, readMain, plain, loadApiWithFakeConfigTable } = require('./lib/helpers.js');
+const { assertPureFile, assert, fs, path, vm, createChecks, loadModule } = require('./lib/shared.js');
 const stateModule = require('../js/state.js');
 
-let checks = 0;
-const ok = (cond, msg) => { checks += 1; assert.ok(cond, msg); };
-const eq = (a, b, msg) => { checks += 1; assert.deepStrictEqual(plain(a), plain(b), msg); };
+const check = createChecks({ normalize: plain });
+const { ok, eq } = check;
 
-// Charge un module du dépôt (UMD) avec un texte éventuellement modifié : `require` y reste relatif au fichier (data.js lit data-tiles.js).
-function loadModule(file, transform) {
-  const full = path.join(__dirname, '..', 'js', file);
-  const source = transform ? transform(fs.readFileSync(full, 'utf8')) : fs.readFileSync(full, 'utf8');
-  const m = new Module(full, null);
-  m.filename = full;
-  m.paths = Module._nodeModulePaths(path.dirname(full));
-  m._compile(source, full);
-  return m.exports;
-}
 function loadGraph(source) {
   const sandbox = { module: { exports: {} }, console };
   vm.runInNewContext(source, sandbox);
@@ -218,7 +204,7 @@ function graphChecks(g) {
 }
 const graphSource = read('js', 'table-graph.js');
 graphChecks(require('../js/table-graph.js'));
-console.log(`OK résumés — routes inverses, résumés possibles, alias stables, choix et retour en arrière, nettoyage de la configuration (${checks} vérifications)`);
+console.log(`OK résumés — routes inverses, résumés possibles, alias stables, choix et retour en arrière, nettoyage de la configuration (${check.count} vérifications)`);
 
 // ---- 2. Versions FAUTIVES de js/table-graph.js ----------------------------------------------------------------------------------------------
 const GRAPH_MUTANTS = [
@@ -326,7 +312,7 @@ function dataChecks(d) {
     const got = row(p.id)[colId(m)];
     const want = oracle(p, kids, m.fn, m.column);
     assert.ok(Object.is(got, want) || got === want, `client ${p.id} ${colId(m)} : ${got} au lieu de ${want}`);
-    checks += 1;
+    check.tick();
   }));
   // Rien n'est compté deux fois : les commandes sans client, avec une clé vide ou orpheline n'entrent chez personne.
   eq(out.reduce((s, r) => s + r['Commandes.COUNT(*)'], 0), 6, 'le total des comptes = les commandes qui visent un client (10 - clé 9, null, vide, 0)');
@@ -408,7 +394,7 @@ function loadData(transform) {
   }
 }
 dataChecks(loadData());
-console.log(`OK résumés — le calcul : une ligne par client, 0 contre vide, clés et cellules qui trompent, jointures cumulées, table illisible ou colonne disparue (${checks} vérifications)`);
+console.log(`OK résumés — le calcul : une ligne par client, 0 contre vide, clés et cellules qui trompent, jointures cumulées, table illisible ou colonne disparue (${check.count} vérifications)`);
 
 // ---- 4. Versions FAUTIVES de js/data-joins.js -------------------------------------------------------------------------------------------------------
 const DATA_MUTANTS = [
@@ -517,11 +503,8 @@ const configDone = (async () => {
   i18n.setLang('fr');
 
   // Le module reste pur et court (même règle que le lot 1a).
-  const code = graphSource.replace(/\/\*[\s\S]*?\*\//g, '').split('\n').filter((l) => !/^\s*\/\//.test(l)).map((l) => l.replace(/\s\/\/.*$/, '')).join('\n');
-  ['document', 'window', 'grist.', 'localStorage', 'Date.now', 'new Date', 'Math.random', 'eval(', 'new Function', 'innerHTML', 'fetch('].forEach((bad) => assert.ok(code.indexOf(bad) === -1, `js/table-graph.js est pur : « ${bad} »`));
-  assert.ok(!/[àâçéèêëîïôûùü]/i.test(code), 'aucune lettre accentuée hors des commentaires');
-  assert.ok(graphSource.split('\n').length <= 600, 'au plus 600 lignes');
+  assertPureFile('table-graph.js');
   console.log('OK câblage — listes de colonnes, jointure posée ou défaite, phrase de la limite, liste « Tables liées », textes fr/en, fichier pur');
 }
 
-configDone.then(() => console.log(`\nOK — résumés des lignes liées (lot 4a) : tous les essais passent (${checks} vérifications)`));
+configDone.then(() => console.log(`\nOK — résumés des lignes liées (lot 4a) : tous les essais passent (${check.count} vérifications)`));

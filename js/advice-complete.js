@@ -68,8 +68,7 @@
   const CANDIDATE_LIMIT = 80;
   const DEFAULT_LIMIT = 3;
 
-  const isObject = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
-  const text = (v) => (typeof v === 'string' && v !== '' ? v : '');
+  const { isObject, text } = advice; // les deux contrôles de forme communs aux modules d'assistance (js/advice.js)
   // `Date.Mois` se lit sur la colonne `Date` : la dérivation (js/data.js:deriveDateHierarchyColumns) n'est pas une colonne de plus.
   const baseOf = (id) => { const i = id.indexOf('.'); return i > 0 ? id.slice(0, i) : id; };
 
@@ -247,5 +246,5 @@
     return { items, missing, unused, covered };
   }
 
-  return { complete, questionKeys, isAsked, intentsOfTile, columnsOfTile, readsColumn, meaningfulColumns, intentsOfSuggestion, GAP_KEYS, NEW_COLUMN_KEY, GAP_BONUS, NEW_COLUMN_BONUS, DULL_INTEREST, MIN_SCORE, MIN_SCORE_COLUMN };
+  return { isObject, text, complete, questionKeys, isAsked, intentsOfTile, columnsOfTile, readsColumn, meaningfulColumns, intentsOfSuggestion, GAP_KEYS, NEW_COLUMN_KEY, GAP_BONUS, NEW_COLUMN_BONUS, DULL_INTEREST, MIN_SCORE, MIN_SCORE_COLUMN };
 });

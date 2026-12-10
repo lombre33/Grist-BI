@@ -18,9 +18,7 @@
     tilePagesLiveEl, tilePanel, tilePanelCloseBtn, typeGridEl
   } = parts;
   // Définies dans un fichier chargé plus tard, ou plus bas dans js/main-panel.js : liaison tardive, résolue à l'appel.
-  const flashTile = (...args) => parts.flashTile(...args);
-  const linkTable = (...args) => parts.linkTable(...args);
-  const suggestionTable = (...args) => parts.suggestionTable(...args);
+  const { flashTile, linkTable, suggestionTable } = parts.late('flashTile', 'linkTable', 'suggestionTable');
   Object.assign(parts, {
     hideColumnResults, hideCompletion, hideJoin, hidePages, loadColumnTables, renderColumnHelper, renderCompletion,
     renderJoin, renderPages, resetColumnTable, welcomeOtherTables

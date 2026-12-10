@@ -35,16 +35,15 @@
     wordCloudSplitField
   } = parts;
   // Définies dans un fichier chargé plus tard : liaison tardive, résolue à l'appel.
-  const closeTilePanel = (...args) => parts.closeTilePanel(...args);
-  const ensureTableRows = (...args) => parts.ensureTableRows(...args);
-  const flashTile = (...args) => parts.flashTile(...args);
-  const joinColumn = (...args) => parts.joinColumn(...args);
-  const openTilePanel = (...args) => parts.openTilePanel(...args);
-  const schedulePreview = (...args) => parts.schedulePreview(...args);
-  const updateAdvancedVisibility = (...args) => parts.updateAdvancedVisibility(...args);
-  const updatePanelTexts = (...args) => parts.updatePanelTexts(...args);
+  const {
+    closeTilePanel, ensureTableRows, flashTile, joinColumn, openTilePanel, schedulePreview, updateAdvancedVisibility,
+    updatePanelTexts
+  } = parts.late(
+    'closeTilePanel', 'ensureTableRows', 'flashTile', 'joinColumn', 'openTilePanel', 'schedulePreview',
+    'updateAdvancedVisibility', 'updatePanelTexts'
+  );
   Object.assign(parts, {
-    bindFormSubmit, clearFormErrors, readTileForm, setDrillLevels, setRadarAxes, showFormErrors, startEditTile,
+    bindFormSubmit, clearFormErrors, fillCommonFields, readTileForm, setDrillLevels, setRadarAxes, showFormErrors, startEditTile,
     stopEditTile, updateFormFieldsForType, updateTableFieldVisibility
   });
 
@@ -279,19 +278,31 @@
     fillEditForm(tile);
   }
 
+  // Les champs que « les valeurs par défaut d'un type » (js/main-panel.js:applyTypeDefaults) et « modifier une tuile » (fillEditForm) posent de la
+  // même façon : `source` est un jeu de valeurs par défaut ou une tuile, les deux portent les mêmes noms de champ.
+  function fillCommonFields(source) {
+    columnDimensionSelect.value = source.columnDimension || '';
+    startColumnSelect.value = source.startColumn || '';
+    endColumnSelect.value = source.endColumn || '';
+    seriesSelect.value = source.seriesColumn || '';
+    measureYSelect.value = source.measureY || '';
+    comboModeSelect.value = source.comboMode === 'pareto' ? 'pareto' : 'measure';
+    radarModeSelect.value = source.radarAxisMode === 'columns' ? 'columns' : 'dimension';
+    wordCloudSplitCheckbox.checked = !!source.wordCloudSplit;
+    sortSelect.value = source.sortMode || '';
+    horizontalCheckbox.checked = !!source.horizontal;
+    areaCheckbox.checked = !!source.areaFill;
+    stackedCheckbox.checked = !!source.stacked;
+  }
+
   function fillEditForm(tile) {
     S.editingTileId = tile.id;
     tileTypeSelect.value = tile.type;
     if (tile.dimension) dimensionSelect.value = tile.dimension;
     setDrillLevels(tileDrillLevels(tile));
     drillCrossFilterCheckbox.checked = !!tile.drillCrossFilter;
-    columnDimensionSelect.value = tile.columnDimension || '';
-    startColumnSelect.value = tile.startColumn || '';
-    endColumnSelect.value = tile.endColumn || '';
-    seriesSelect.value = tile.seriesColumn || '';
-    measureYSelect.value = tile.measureY || '';
+    fillCommonFields(tile);
     measureSizeSelect.value = tile.measureSize || '';
-    comboModeSelect.value = tile.comboMode === 'pareto' ? 'pareto' : 'measure';
     binsInput.value = Number.isFinite(tile.bins) ? tile.bins : '';
     gaugeMinInput.value = Number.isFinite(tile.gaugeMin) ? tile.gaugeMin : 0;
     gaugeMaxInput.value = Number.isFinite(tile.gaugeMax) ? tile.gaugeMax : 100;
@@ -300,13 +311,7 @@
     // (voir formHasNoDimension/isRadarColumnsMode).
     measureModeSelect.value = tile.measureMode || 'brut';
     dateColumnSelect.value = tile.dateColumn || '';
-    radarModeSelect.value = tile.radarAxisMode === 'columns' ? 'columns' : 'dimension';
     setRadarAxes(tile.radarAxes);
-    wordCloudSplitCheckbox.checked = !!tile.wordCloudSplit;
-    sortSelect.value = tile.sortMode || '';
-    horizontalCheckbox.checked = !!tile.horizontal;
-    areaCheckbox.checked = !!tile.areaFill;
-    stackedCheckbox.checked = !!tile.stacked;
     stackPercentCheckbox.checked = !!tile.stackPercent;
     smallMultiplesCheckbox.checked = !!tile.smallMultiples;
     lineShapeSelect.value = GristBI.data.LINE_SHAPES.includes(tile.lineShape) ? tile.lineShape : '';

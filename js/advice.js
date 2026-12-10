@@ -657,8 +657,11 @@
   const tileCore = Object.assign({}, profile, {
     data, types, insights, typeCore, INTENT_BY_TYPE, INTENT_KEYS, radarAxisColumns, suggestTiles, suggestAround
   });
+  // Deux contrôles de forme que les modules d'assistance (advice-complete, -column, -join, -pages, -tables) partagent au lieu de les recopier.
+  const isObject = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
+  const text = (v) => (typeof v === 'string' && v !== '' ? v : '');
   const api = {
-    INTENT_KEYS, INTENT_BY_TYPE, setColumnInfo: profile.setColumnInfo,
+    isObject, text, INTENT_KEYS, INTENT_BY_TYPE, setColumnInfo: profile.setColumnInfo,
     profileColumns: profile.profileColumns, analyzeColumns, columnKind: profile.columnKind,
     suggestTiles, suggestAround, appearsAscending, isUnitPriceName, aggFor, HIERARCHY_RE: profile.HIERARCHY_RE
   };

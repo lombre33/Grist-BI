@@ -6,7 +6,7 @@
  *      `index.html` et le harnais les chargent (sinon un essai lirait un autre code que celui qui tourne) ;
  *   3. le pont vers Grist (`js/grist-api.js` + `js/grist-api-comments.js` + `js/grist-api-host.js`) : le cœur seul n'expose que ses 18 fonctions et `GristBI.apiParts`,
  *      les trois ensemble exposent les 36 noms d'avant la coupure, chaque fichier dit clairement qu'il se charge après le cœur ;
- *   4. les fichiers de l'interface (`js/main-*.js`) : chaque liaison tardive `const f = (...args) => parts.f(...args)` vise un nom que l'un des fichiers dépose
+ *   4. les fichiers de l'interface (`js/main-*.js`) : chaque liaison tardive `const { f } = parts.late('f')` (`parts.late`, posé par `js/main-core.js`) vise un nom que l'un des fichiers dépose
  *      dans `parts`, et aucune fonction n'est déposée par deux fichiers ;
  *   5. des fautes volontaires : le compteur voit un fichier trop long, l'ordre inversé et un fichier de moins sont refusés.
  * Lancer avec : node dev-tests/test-file-split.js
@@ -153,8 +153,17 @@ const apiSource = (f) => read('js', f);
         (deposits[name] = deposits[name] || []).push(f);
       }
     }
-    lateBound[f] = [...code.matchAll(/const (\w+) = \(\.\.\.args\) => parts\.(\w+)\(\.\.\.args\);/g)].map((m) => { assert.strictEqual(m[1], m[2], `${f} : la liaison tardive ${m[1]} vise ${m[2]}`); return m[1]; });
+    lateBound[f] = [];
+    for (const m of code.matchAll(/const \{([^}]*)\} = parts\.late\(([^)]*)\);/g)) {
+      const bound = m[1].split(',').map((x) => x.trim()).filter(Boolean);
+      const asked = [...m[2].matchAll(/'(\w+)'/g)].map((x) => x[1]);
+      assert.deepStrictEqual(bound, asked, `${f} : les noms liés tardivement et ceux demandés à parts.late sont les mêmes, dans le même ordre`);
+      lateBound[f].push(...bound);
+    }
   }
+  // `parts.late` : posé UNE fois par js/main-core.js (le premier fichier chargé), appelé par tous les autres.
+  assert.ok(/parts\.late = \(\.\.\.names\) => Object\.fromEntries\(names\.map\(\(name\) => \[name, \(\.\.\.args\) => parts\[name\]\(\.\.\.args\)\]\)\);/.test(sources['main-core.js']), 'main-core.js pose parts.late');
+  assert.ok(!MAIN_FILES.some((f) => /\(\.\.\.args\) => parts\.\w+\(\.\.\.args\)/.test(sources[f])), 'plus aucune liaison tardive écrite à la main (doublon de code : A-DUP-01)');
   const twice = Object.keys(deposits).filter((n) => deposits[n].length > 1);
   assert.deepStrictEqual(twice, [], 'aucun nom n\'est déposé par deux fichiers');
   for (const [f, names] of Object.entries(lateBound)) {
@@ -211,8 +220,8 @@ const apiSource = (f) => read('js', f);
     assert.ok('loadOrCreateTable' in g.apiParts);
   });
   mustFail('une liaison tardive vers un nom jamais déposé', () => {
-    const code = read('js', 'main-panel.js') + '\n  const nulleCart = (...args) => parts.nulleCart(...args);';
-    const late = [...code.matchAll(/const (\w+) = \(\.\.\.args\) => parts\.(\w+)\(\.\.\.args\);/g)].map((m) => m[1]);
+    const code = read('js', 'main-panel.js') + '\n  const { nulleCart } = parts.late(\'nulleCart\');';
+    const late = [...code.matchAll(/const \{([^}]*)\} = parts\.late\(/g)].flatMap((m) => m[1].split(',').map((x) => x.trim()).filter(Boolean));
     const deposited = new Set();
     for (const f of MAIN_FILES) for (const m of read('js', f).matchAll(/Object\.assign\(parts, \{([^}]*)\}\)/g)) m[1].split(',').map((x) => x.trim()).forEach((n) => deposited.add(n));
     late.forEach((n) => assert.ok(deposited.has(n), n));

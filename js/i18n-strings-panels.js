@@ -9,12 +9,12 @@
  * qui porte son sujet, avec fr ET en.
  */
 (function (root, factory) {
-  if (typeof module === 'object' && module.exports) {
-    module.exports = factory();
-  } else {
+  if (typeof module !== 'object' || !module.exports) {
     root.GristBI = root.GristBI || {};
     root.GristBI.i18nStrings = Object.assign(root.GristBI.i18nStrings || {}, factory());
+    return;
   }
+  module.exports = factory();
 })(typeof self !== 'undefined' ? self : this, function () {
   'use strict';
 

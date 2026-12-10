@@ -20,9 +20,6 @@
  * Chaque bloc a été vu ÉCHOUER sur une version fautive (voir HYPOTHESES.md, niveau 3d-2).
  */
 'use strict';
-const assert = require('assert');
-const fs = require('fs');
-const path = require('path');
 const advice = require('../js/advice.js');
 const complete = require('../js/advice-complete.js');
 const models = require('../js/models.js');
@@ -30,6 +27,7 @@ const pages = require('../js/advice-pages.js');
 const i18n = require('../js/i18n.js');
 const corpus = require('./lib/advice-corpus.js');
 const { readMain } = require('./lib/helpers.js');
+const { assertCssSelectors, assert, fs, path, assertPureFile, assertIdsInPages, assertScriptOrder, readPages } = require('./lib/shared.js');
 
 const tables = corpus.build();
 const t = (key, vars) => i18n.t(key, vars);
@@ -324,12 +322,7 @@ let totalChecks = 0;
   assert.ok(bigRows.length >= 290000 && ms < 3000, `${bigRows.length} lignes : ${ms} ms`);
   assert.ok(res.proposals.length >= 1, 'la grosse table reçoit une proposition');
   // Hygiène du fichier.
-  const file = path.join(__dirname, '..', 'js', 'advice-pages.js');
-  const source = fs.readFileSync(file, 'utf8');
-  const code = source.replace(/\/\*[\s\S]*?\*\//g, '').split('\n').filter((l) => !/^\s*\/\//.test(l)).map((l) => l.replace(/\s\/\/.*$/, '')).join('\n');
-  assert.ok(source.split('\n').length <= 600, 'au plus 600 lignes');
-  ['document', 'window', 'grist.', 'localStorage', 'Date.now', 'new Date', 'Math.random', 'eval(', 'new Function', 'innerHTML', 'fetch('].forEach((bad) => assert.ok(code.indexOf(bad) === -1, `le fichier est pur : « ${bad} »`));
-  assert.ok(!/[àâçéèêëîïôûùü]/i.test(code), 'aucune lettre accentuée hors des commentaires : pas de texte en dur');
+  const { source, code } = assertPureFile('advice-pages.js');
   const used = new Set((code.match(/'advice\.pages\.[A-Za-z.]+'/g) || []).map((k) => k.slice(1, -1)));
   assert.deepStrictEqual(Array.from(used).sort(), ['advice.pages.reason.breakdown', 'advice.pages.reason.evolution', 'advice.pages.reason.overview', 'advice.pages.title'], 'quatre clés citées en littéral');
   used.forEach((k) => assert.ok(i18n.STRINGS[k] && i18n.STRINGS[k].fr && i18n.STRINGS[k].en, `clé citée et traduite : ${k}`));
@@ -341,20 +334,12 @@ let totalChecks = 0;
 // 8. CÂBLAGE
 // ---------------------------------------------------------------------------------------------------------------------
 {
-  const html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
-  const harness = fs.readFileSync(path.join(__dirname, 'harness.html'), 'utf8');
-  ['tile-pages', 'tile-pages-title', 'tile-pages-list', 'tile-pages-live'].forEach((id) => {
-    assert.ok(html.indexOf(`id="${id}"`) !== -1, `index.html : #${id}`);
-    assert.ok(harness.indexOf(`id="${id}"`) !== -1, `harness.html : #${id}`);
-  });
+  const { html } = readPages();
+  assertIdsInPages(['tile-pages', 'tile-pages-title', 'tile-pages-list', 'tile-pages-live']);
   assert.ok(/<section id="tile-pages"[^>]*aria-labelledby="tile-pages-title"[^>]*\bhidden\b/.test(html), 'le bloc est une section nommée, masquée au départ');
   assert.ok(/id="tile-pages-live"[^>]*role="status"/.test(html), 'l\'annonce est une zone de statut');
   assert.ok(html.indexOf('id="tile-complete"') < html.indexOf('id="tile-pages"') && html.indexOf('id="tile-pages"') < html.indexOf('id="tile-column"'), 'après « Pour compléter », avant « Que faire avec cette colonne ? »');
-  [[html, ''], [harness, '../']].forEach(([text, prefix]) => {
-    const at = (n) => text.indexOf(`<script src="${prefix}js/${n}"></script>`);
-    assert.ok(at('advice-complete.js') > 0 && at('models.js') > at('advice-complete.js') && at('advice-pages.js') > at('models.js'), 'advice-pages.js se charge après advice-complete.js et models.js (il les lit au chargement)');
-    assert.ok(at('advice-pages.js') < at('combobox.js'), 'avant les scripts de l\'interface');
-  });
+  assertScriptOrder(['advice-complete.js', 'models.js', 'advice-pages.js', 'combobox.js'], 'advice-pages.js se charge après advice-complete.js et models.js (il les lit au chargement), avant les scripts de l\'interface');
   const main = readMain();
   assert.ok(/GristBI\.advicePages\.propose\(/.test(main), 'le panneau appelle le module');
   assert.ok(/function renderPages\(/.test(main) && /function hidePages\(/.test(main) && /function paintPages\(/.test(main), 'fonctions du panneau');
@@ -378,8 +363,7 @@ let totalChecks = 0;
   ['tilePanel.pages.title', 'tilePanel.pages.lead', 'tilePanel.pages.add', 'tilePanel.pages.addAria', 'tilePanel.pages.added'].forEach((k) => assert.ok(i18n.STRINGS[k] && i18n.STRINGS[k].fr && i18n.STRINGS[k].en, k));
   const core = fs.readFileSync(path.join(__dirname, '..', 'js', 'main-core.js'), 'utf8');
   assert.ok(/tilePagesEl, tilePagesListEl, tilePagesLiveEl/.test(core), 'références du DOM déposées pour le panneau');
-  const css = fs.readFileSync(path.join(__dirname, '..', 'css', 'style.css'), 'utf8');
-  ['.page-card', '.page-card-types', '.page-card-type'].forEach((sel) => assert.ok(css.indexOf(sel) !== -1, `style.css : ${sel}`));
+  assertCssSelectors(['.page-card', '.page-card-types', '.page-card-type']);
   console.log('OK câblage — bloc du panneau, ordre des scripts, ouverture / langue / fermeture, le clic (page puis visualisations), les trois chemins d\'ajout');
 }
 

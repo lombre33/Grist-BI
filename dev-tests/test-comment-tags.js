@@ -16,24 +16,17 @@ const fs = require('fs');
 const path = require('path');
 const { read } = require('./lib/helpers.js');
 const i18n = require('../js/i18n.js');
+const { readJs, loadInVm, collectDefects } = require('./lib/shared.js');
 
-const ROOT = path.join(__dirname, '..');
-const TAGS_SOURCE = fs.readFileSync(path.join(ROOT, 'js/comment-tags.js'), 'utf8');
-
-function load(source) {
-  const sandbox = { module: { exports: {} } };
-  vm.runInNewContext(source, sandbox, { filename: 'comment-tags.js' });
-  return sandbox.module.exports;
-}
+const TAGS_SOURCE = readJs('comment-tags.js');
+const load = (source) => loadInVm(source, 'comment-tags.js');
 
 const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
 const J = (x) => JSON.stringify(x);
 
 // Les contrôles du module : rend la liste des défauts (vide = tout va bien).
 function checkModule(tags) {
-  const bad = [];
-  const eq = (label, got, want) => { if (J(got) !== J(want)) bad.push(label + ' : ' + J(got) + ', attendu ' + J(want)); };
-  const ok = (label, cond) => { if (!cond) bad.push(label); };
+  const { bad, eq, ok } = collectDefects(J);
   const person = (nom, email) => ({ nom, email });
 
   // --- Ce qu'on écrit

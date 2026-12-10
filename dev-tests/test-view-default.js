@@ -13,18 +13,16 @@
  * d'écrire cette table pour une personne qui n'est pas propriétaire) — lu dans les sources de Grist, jamais rejoué : voir HYPOTHESES.md.
  */
 'use strict';
-const assert = require('assert');
-const vm = require('vm');
 const state = require('../js/state.js');
 const sections = require('../js/widget-sections.js');
 const internalPages = require('../js/internal-pages.js');
 const data = require('../js/data.js');
 const i18n = require('../js/i18n.js');
 const { read, readApi, readMain, readI18n } = require('./lib/helpers.js');
+const { assert, vm, createChecks } = require('./lib/shared.js');
 
-let checks = 0;
-const ok = (cond, msg) => { checks += 1; assert.ok(cond, msg); };
-const eq = (a, b, msg) => { checks += 1; assert.deepStrictEqual(a, b, msg); };
+const check = createChecks();
+const { ok, eq } = check;
 // Les objets qui sortent du `vm` (le pont) ont d'autres prototypes : comparés par leur contenu.
 const norm = (x) => (x === undefined ? undefined : JSON.parse(JSON.stringify(x)));
 const eqj = (a, b, msg) => eq(norm(a), norm(b), msg);
@@ -108,7 +106,7 @@ const loadModule = (source, deps) => {
 };
 
 stateChecks(state);
-console.log('OK js/state.js : table préférée, lecture et écriture d\'un réglage, page de départ (' + checks + ' vérifications)');
+console.log('OK js/state.js : table préférée, lecture et écriture d\'un réglage, page de départ (' + check.count + ' vérifications)');
 {
   const n = mutantsOf('state.js', 'state.js', (src) => stateChecks(loadModule(src)), [
     ['le réglage ne passe pas avant la mémoire', "if (inList(available, o.preferred)) return o.preferred;\n    if (inList(available, o.remembered))", "if (inList(available, o.remembered)) return o.remembered;\n    if (inList(available, o.preferred)) return o.preferred;\n    if (inList(available, o.remembered))"],
@@ -564,7 +562,7 @@ const watchdog = setTimeout(() => { console.error('ÉCHEC : l\'essai ne se termi
 (async () => {
   pureSectionChecks(sections);
   await sectionFlowChecks(sections);
-  console.log('OK js/widget-sections.js : lecture, écriture, poignée de main sur un faux document (' + checks + ' vérifications au total)');
+  console.log('OK js/widget-sections.js : lecture, écriture, poignée de main sur un faux document (' + check.count + ' vérifications au total)');
   {
     const wsBuild = (src) => loadModule(src);
     const n = await (async () => {
@@ -684,7 +682,7 @@ const watchdog = setTimeout(() => { console.error('ÉCHEC : l\'essai ne se termi
     ok(/data-i18n="opening\.title"/.test(index) && /data-i18n="opening\.hint"/.test(index) && /data-i18n="opening\.clear"/.test(index), 'la section est traduite par data-i18n');
     console.log('OK câblage : scripts, Réglages, démarrage, onglet marqué, textes fr/en');
   }
-  console.log('Tout est OK (' + checks + ' vérifications)');
+  console.log('Tout est OK (' + check.count + ' vérifications)');
   clearInterval(keepAlive);
   clearTimeout(watchdog);
 })().catch((e) => { console.error(e); process.exit(1); });

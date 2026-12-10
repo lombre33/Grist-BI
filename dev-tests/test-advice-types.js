@@ -15,23 +15,16 @@
  * Chaque bloc a été vu ÉCHOUER sur une version fautive (voir la note « mutations » de HYPOTHESES.md, niveau 2b).
  */
 'use strict';
-const assert = require('assert');
-const fs = require('fs');
-const path = require('path');
 const advice = require('../js/advice.js');
 const types = require('../js/advice-types.js');
 const welcome = require('../js/welcome.js');
 const i18n = require('../js/i18n.js');
 const corpus = require('./lib/advice-corpus.js');
+const { setup, quantile, pearson, assertCitedKeysTranslated, assertPreviewUnit, assertDeterministic, assertFactsFinite, assertTypeFilePure } = require('./lib/advice-helpers.js');
+const { assert, fs, path, assertScriptOrder } = require('./lib/shared.js');
 
-const tables = corpus.build();
-const table = (name) => tables.find((t) => t.name === name);
+const { tables, table, suggest } = setup(advice);
 const NEW_TYPES = ['combo', 'histogram', 'box', 'waterfall', 'funnel'];
-const suggest = (rowsOrTable, opts) => {
-  const t = Array.isArray(rowsOrTable) ? { rows: rowsOrTable, info: {} } : rowsOrTable;
-  advice.setColumnInfo(t.info || {});
-  return advice.suggestTiles(t.rows, undefined, Object.assign({ limit: 40, lang: 'fr', columnInfo: t.info || {} }, opts || {}));
-};
 const pareto = (list) => list.filter((s) => s.type === 'combo' && s.tileData.comboMode === 'pareto');
 const comboTwo = (list) => list.filter((s) => s.type === 'combo' && s.tileData.comboMode !== 'pareto');
 const of = (list, type) => list.filter((s) => s.type === type);
@@ -50,13 +43,6 @@ const groupsOf = (rows, dimension, measure, aggFn) => {
     const nums = values.map(num).filter((v) => v !== null);
     return { name, value: aggFn === 'count' ? values.length : nums.reduce((a, b) => a + b, 0) };
   });
-};
-const quantile = (xs, q) => { const s = xs.slice().sort((a, b) => a - b); const pos = (s.length - 1) * q; const lo = Math.floor(pos); const hi = Math.ceil(pos); return s[lo] + (s[hi] - s[lo]) * (pos - lo); };
-const pearson = (xs, ys) => {
-  const n = xs.length; const mx = xs.reduce((a, b) => a + b, 0) / n; const my = ys.reduce((a, b) => a + b, 0) / n;
-  let sxy = 0; let sxx = 0; let syy = 0;
-  for (let i = 0; i < n; i++) { sxy += (xs[i] - mx) * (ys[i] - my); sxx += (xs[i] - mx) ** 2; syy += (ys[i] - my) ** 2; }
-  return sxy / Math.sqrt(sxx * syy);
 };
 const resolve = (s, lang) => { i18n.setLang(lang); const text = i18n.t(s.reasonKey, s.reasonVars); i18n.setLang('fr'); return text; };
 
@@ -218,7 +204,7 @@ const resolve = (s, lang) => { i18n.setLang(lang); const text = i18n.t(s.reasonK
       const text = resolve(s, lang);
       assert.ok(text && !/[{}]/.test(text) && !/undefined|NaN|null|Infinity/.test(text), `${t.name} / ${s.type} (${lang}) : phrase mal résolue « ${text} »`);
     });
-    if (s.facts) Object.keys(s.facts).forEach((key) => { if (typeof s.facts[key] === 'number') assert.ok(Number.isFinite(s.facts[key]), `${t.name} / ${s.type} : ${key} fini`); });
+    assertFactsFinite(s, t);
     kinds.add(s.reasonKey);
     checked++;
   }));
@@ -232,19 +218,7 @@ const resolve = (s, lang) => { i18n.setLang(lang); const text = i18n.t(s.reasonK
   // Les phrases de chaque clé du module, avec des variables types, dans les deux langues.
   const vars = { measure: 'Montant', measureY: 'Marge', dimension: 'Client', r: '0,8', k: 8, n: 40, pct: 45, mean: '1 200', median: '800', high: 'Nord', low: 'Sud', highValue: '900', lowValue: '400',
     name: 'Nord', fall: 'Achats', first: 'Visite', last: 'Achat', ratio: '8,9', from: 'Essai', to: 'Achat' };
-  const source = fs.readFileSync(path.join(__dirname, '..', 'js', 'advice-types.js'), 'utf8');
-  const keys = new Set((source.match(/'advice\.(insight|reason|title)\.[A-Za-z]+'/g) || []).map((k) => k.slice(1, -1)));
-  assert.ok(keys.size >= 25, `${keys.size} clés citées par advice-types.js`);
-  keys.forEach((key) => {
-    assert.ok(i18n.STRINGS[key] && i18n.STRINGS[key].fr && i18n.STRINGS[key].en, `traduction fr ET en : ${key}`);
-    ['fr', 'en'].forEach((lang) => { i18n.setLang(lang); const text = i18n.t(key, vars); assert.ok(!/[{}]/.test(text), `${key} (${lang}) : variable non résolue dans « ${text} »`); });
-  });
-  i18n.setLang('fr');
-  (source.match(/'tileTitle\.[A-Za-z]+'/g) || []).forEach((k) => assert.ok(i18n.STRINGS[k.slice(1, -1)], `titre de tuile : ${k}`));
-  ['concentrate', 'distribution', 'change', 'stages'].forEach((intent) => {
-    assert.strictEqual(advice.INTENT_KEYS[intent], 'advice.intent.' + intent);
-    assert.ok(i18n.STRINGS['advice.intent.' + intent].fr && i18n.STRINGS['advice.intent.' + intent].en);
-  });
+  const keys = assertCitedKeysTranslated({ files: ['advice-types.js'], minKeys: 25, vars, intents: ['concentrate', 'distribution', 'change', 'stages'], i18n, advice });
   console.log(`OK phrases — ${checked} suggestions du corpus et ${keys.size} clés résolues en français et en anglais, sans variable orpheline ni NaN`);
 }
 
@@ -338,10 +312,7 @@ const resolve = (s, lang) => { i18n.setLang(lang); const text = i18n.t(s.reasonK
   const checkPreview = (s, rows, kind) => {
     const pv = advice.previewFor(s.tileData, rows);
     assert.ok(pv && pv.kind === kind, `${s.type} : miniature ${kind} (${pv && pv.kind})`);
-    const numbers = [];
-    (function walk(v) { if (typeof v === 'number') numbers.push(v); else if (v && typeof v === 'object') Object.keys(v).forEach((k) => walk(v[k])); })(pv);
-    assert.ok(numbers.length > 0, `${kind} : des valeurs à dessiner`);
-    numbers.forEach((n) => assert.ok(Number.isFinite(n) && n >= -1e-9 && n <= 1 + 1e-9, `${kind} : valeur hors de [0 ; 1] : ${n}`));
+    assertPreviewUnit(pv, kind);
     const svg = welcome.previewSvg(pv, { lang: 'fr' });
     assert.ok(svg.startsWith('<svg') && !/NaN|undefined|Infinity/.test(svg), `${kind} : SVG sain`);
     return pv;
@@ -462,23 +433,11 @@ const resolve = (s, lang) => { i18n.setLang(lang); const text = i18n.t(s.reasonK
   assert.strictEqual(types.previewFor(null, rows, throwing), null);
 
   // Le score ne bouge pas d'un appel à l'autre (déterministe) ; l'ordre des lignes de la table ne change pas ce qu'on propose.
-  const a = suggest(table('ventes')).map((s) => s.type + s.tileData.dimension + s.score).join('|');
-  const b = suggest(table('ventes')).map((s) => s.type + s.tileData.dimension + s.score).join('|');
-  assert.strictEqual(a, b, 'déterministe');
+  assertDeterministic(suggest, table('ventes'));
 
-  // Hygiène du fichier : aucune dépendance à advice.js, aucun texte français en dur, aucun accès au navigateur.
-  const source = fs.readFileSync(path.join(__dirname, '..', 'js', 'advice-types.js'), 'utf8');
-  const code = source.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, '');
-  assert.ok(!/require\(['"]\.\/advice\.js['"]\)/.test(code) && !/GristBI\.advice\b(?!Types|Insights)/.test(code), 'pas d\'import circulaire de advice.js');
-  ['document', 'window', 'localStorage', 'fetch(', 'eval(', 'Function(', 'Math.random', 'Date.now', 'new Date'].forEach((w) => assert.ok(!code.includes(w), `jamais ${w}`));
-  const strings = (code.match(/'[^'\n]*'/g) || []).map((x) => x.slice(1, -1)).filter((x) => /[A-Za-zÀ-ÿ]{4,} [A-Za-zÀ-ÿ]{3,}/.test(x));
-  assert.deepStrictEqual(strings.filter((x) => !/^(advice|tileTitle)\./.test(x) && !/^[a-z-]+$/.test(x)), [], 'aucun texte lisible en dur : que des clés i18n');
-  assert.ok(source.split('\n').length < 600, 'moins de 600 lignes');
-  const index = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
-  const at = (name) => index.indexOf(`<script src="js/${name}"></script>`);
-  assert.ok(at('advice-names.js') > 0 && at('advice-names.js') < at('advice-types.js') && at('advice-insights.js') > 0 && at('advice-insights.js') < at('advice-types.js') && at('advice-types.js') < at('advice.js'), 'ordre de chargement : noms et insights, types, advice');
-  const harness = fs.readFileSync(path.join(__dirname, 'harness.html'), 'utf8');
-  assert.ok(harness.includes('../js/advice-types.js'), 'le harnais charge aussi le module');
+  // Hygiène du fichier : aucune dépendance à advice.js, aucun texte français en dur, aucun accès au navigateur ; ordre de chargement.
+  assertTypeFilePure('advice-types.js');
+  assertScriptOrder(['advice-names.js', 'advice-insights.js', 'advice-types.js', 'advice.js'], 'ordre de chargement : noms et insights, types, advice');
   console.log(`OK robustesse — cellules vides, mesure vide, 300 000 lignes en ${elapsed} ms, générateur isolé, déterministe, fichier pur sans texte en dur`);
 }
 

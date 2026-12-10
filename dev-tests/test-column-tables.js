@@ -16,28 +16,15 @@
  * `dev-tests/test-browser.js`, scénarios « une autre table pour « Que faire avec cette colonne ? » ».
  */
 'use strict';
-const assert = require('assert');
-const fs = require('fs');
-const path = require('path');
-const Module = require('module');
 const advice = require('../js/advice.js');
 const i18n = require('../js/i18n.js');
 const corpus = require('./lib/advice-corpus.js');
+const { runMutants, assert, fs, path, loadModule } = require('./lib/shared.js');
 
 const ROOT = path.join(__dirname, '..');
 const read = (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8');
 const ok = (cond, msg) => assert.ok(cond, msg);
 
-// Charge un module du dépôt, éventuellement avec son texte transformé (versions fautives).
-function loadModule(file, transform) {
-  const full = path.join(ROOT, 'js', file);
-  const source = transform ? transform(fs.readFileSync(full, 'utf8')) : fs.readFileSync(full, 'utf8');
-  const m = new Module(full, null);
-  m.filename = full;
-  m.paths = Module._nodeModulePaths(path.dirname(full));
-  m._compile(source, full);
-  return m.exports;
-}
 
 const tables = corpus.build();
 const commandes = tables.find((t) => t.name === 'commandes'); // `Client` est une colonne Référence (`Ref:Clients`) dans son registre de types
@@ -113,14 +100,7 @@ const columnMutants = [
   ['les types propres à la table ignorés', 'const columnInfo = other ? (o.columnInfo || {}) : o.columnInfo;', 'const columnInfo = other ? {} : o.columnInfo;'],
   ['le profil lu sans les types', 'advice.profileColumns(rows, undefined, columnInfo)', 'advice.profileColumns(rows, undefined, undefined)']
 ];
-let seen = 0;
-columnMutants.forEach(([label, from, to]) => {
-  assert.ok(columnSource.includes(from), `version fautive « ${label} » : le texte à remplacer n'est plus dans js/advice-column.js`);
-  let caught = false;
-  try { describeChecks(loadModule('advice-column.js', (src) => src.replace(from, to))); } catch (e) { caught = true; }
-  assert.ok(caught, `version fautive non vue : ${label}`);
-  seen += 1;
-});
+const seen = runMutants('advice-column.js', columnMutants, describeChecks);
 console.log(`OK versions fautives du calcul — ${seen} versions de js/advice-column.js vues par les vérifications`);
 
 // ---------------------------------------------------------------------------------------------------------------------

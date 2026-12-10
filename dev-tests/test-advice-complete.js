@@ -21,18 +21,15 @@
  * Chaque bloc a été vu ÉCHOUER sur une version fautive (voir la note « mutations » de HYPOTHESES.md, niveau 3).
  */
 'use strict';
-const assert = require('assert');
-const fs = require('fs');
-const path = require('path');
 const advice = require('../js/advice.js');
 const complete = require('../js/advice-complete.js');
 const i18n = require('../js/i18n.js');
 const corpus = require('./lib/advice-corpus.js');
 const { readMain } = require('./lib/helpers.js');
+const { setup } = require('./lib/advice-helpers.js');
+const { assertCssSelectors, assert, fs, path, assertPureFile, assertIdsInPages, assertScriptOrder, readPages } = require('./lib/shared.js');
 
-const tables = corpus.build();
-const table = (name) => tables.find((t) => t.name === name);
-const prep = (t) => { advice.setColumnInfo(t.info || {}); return t; };
+const { tables, table, prep } = setup(advice);
 const run = (t, tiles, opts) => { prep(t); return complete.complete(t.rows, tiles, Object.assign({ lang: 'fr', columnInfo: t.info || {} }, opts || {})); };
 const suggest = (t, limit) => { prep(t); return advice.suggestTiles(t.rows, undefined, { limit, lang: 'fr', columnInfo: t.info || {} }); };
 const keysOf = (tile) => complete.questionKeys(tile);
@@ -322,12 +319,7 @@ console.log(`OK propriétés — ${propertyChecks.tables} tables x 3 tableaux de
 
 {
   // Hygiène : pur (ni DOM, ni Grist, ni horloge, ni hasard), sous 600 lignes, aucun texte français en dur, les clés citées en littéral.
-  const file = path.join(__dirname, '..', 'js', 'advice-complete.js');
-  const source = fs.readFileSync(file, 'utf8');
-  const code = source.replace(/\/\*[\s\S]*?\*\//g, '').split('\n').filter((l) => !/^\s*\/\//.test(l)).map((l) => l.replace(/\s\/\/.*$/, '')).join('\n');
-  assert.ok(source.split('\n').length <= 600, 'au plus 600 lignes');
-  ['document', 'window', 'grist.', 'localStorage', 'Date.now', 'new Date', 'Math.random', 'eval(', 'new Function', 'innerHTML', 'fetch('].forEach((bad) => assert.ok(code.indexOf(bad) === -1, `le fichier est pur : « ${bad} »`));
-  assert.ok(!/[àâçéèêëîïôûùü]/i.test(code), 'aucune lettre accentuée hors des commentaires : pas de texte en dur');
+  const { source, code } = assertPureFile('advice-complete.js');
   const used = new Set((code.match(/'advice\.[A-Za-z]+\.[A-Za-z]+'/g) || []).map((k) => k.slice(1, -1)));
   used.forEach((k) => assert.ok(i18n.STRINGS[k] && i18n.STRINGS[k].fr && i18n.STRINGS[k].en, `clé citée et traduite : ${k}`));
   assert.strictEqual(used.size, Object.keys(complete.GAP_KEYS).length + 1, 'quinze phrases de manque et la colonne écartée, citées en littéral');
@@ -339,19 +331,11 @@ console.log(`OK propriétés — ${propertyChecks.tables} tables x 3 tableaux de
 // 7. CÂBLAGE : panneau, éléments, clés i18n, ordre des scripts
 // ---------------------------------------------------------------------------------------------------------------------
 {
-  const html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
-  const harness = fs.readFileSync(path.join(__dirname, 'harness.html'), 'utf8');
-  ['tile-complete', 'tile-complete-title', 'tile-complete-list', 'tile-complete-live'].forEach((id) => {
-    assert.ok(html.indexOf(`id="${id}"`) !== -1, `index.html : #${id}`);
-    assert.ok(harness.indexOf(`id="${id}"`) !== -1, `harness.html : #${id}`);
-  });
+  const { html } = readPages();
+  assertIdsInPages(['tile-complete', 'tile-complete-title', 'tile-complete-list', 'tile-complete-live']);
   assert.ok(/id="tile-complete"[^>]*\bhidden\b/.test(html), 'la section est masquée au départ');
   assert.ok(/id="tile-complete-live"[^>]*role="status"/.test(html), 'l\'annonce est une zone de statut');
-  const order = (text, prefix) => ['advice.js', 'advice-complete.js', 'welcome.js'].map((n) => text.indexOf(`<script src="${prefix}js/${n}"></script>`));
-  [[html, ''], [harness, '../']].forEach(([text, prefix]) => {
-    const [a, c, w] = order(text, prefix);
-    assert.ok(a > 0 && c > a && w > c, 'advice.js, puis advice-complete.js, puis welcome.js');
-  });
+  assertScriptOrder(['advice.js', 'advice-complete.js', 'welcome.js']);
   const main = readMain();
   assert.ok(/GristBI\.adviceComplete\.complete\(/.test(main), 'le panneau appelle le module');
   assert.ok(/function renderCompletion\(/.test(main) && /renderTypeCards\(\);\s*renderCompletion\(\);/.test(main), 'rempli à l\'ouverture du panneau et au changement de langue');
@@ -371,8 +355,7 @@ console.log(`OK propriétés — ${propertyChecks.tables} tables x 3 tableaux de
   ['tilePanel.recommended', 'tilePanel.recommended.why'].forEach((k) => assert.ok(i18n.STRINGS[k] && i18n.STRINGS[k].fr && i18n.STRINGS[k].en, k));
   assert.ok(/\{reason\}/.test(i18n.STRINGS['tilePanel.recommended.why'].fr) && /\{reason\}/.test(i18n.STRINGS['tilePanel.recommended.why'].en), 'l\'infobulle porte la raison dans les deux langues');
   ['tilePanel.complete.title', 'tilePanel.complete.lead', 'tilePanel.complete.added'].forEach((k) => assert.ok(i18n.STRINGS[k] && i18n.STRINGS[k].fr && i18n.STRINGS[k].en, k));
-  const css = fs.readFileSync(path.join(__dirname, '..', 'css', 'style.css'), 'utf8');
-  ['.tile-complete', '.complete-card', '.complete-card-gap', '.complete-preview', '.type-card-badge', '.type-card-recommended'].forEach((sel) => assert.ok(css.indexOf(sel) !== -1, `style.css : ${sel}`));
+  assertCssSelectors(['.tile-complete', '.complete-card', '.complete-card-gap', '.complete-preview', '.type-card-badge', '.type-card-recommended']);
   console.log('OK câblage — panneau, quatre éléments, ordre des scripts, appels à l\'ouverture / langue / fermeture / ajout, clés et styles');
 }
 

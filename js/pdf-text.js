@@ -70,13 +70,7 @@
   function isPdfBytes(arrayBuffer) {
     if (!arrayBuffer || !arrayBuffer.byteLength) return false;
     const head = new Uint8Array(arrayBuffer, 0, Math.min(1024, arrayBuffer.byteLength));
-    const marker = [0x25, 0x50, 0x44, 0x46, 0x2d]; // %PDF-
-    for (let i = 0; i + marker.length <= head.length; i++) {
-      let hit = true;
-      for (let j = 0; j < marker.length; j++) if (head[i + j] !== marker[j]) { hit = false; break; }
-      if (hit) return true;
-    }
-    return false;
+    return String.fromCharCode.apply(null, head).indexOf('%PDF-') !== -1; // la marque d'un PDF, cherchée dans le premier kilo-octet (octets lus comme Latin-1)
   }
 
   const yieldToBrowser = () => new Promise((resolve) => setTimeout(resolve, 0));

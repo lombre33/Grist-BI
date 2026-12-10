@@ -20,16 +20,12 @@
  * scénarios « accueil sur tout le document ».
  */
 'use strict';
-const assert = require('assert');
-const fs = require('fs');
-const path = require('path');
-const vm = require('vm');
 const i18n = require('../js/i18n.js');
-const { read, readI18n, readPanel } = require('./lib/helpers.js');
+const { read, readPanel } = require('./lib/helpers.js');
+const { assertNamesTable, assert, fs, path, vm, createChecks } = require('./lib/shared.js');
 
-let checks = 0;
-const ok = (cond, msg) => { checks += 1; assert.ok(cond, msg); };
-const same = (a, b, msg) => { checks += 1; assert.strictEqual(a, b, msg); };
+const check = createChecks();
+const { ok, same } = check;
 
 // --------------------------------------------------------------------------------------------------------------------
 // Un faux DOM : juste ce que `js/welcome.js` touche.
@@ -308,7 +304,7 @@ async function glueChecks(source) {
 
 (async () => {
   await glueChecks(WELCOME_SOURCE);
-  console.log(`OK colle de l'accueil — ${checks} vérifications : table de travail d'abord, autres tables à la suite (cartes déjà là jamais refaites), table dite, aperçu avec ses lignes, clic = tuile qui porte sa table, résultat périmé sans effet, demande annulée refaite, échec et vide sans effet`);
+  console.log(`OK colle de l'accueil — ${check.count} vérifications : table de travail d'abord, autres tables à la suite (cartes déjà là jamais refaites), table dite, aperçu avec ses lignes, clic = tuile qui porte sa table, résultat périmé sans effet, demande annulée refaite, échec et vide sans effet`);
 
   // ------------------------------------------------------------------------------------------------------------------
   // 2. CÂBLAGE lu dans les sources
@@ -328,11 +324,7 @@ async function glueChecks(source) {
   ok(/otherTables: \(state, lang, isStale\) => parts\.welcomeOtherTables\(state, lang, isStale\)/.test(render), 'main-render.js branche le rappel de l\'accueil');
   ok(/G\.safeHtml\.setHtml\(holder,/.test(WELCOME_SOURCE) && !/\.innerHTML\s*=/.test(WELCOME_SOURCE), 'le balisage passe par safeHtml, jamais innerHTML');
   ok(/escapeHtml\(t\('welcome\.table', \{ table: s\.table \}\)\)/.test(WELCOME_SOURCE), 'le nom de la table est échappé');
-  const i18nSource = readI18n();
-  ['welcome.table', 'welcome.addAriaTable'].forEach((k) => {
-    const entry = new RegExp(`'${k.replace(/\./g, '\\.')}': \\{ fr: '([^']+)', en: '([^']+)' \\}`).exec(i18nSource);
-    ok(entry && entry[1].indexOf('{table}') !== -1 && entry[2].indexOf('{table}') !== -1, `${k} : fr et en nomment la table`);
-  });
+  assertNamesTable(['welcome.table', 'welcome.addAriaTable'], ok);
   i18n.setLang('fr');
   same(i18n.t('welcome.table', { table: 'Clients' }), 'Dans la table « Clients »');
   same(i18n.t('welcome.addAriaTable', { title: 'Barres', table: 'Clients' }), 'Ajouter la visualisation « Barres » (table « Clients »)');

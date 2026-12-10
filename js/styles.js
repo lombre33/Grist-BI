@@ -225,9 +225,8 @@
   const OPTION_KEYS = ['hideBorders', 'uniform'];
   const OPTION_ATTRS = { hideBorders: ['data-dash-borders', 'none'], uniform: ['data-dash-uniform', 'true'] };
   function normalizeOptions(raw) {
-    const out = {};
-    if (raw && typeof raw === 'object' && !Array.isArray(raw)) OPTION_KEYS.forEach((k) => { if (Object.prototype.hasOwnProperty.call(raw, k) && raw[k] === true) out[k] = true; });
-    return out;
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return {};
+    return Object.fromEntries(OPTION_KEYS.filter((k) => Object.prototype.hasOwnProperty.call(raw, k) && raw[k] === true).map((k) => [k, true]));
   }
   function sameOptions(a, b) { return OPTION_KEYS.every((k) => !!(a && a[k]) === !!(b && b[k])); }
   // Valeur à ÉCRIRE dans la configuration : rien tant qu'aucune option n'est cochée (une configuration d'avant ces options reste

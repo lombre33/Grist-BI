@@ -35,8 +35,7 @@
   const SAME_TYPE_PENALTY = 2;     // un type déjà retenu depuis une autre table (celui de js/advice-complete.js, entre tables)
   const DEFAULT_LIMIT = 3;
 
-  const isObject = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
-  const text = (v) => (typeof v === 'string' && v !== '' ? v : '');
+  const { isObject, text } = adviceComplete; // les deux contrôles de forme communs aux modules d'assistance (js/advice.js, relayés par js/advice-complete.js)
   const scored = (item) => isObject(item) && Number.isFinite(item.completeScore); // une proposition sans note n'est jamais retenue
 
   // Les tuiles qui lisent la table `id` : celles qui la nomment, et — pour la table de travail — celles qui n'en nomment aucune.
