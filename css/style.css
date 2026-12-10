@@ -582,6 +582,10 @@ body[data-mode="edit"] .bar-btn-mode .icon-mode-done { display: inline-block; }
 /* Avatar fourni par Antoine, pas un asset à recréer (cadrage identité §1) : cercle discret, jamais
    un élément qui capte l'attention ni ne déplace les contrôles voisins. */
 .brand-logo { width: 18px; height: 18px; border-radius: 50%; opacity: 0.85; flex-shrink: 0; }
+/* Marque blanche (`marque=0`, consigne GFS 038) : js/marque-blanche.js pose `data-marque="blanche"` sur <html> avant le premier dessin ; tout élément `data-sans-marque` (le logo,
+   l'auteur, le site et la bio des Crédits — jamais la ligne de licence) est caché aussitôt, puis RETIRÉ par `Marque.start()` du kit (js/main-core.js). Cette règle couvre l'intervalle
+   et le cas où le kit ne se charge pas. `!important` : une règle d'auteur à `display` explicite (une ligne de Crédits en grille) battrait sinon l'attribut. Rien ne change sans le paramètre. */
+:root[data-marque="blanche"] [data-sans-marque] { display: none !important; }
 
 /* Panneau Réglages (Crédits) : même overlay plein écran + non-fermeture au clic sur le fond que sur
    Publipostage+ (js/settings.js de ce widget frère). `[hidden]` redéclaré explicitement : une règle
