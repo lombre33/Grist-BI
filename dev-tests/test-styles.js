@@ -909,8 +909,8 @@ const ALL = ['standard'].concat(NEW_STYLES);
     assert.strictEqual(decl(':root .pp-modal-box', 'background-image'), 'var(--stripe, none)', 'la fenêtre du kit pose le filet de l\'ambiance');
     assert.strictEqual(decl(':root .pp-modal-box', 'background-size'), '100% var(--stripe-h, 0px)', 'et le filet a 0 de haut sans ambiance');
     assert.strictEqual(decl(':root .pp-modal-box', 'border-radius'), 'var(--radius-lg, 8px)', 'la fenêtre du kit prend --radius-lg (8 px sans ambiance, comme le kit)');
-    assert.strictEqual(decl(':root .pp-modal-header h3', 'font-family'), 'var(--font-head, var(--font-ui))', 'le titre d\'une fenêtre du kit prend la police d\'ambiance');
-    assert.strictEqual(decl(':root .pp-modal-header h3', 'font-weight'), 'var(--fw-head, 700)', 'et son poids, 700 sans ambiance');
+    assert.strictEqual(decl(':root .pp-modal-header h2', 'font-family'), 'var(--font-head, var(--font-ui))', 'le titre d\'une fenêtre du kit prend la police d\'ambiance');
+    assert.strictEqual(decl(':root .pp-modal-header h2', 'font-weight'), 'var(--fw-head, 700)', 'et son poids, 700 sans ambiance');
     assert.ok(/^var\(--fill\)/.test(decl(':root .pp-modal-actions button.pp-modal-primary', 'background')), 'le bouton plein du kit prend --fill');
     assert.strictEqual(decl(':root .pp-modal-actions button', 'border-radius'), 'var(--radius-btn, var(--radius-sm))', 'les boutons du kit prennent --radius-btn');
     // Réglages et fenêtres de ce widget : le même filet ; panneau latéral : l'arrondi des panneaux et la police des titres d'ambiance, sans filet.

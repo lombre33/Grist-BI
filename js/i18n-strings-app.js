@@ -154,15 +154,22 @@
       en: '“Automatic” follows Grist’s theme, or your system’s when Grist doesn’t say.'
     },
     'appearance.palette.title': { fr: 'Couleurs', en: 'Colours' },
-    'appearance.palette.factory': { fr: 'Grist Factory', en: 'Grist Factory' },
+    'appearance.palette.factory': { fr: '{nom.marque}', en: '{nom.marque}' },
+    // Marque blanche (`marque=0`, consigne GFS 038) : une clé `<clé>.blanche` REMPLACE la clé du même nom tant que la marque est retirée (voir translate).
+    // Le choix garde sa valeur `factory` (une clé de stockage, jamais un nom lu) ; seul son nom devient « Par défaut ».
+    'appearance.palette.factory.blanche': { fr: 'Par défaut', en: 'Default' },
     'appearance.palette.grist': { fr: 'Grist', en: 'Grist' },
     'appearance.palette.hint': {
-      fr: '« Grist Factory » garde nos couleurs. « Grist » suit votre instance de Grist au plus près : ses gris, son vert, l’angle de ses boutons et sa police.',
-      en: '“Grist Factory” keeps our colours. “Grist” follows your Grist instance as closely as possible: its greys, its green, its button corners and its font.'
+      fr: '« {nom.marque} » garde nos couleurs. « Grist » suit votre instance de Grist au plus près : ses gris, son vert, l’angle de ses boutons et sa police.',
+      en: '“{nom.marque}” keeps our colours. “Grist” follows your Grist instance as closely as possible: its greys, its green, its button corners and its font.'
+    },
+    'appearance.palette.hint.blanche': {
+      fr: '« Par défaut » garde nos couleurs. « Grist » suit votre instance de Grist au plus près : ses gris, son vert, l’angle de ses boutons et sa police.',
+      en: '“Default” keeps our colours. “Grist” follows your Grist instance as closely as possible: its greys, its green, its button corners and its font.'
     },
     'appearance.palette.lockGfs': {
-      fr: 'Dans Grist Factory Suite, les couleurs sont celles de l’ambiance choisie dans GFS : ce choix ne change rien tant qu’elle est posée.',
-      en: 'Inside Grist Factory Suite the colours are those of the ambiance chosen in GFS: this choice changes nothing while one is applied.'
+      fr: 'Dans {nom.suite}, les couleurs sont celles de l’ambiance choisie dans {nom.gfs} : ce choix ne change rien tant qu’elle est posée.',
+      en: 'Inside {nom.suite} the colours are those of the ambiance chosen in {nom.gfs}: this choice changes nothing while one is applied.'
     },
     'appearance.palette.lockStyle': {
       fr: 'Le style « {style} » des tuiles pose ses propres couleurs : ce choix ne change rien tant qu’il est actif. Repassez au style Standard pour suivre Grist.',
@@ -298,8 +305,8 @@
     'settings.credits.license': { fr: 'Licence', en: 'License' },
     'settings.credits.bio': { fr: 'Bio', en: 'Bio' },
     'settings.credits.bioText': {
-      fr: 'Grist Factory conçoit des widgets libres pour Grist. Dashboard BI en est un : croiser vos données Grist dans des tableaux de bord multi-tuiles avec cross-filtering et drill-down, directement dans Grist.',
-      en: 'Grist Factory builds free and open-source widgets for Grist. Dashboard BI is one of them: cross-reference your Grist data in multi-tile dashboards with cross-filtering and drill-down, directly inside Grist.',
+      fr: '{nom.marque} conçoit des widgets libres pour Grist. Dashboard BI en est un : croiser vos données Grist dans des tableaux de bord multi-tuiles avec cross-filtering et drill-down, directement dans Grist.',
+      en: '{nom.marque} builds free and open-source widgets for Grist. Dashboard BI is one of them: cross-reference your Grist data in multi-tile dashboards with cross-filtering and drill-down, directly inside Grist.',
     },
 
     // --- Filtres avancés ---

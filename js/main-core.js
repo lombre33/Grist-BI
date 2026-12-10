@@ -45,6 +45,20 @@
   S.gfsLinkReady = Promise.resolve(null);
 
   if (typeof document !== 'undefined' && GristBI.loader) {
+    // Marque blanche (consigne GFS 038) : `Marque.start()` lit `marque=0` dans l'adresse de CE widget, pose `data-marque="blanche"` sur <html>
+    // et RETIRE de la page tout élément `data-sans-marque` (le logo, trois lignes des Crédits). js/marque-blanche.js (chargé dans l'en-tête) a déjà posé
+    // l'attribut et la feuille cache ces éléments : le kit ne fait que les retirer pour de bon, et ne change rien sans le paramètre. Les noms de la suite
+    // (`{nom.gfs}`…) sont ceux du kit une fois `noms.js` chargé : js/marque-blanche.js les remplace par les siens, puis les textes déjà posés sont refaits.
+    // Un échec de chargement (kit/ absent, `file://`) est dit une fois et ne change rien d'autre : la règle de la feuille garde la marque cachée.
+    GristBI.loader.module('kit-marque').then(({ Marque }) => Marque.start()).catch((e) => {
+      console.warn('[GristBI] marque blanche du kit indisponible (kit/ absent ou erreur de chargement)', e);
+    });
+    GristBI.loader.module('kit-noms').then((noms) => {
+      if (GristBI.marque && GristBI.marque.adopt(noms) && GristBI.i18n) GristBI.i18n.applyTranslations();
+    }).catch((e) => {
+      console.warn('[GristBI] noms de la suite du kit indisponibles (kit/ absent ou erreur de chargement)', e);
+    });
+
     GristBI.loader.module('kit-ambiance').then(({ Ambiance }) => Ambiance.start()).catch((e) => {
       console.warn('[GristBI] ambiance de GFS indisponible (kit/ absent ou erreur de chargement)', e);
     });
