@@ -1161,6 +1161,8 @@ Jeu d'audit (scratchpad, non committé) : une tuile par type et par cas limite (
 
 ### Alpha : export Excel grisé, PDF et PPTX ouverts (19/11/2026 ; Node ; Playwright contre `dev-tests/harness.html`)
 
+> **Remplacé le 10/12/2026 par l'entrée « Bêta : export Excel rouvert » ci-dessus** : le bouton, le drapeau et la mention décrits ici n'existent plus.
+
 - [x] `index.html` : `#export-excel` est `disabled` + `aria-disabled="true"` et porte `<span class="menu-item-soon" data-i18n="export.soon">` ; `#export-pdf` et `#export-pptx` n'ont ni l'un ni l'autre ; les trois gardent leur libellé et `data-close-popover` ✅ (Node, bloc « Exports » de `test-data.js`)
 - [x] `export.soon` : « bientôt disponible » / « coming soon » ; `.menu-item-soon` défini dans `css/style.css` ✅
 - [x] `EXCEL_EXPORT_AVAILABLE = false` ; `setTableDependentControlsEnabled` ne rouvre pas Excel mais rouvre PDF/PPTX ; l'écouteur Excel sort d'abord si le drapeau est faux, et le code de l'export (`exportDashboardToExcel`) y est toujours ✅ (Node, lu dans les sources)
@@ -1168,6 +1170,14 @@ Jeu d'audit (scratchpad, non committé) : une tuile par type et par cas limite (
 - [x] **Navigateur** (harnais, fr puis en) : après connexion d'une table, Excel grisé avec la mention, PDF et PPTX ouverts, un clic sur Excel n'appelle pas l'export, 0 erreur de page, capture du menu relue ✅ 🌐
 - [ ] Menu Exporter dans le vrai Grist / le vrai GFS ⬜ **[NON TESTABLE ICI]**
 - **Pour la bêta** : remettre le drapeau à `true`, retirer `disabled aria-disabled` + la mention, et retourner l'assertion du bloc « Exports » ; rouvrir le classeur dans un vrai Excel.
+
+### Bêta : export Excel rouvert (10/12/2026 ; Node ; Playwright contre le vrai `index.html`, page directe ET `<iframe sandbox="allow-scripts allow-downloads">`)
+
+- [x] `index.html` et `harness.html` : `#export-excel`, `#export-pdf` et `#export-pptx` sont ouverts (ni `disabled`, ni `aria-disabled`, ni mention), gardent leur libellé et `data-close-popover` ✅ (Node, bloc « Exports » de `test-data.js`)
+- [x] Plus de `EXCEL_EXPORT_AVAILABLE` ni de `EXPORTS_AVAILABLE`, ni de clé `export.soon`, ni de style `.menu-item-soon` ; `setTableDependentControlsEnabled` ouvre les trois ✅
+- [x] **Navigateur** (`excelScenario`) : un vrai clic sur Exporter > Excel, `dashboard-bi.xlsx` téléchargé (page directe ET cadre isolé), relu avec le vrai ExcelJS : 4 feuilles (deux onglets), une image PNG par tuile (4 + 1, plus de 2 000 octets), 4 tableaux `T01_…`, liens `HYPERLINK`, 0 erreur de console, 0 requête hors site 🌐 ; **vu échouer** avec le bouton regrisé ✅
+- [x] Classeur ouvert dans LibreOffice (`soffice --headless --convert-to pdf`, pages relues à l'œil) : cartes côte à côte comme à l'écran, données en tableaux ✅ **[à la main, 10/12/2026]**
+- [ ] Ouverture dans un **vrai Excel**, téléchargement depuis un vrai Grist et le vrai GFS ⬜ **[NON TESTABLE ICI]**
 
 ### `js/snapshot.js` + `js/pdf-writer.js` + `js/pdf-export.js` + `js/pptx-export.js` + `js/charts.js` — exports PDF et PPTX (18/11/2026 ; Node ; Playwright contre le vrai `index.html` + `dev-tests/grist-stub.js` préremplie avec la démo v3, page directe ET `<iframe sandbox="allow-scripts allow-downloads">`)
 
