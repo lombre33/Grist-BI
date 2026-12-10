@@ -1,6 +1,6 @@
 /*
  * Le dessin du module graphique (js/graphique/) dans un VRAI navigateur, face à celui de Grist BI :
- *  - PARITÉ : les mêmes tuiles (barres, barres horizontales, séries, pile, courbe, aire, lissée, camembert, anneau, nuage de points, bulles) dessinées par Grist BI (`GristBI.charts.renderTile`, le harnais de dev-tests/)
+ *  - PARITÉ : les mêmes tuiles (barres, barres horizontales, séries, pile, courbe, aire, lissée, camembert, anneau, nuage de points, bulles, barres + courbe, Pareto) dessinées par Grist BI (`GristBI.charts.renderTile`, le harnais de dev-tests/)
  *    et par `graphique.image()` à la même taille, au même thème, avec le vrai ECharts du dépôt ; les pixels sont comparés (tolérance par canal, part de pixels différents bornée) et les écarts
  *    d'option réellement voulus sont listés ;
  *  - CHARGE : 500 appels de suite à `image()` sur 20 lignes (temps par appel, mémoire du tas avant/après, toiles encore vivantes) ;
@@ -73,9 +73,13 @@ const TUILES = [
   ['nuage de points, quantité et montant par produit', { type: 'scatter', dimension: 'Produit', measure: 'Quantite', measureY: 'Montant', aggFn: 'sum' }],
   ['bulles par mois, taille = montant', { type: 'scatter', dimension: 'Mois', measure: 'Quantite', measureY: 'Montant', aggFn: 'avg', measureSize: 'Montant', aggFnSize: 'sum' }],
   ['bulles par région, une couleur par produit', { type: 'scatter', dimension: 'Region', measure: 'Quantite', measureY: 'Montant', aggFn: 'sum', seriesColumn: 'Produit', measureSize: 'Quantite', aggFnSize: 'count' }],
+  ['barres + courbe, montant en barres et quantité moyenne en courbe', { type: 'combo', dimension: 'Region', measure: 'Montant', aggFn: 'sum', measureY: 'Quantite', aggFnY: 'avg' }],
+  ['barres + courbe, montant et nombre de lignes, tri décroissant', { type: 'combo', dimension: 'Mois', measure: 'Montant', aggFn: 'sum', measureY: 'Quantite', aggFnY: 'count', sortMode: 'value-desc' }],
+  ['Pareto des montants par région', { type: 'combo', dimension: 'Region', measure: 'Montant', aggFn: 'sum', comboMode: 'pareto' }],
+  ['Pareto du nombre de lignes par produit', { type: 'combo', dimension: 'Produit', measure: 'Quantite', aggFn: 'count', comboMode: 'pareto' }],
 ];
-// Les tuiles rejouées avec l'agrégation par DuckDB côté Grist BI : barres, séries, pile, courbe, aire, camembert, puis les bulles à une couleur par produit.
-const TUILES_DUCKDB = [0, 3, 4, 5, 6, 8, 12];
+// Les tuiles rejouées avec l'agrégation par DuckDB côté Grist BI : barres, séries, pile, courbe, aire, camembert, les bulles à une couleur par produit, puis les barres + courbe et les Pareto.
+const TUILES_DUCKDB = [0, 3, 4, 5, 6, 8, 12, 13, 14, 15, 16];
 
 // Ce que la page exécute : tout y vit (le module, ECharts, le harnais de Grist BI).
 const DANS_LA_PAGE = {};
@@ -284,6 +288,10 @@ const ms = (x) => `${x.toFixed(1)} ms`;
         ['bulles par client, taille = montant (5 000 bulles)', { type: 'scatter', dimension: 'Client', measure: 'Quantite', measureY: 'Montant', aggFn: 'sum', measureSize: 'Montant' }],
         ['nuage de points, un point par ligne (identifiants uniques)', { type: 'scatter', dimension: 'Ref', measure: 'Quantite', measureY: 'Montant', aggFn: 'sum' }],
         ['nuage de points, un point par ligne (« aucun », échantillonné)', { type: 'scatter', dimension: 'Ref', measure: 'Quantite', measureY: 'Montant', aggFn: 'none' }],
+        ['barres + courbe par client (5 000 catégories)', { type: 'combo', dimension: 'Client', measure: 'Montant', aggFn: 'sum', measureY: 'Quantite', aggFnY: 'avg', sortMode: 'value-desc' }],
+        ['Pareto par client (5 000 catégories)', { type: 'combo', dimension: 'Client', measure: 'Montant', aggFn: 'sum', comboMode: 'pareto' }],
+        ['barres + courbe, une catégorie par ligne (identifiants uniques)', { type: 'combo', dimension: 'Ref', measure: 'Montant', aggFn: 'sum', measureY: 'Quantite', aggFnY: 'sum' }],
+        ['Pareto, une catégorie par ligne (identifiants uniques)', { type: 'combo', dimension: 'Ref', measure: 'Montant', aggFn: 'sum', comboMode: 'pareto' }],
       ];
       // Une catégorie par ligne : dessinée jusqu'aux plafonds de `SEUILS_VOLUME`, refusée (`volume`) au-delà, vite — c'est ce que la mesure vérifie à 500 000 lignes.
       for (const n of (process.env.TAILLES || '5000,20000,50000,500000').split(',').map(Number)) {

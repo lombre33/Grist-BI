@@ -4657,6 +4657,16 @@ Demande d'Antoine (03/12/2026), carte de décision : « Comme Publipostage+ : Sy
 
 **Pas vérifié** : un vrai Grist, le vrai GFS, Firefox et Safari ; la forme du modèle Office d'un nuage de points (question posée à Publipostage+ dans `GFS-ETAT.md`, en attendant `modeleOffice()` rend `image-seule`).
 
+## Module graphique commun : barres + courbe à double axe et Pareto (10/12/2026)
+
+**Fait** : `js/graphique/` dessine `combo` (`forme-combo.js`, `serie-combo.js`, `option-combo.js`) : barres sur l'axe de gauche, courbe sur l'axe de droite, et le mode Pareto (barres du plus grand au plus petit, part cumulée en %, axe de droite fixe de 0 à 100, repère à 80 %). C'est la deuxième forme ajoutée par le registre : un fichier de forme, une ligne du registre, aucun `if (type === …)` de plus.
+
+**Choix** : port fidèle de la branche `combo` de `js/charts.js`. La courbe est alignée sur les barres par NOM de catégorie (un trou reste un trou, jamais 0). `aggFn: 'none'` est refusé : un point par ligne n'a pas de sens pour des barres et une courbe de mêmes catégories, et le refus vaut mieux qu'un graphique qui dit autre chose. Pas de modèle Office (`image-seule`) : un axe secondaire demande une série « sur l'axe de droite » que le modèle neutre ne dit pas ; question posée à Publipostage+ dans `GFS-ETAT.md`.
+
+**Mesuré** (Chromium sous Linux) : 0 pixel de différence avec Grist BI sur 4 tuiles (deux barres + courbe, deux Pareto), à 3 000 lignes en JS et à 8 000 lignes avec l'agrégation DuckDB de Grist BI ; 5 000 catégories en 240 ms par image, 20 000 en 0,6 s, 50 000 en 1,0 à 1,5 s (le plafond de catégories des barres s'applique tel quel). Un détail que seul un essai à la main a montré : 0,4 + 0,2 + 0,1 donne une part cumulée de 99,99999999999999 en flottants, d'où le dernier point forcé à 100. `node dev-tests/test-graphique-formes.js` : 12 fautes volontaires du combo vues sur 12.
+
+**Pas vérifié** : un vrai Grist, le vrai GFS, Firefox et Safari ; la forme du modèle Office d'un axe secondaire.
+
 ## Suggestions de tuiles : le nombre passe en première mesure quand rien ne s'additionne (lot E du suivi, 10/12/2026)
 
 Premier des trois écarts repris le 10/12/2026 (candidatures 88,4, produits 88,4, organisation 88,4, boutique 84,8). Sur `candidatures` (une clé par candidat, un statut, une source, un poste, une date et UNE mesure, la note d'entretien qu'on MOYENNE), « note d'entretien moyenne » (chiffre clé, courbe, barres) passait devant le nombre de candidatures, la quantité que la table existe pour compter.
