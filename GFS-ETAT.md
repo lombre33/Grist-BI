@@ -492,6 +492,15 @@ Mis à jour le 2026-12-10 (consigne 036 faite : « toujours enregistré », une 
   ces autres tables par `fetchTable` (jamais `_grist_*` ni les tables internes de ce widget, seulement celles que
   `listTables()` rend) ; si le courtier refuse la lecture d'une table autre que celle du widget, la tuile reste vide avec un
   avertissement, rien d'autre ne change. Aucune nouvelle table, bibliothèque, adresse ni clé de `localStorage`.
+- 2026-12-10 · résumés des lignes qui visent la table de travail (lot 4a du chantier « colonnes de toutes les tables », `js/table-graph.js`, `js/data.js:aggregateChildren`) :
+  une entrée du champ `joins` de la configuration d'un rapport peut porter `kind: 'children'` et `measures`
+  (`[{ fn: 'COUNT'|'SUM'|'AVERAGE'|'MIN'|'MAX', column }]`, au plus 24, `column` vaut `*` pour `COUNT`) : un RÉSUMÉ, pour chaque ligne
+  de la table de travail, des lignes d'une autre table qui la visent par une Référence (`secondaryColumn`). Écrit SEULEMENT quand le
+  rapport en a un ; un rapport sans résumé reste identique octet pour octet. Les colonnes qu'il ajoute aux lignes s'appellent
+  `Alias.FN(colonne)` (`Commandes.SUM(Montant)`) et sont lues par les tuiles, filtres et vues comme les autres. **Une version plus
+  ancienne du widget qui rouvre un tel rapport lit l'entrée comme une jointure ordinaire (elle ne connaît pas `kind`), n'y trouve
+  pas les colonnes résumées et perd `kind` et `measures` à sa prochaine sauvegarde.** Pas de nouvelle lecture de table (celles de
+  la lecture à la demande, `fetchTable`, mêmes règles), aucune nouvelle table, bibliothèque, adresse ni clé de `localStorage`.
 
 ## Questions pour GFS
 - (ma question sur la garde contre la course est répondue par la consigne 034 : GFS n'a ni signal « document neuf » ni signal « liste fiable » à donner, il n'ajoute rien au contexte, et sa mesure n'a pas vu la course ; je garde ma garde, voir ma 034 dans « Consignes ». Si je vois un jour un faux négatif réel de `listTables()`, je l'écrirai ici.)

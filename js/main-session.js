@@ -615,7 +615,7 @@
     joinsNoteEl.textContent = '';
     joinsBarEl.hidden = joins.length === 0;
     GristBI.safeHtml.setHtml(joinsListEl, joins.map((j) => `<li class="views-item joins-item">
-        <span class="views-item-name joins-item-name">${escapeHtml(j.alias)}<small class="joins-item-via"> ${escapeHtml(t('joins.via', { column: j.primaryColumn }))}</small></span>
+        <span class="views-item-name joins-item-name">${escapeHtml(j.alias)}<small class="joins-item-via"> ${escapeHtml(j.kind === 'children' ? t('joins.viaChildren', { column: j.secondaryColumn }) : t('joins.via', { column: j.primaryColumn }))}</small></span>
         <button type="button" class="views-item-delete" data-alias="${escapeHtml(j.alias)}"
                 aria-label="${escapeHtml(t('joins.remove.aria', { alias: j.alias }))}" title="${escapeHtml(t('joins.remove.title'))}">
           <svg class="icon icon-close" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M4 4l8 8M12 4l-8 8"/></svg>
@@ -743,31 +743,37 @@
   async function joinColumn(id, noteEl) {
     const graph = GristBI.tableGraph;
     const hasColumn = () => { const first = store.getState().rows[0]; return !!first && Object.prototype.hasOwnProperty.call(first, id); };
-    const added = [];
+    const plans = []; // ce que CET appel a changé aux jointures, pour le défaire si la colonne n'arrive pas
+    let summarized = false;
     for (let attempt = 0; attempt < 3 && !hasColumn(); attempt++) {
       const state = store.getState();
       if (!state.rows.length || !(S.linkSchema instanceof Map)) break;
       const all = graph.allJoins(state.blend, state.joins);
-      const virtual = graph.virtualColumns(S.linkSchema, S.currentTableId, all, Object.keys(state.rows[0])).find((v) => v.id === id);
+      const present = Object.keys(state.rows[0]);
+      // Une colonne des tables liées vers l'avant (ses jointures) ou un résumé des lignes qui visent la table de travail (lot 4a : une jointure `children`).
+      const virtual = graph.virtualColumns(S.linkSchema, S.currentTableId, all, present).concat(graph.childColumns(S.linkSchema, S.currentTableId, all, present))
+        .find((v) => v.id === id);
       if (!virtual) break;
-      const toAdd = graph.joinsToAdd(virtual);
-      if (toAdd.length) {
-        if (all.length + toAdd.length > graph.MAX_JOINS) { showError(t('joins.full', { max: graph.MAX_JOINS })); break; }
-        store.setJoins((state.joins || []).concat(toAdd));
-        toAdd.forEach((j) => added.push(j.alias));
+      const plan = graph.planChoice(state.joins, virtual, all.length);
+      if (plan.full) { showError(plan.full === 'measures' ? t('joins.fullMeasures', { max: graph.MAX_MEASURES }) : t('joins.full', { max: graph.MAX_JOINS })); break; }
+      if (plan.changed) {
+        store.setJoins(plan.joins);
+        plans.push(plan);
+        if (virtual.aggregate && plan.created.length) summarized = true;
       }
       await applyBlend(currentBlend);
     }
+    const created = [].concat(...plans.map((p) => p.created));
     if (hasColumn()) {
-      if (added.length && noteEl) {
-        noteEl.textContent = t('joins.pick.done', { tables: added.join(', ') });
+      if (created.length && noteEl) {
+        noteEl.textContent = t(summarized ? 'joins.pick.doneChildren' : 'joins.pick.done', { tables: created.join(', ') });
         noteEl.hidden = false;
       }
       return true;
     }
-    if (added.length) {
+    if (plans.length) {
       let joins = store.getState().joins;
-      added.forEach((alias) => { joins = graph.removeJoin(joins, alias).joins; });
+      plans.slice().reverse().forEach((plan) => { joins = graph.undoChoice(joins, plan); });
       store.setJoins(joins);
       await applyBlend(currentBlend);
     }
