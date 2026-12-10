@@ -607,21 +607,16 @@ const nuage = (extra = {}) => ({ type: 'scatter', dimension: 'Produit', measure:
         const lignes = lignesDe(valeurs);
         const attendu = data.histogramBins(lignes, lignes, 'Prix', demande);
         const lu = calculerHistogramme({ measure: 'Prix', bins: demande }, lignes);
-        // Mêmes classes, au bruit de flottant près sur la dernière borne (le module l'étend au maximum des données : voir serie-histogramme.js).
-        const proche = (a, b) => a === b || Math.abs(a - b) <= 1e-12 * Math.max(1, Math.abs(a), Math.abs(b));
+        // Mêmes classes, au bit près : depuis la correction du bug réel n°71, Grist BI étend lui aussi la dernière classe au maximum des données.
         assert.strictEqual(lu.classes.length, attendu.bins.length, `${nom} bins=${String(demande)} : le nombre de classes`);
-        lu.classes.forEach((c, i) => {
-          const b = attendu.bins[i];
-          assert.ok(proche(c.lo, b.lo) && proche(c.hi, b.hi) && c.count === b.count && c.last === b.last, `${nom} bins=${String(demande)} classe ${i} : ${JSON.stringify(c)} contre ${JSON.stringify(b)}`);
-          if (i > 0 && i < lu.classes.length - 1) assert.deepStrictEqual(c, b, `${nom} classe ${i} : les classes du milieu sont exactement celles de Grist BI`);
-        });
+        lu.classes.forEach((c, i) => assert.deepStrictEqual(c, attendu.bins[i], `${nom} bins=${String(demande)} classe ${i}`));
         assert.deepStrictEqual([lu.pas, lu.total, lu.ignorees], [attendu.step, attendu.total, attendu.ignored], `${nom} bins=${String(demande)} : pas, total, ignorées`);
         compares += 1;
         // Les lignes d'une classe sont celles que son filtre de plage retient, et leur nombre est son compte.
         lu.classes.forEach((classe, i) => {
           const filtre = data.histogramFilter(classe);
-          // (Le filtre de plage de Grist BI laisse passer un booléen que son histogramme ignore : les lignes du module suivent les comptes, un booléen n'est jamais dans une classe.)
-          const voulues = lignes.map((l, r) => (nombreDeCellule(l.Prix) !== null && data.matchesFilter(l.Prix, filtre) ? r : -1)).filter((r) => r >= 0);
+          // (Depuis le bug réel n°71, le filtre de plage de Grist BI ne laisse plus passer un booléen non plus : on compare au filtre seul, sans garde.)
+          const voulues = lignes.map((l, r) => (data.matchesFilter(l.Prix, filtre) ? r : -1)).filter((r) => r >= 0);
           assert.deepStrictEqual(rangsDeLaClasse(lignes, 'Prix', classe), voulues, `${nom} classe ${i} : mêmes lignes que le filtre de plage`);
           assert.strictEqual(voulues.length, classe.count, `${nom} classe ${i} : compte = lignes`);
         });

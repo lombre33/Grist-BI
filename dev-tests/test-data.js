@@ -5008,6 +5008,32 @@ Résultats. Le risque cardiovasculaire augmente de façon continue avec le temps
             });
             assert.strictEqual(hh.bins.reduce((a, b) => a + b.count, 0), 400);
           }
+          // Bug réel n°71 : le maximum d'une colonne à décimales porte un bruit de flottant (0,0001 + 39 x 0,00002 = 0,0008800000000000001)
+          // que la dernière borne arrondie (0,00088) laissait au-delà : la classe comptait la ligne, son filtre non.
+          const bruit = Array.from({ length: 40 }, (_, i) => ({ v: 0.0001 + i * 0.00002 }));
+          assert.ok(bruit[39].v > 0.00088, 'le jeu a bien un maximum au-delà de sa borne arrondie');
+          const hb = data.histogramBins(bruit, bruit, 'v', 60);
+          hb.bins.forEach((b) => {
+            const kept = data.applyFilters(bruit, [Object.assign({ column: 'v' }, data.histogramFilter(b))]).length;
+            assert.strictEqual(kept, b.count, 'classe [' + b.lo + ' ; ' + b.hi + '] : le filtre retient autant de lignes que le compte');
+          });
+          assert.strictEqual(hb.bins[hb.bins.length - 1].hi, bruit[39].v, 'la dernière classe englobe le maximum');
+          assert.strictEqual(hb.bins.reduce((a, b) => a + b.count, 0), 40);
+          // Les bruits de flottant de plusieurs jeux décimaux : toujours autant de lignes que de compte.
+          for (const [debut, pas, n] of [[0.1, 0.1, 37], [0.0001, 0.00002, 61], [1.1, 0.7, 23], [0.07, 0.013, 90]]) {
+            const rs = Array.from({ length: n }, (_, i) => ({ v: debut + i * pas }));
+            data.histogramBins(rs, rs, 'v', 60).bins.forEach((b) => {
+              assert.strictEqual(data.applyFilters(rs, [Object.assign({ column: 'v' }, data.histogramFilter(b))]).length, b.count, `${debut} + i x ${pas} : classe [${b.lo} ; ${b.hi}]`);
+            });
+          }
+          // Un booléen n'est pas une valeur d'une plage (l'histogramme l'ignore : `ignored`), pas plus que 0 ou 1.
+          assert.strictEqual(data.matchesFilter(true, { type: 'range', min: 0, max: 5 }), false);
+          assert.strictEqual(data.matchesFilter(false, { type: 'range', min: -1, max: 1 }), false);
+          assert.strictEqual(data.matchesFilter(1, { type: 'range', min: 0, max: 5 }), true);
+          const avecBool = [{ v: true }, { v: false }, { v: 3 }, { v: 4 }];
+          const hbool = data.histogramBins(avecBool, avecBool, 'v');
+          assert.strictEqual(hbool.ignored, 2);
+          hbool.bins.forEach((b) => assert.strictEqual(data.applyFilters(avecBool, [Object.assign({ column: 'v' }, data.histogramFilter(b))]).length, b.count, 'un booléen ne passe pas le filtre d\'une classe'));
           // matchesFilter : cellule vide jamais prise pour 0 ; borne haute exclue seulement avec maxExclusive.
           assert.strictEqual(data.matchesFilter(null, { type: 'range', min: -1, max: 1 }), false);
           assert.strictEqual(data.matchesFilter('', { type: 'range', min: -1, max: 1 }), false);

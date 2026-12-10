@@ -129,7 +129,8 @@
     switch (filter.type) {
       case 'range': {
         // Une cellule vide n'est pas 0 (`Number(null)` et `Number('')` valent 0) : elle ne passe jamais une plage.
-        if (rowValue == null || rowValue === '') return false;
+        // Un booléen n'est pas 1 ou 0 non plus (`Number(true)` vaut 1) : l'histogramme l'ignore, son filtre aussi (bug réel n°71).
+        if (rowValue == null || rowValue === '' || typeof rowValue === 'boolean') return false;
         const num = Number(rowValue);
         if (!Number.isFinite(num)) return false;
         if (filter.min != null && num < filter.min) return false;
