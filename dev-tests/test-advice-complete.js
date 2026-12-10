@@ -249,7 +249,8 @@ console.log(`OK propriétés — ${propertyChecks.tables} tables x 3 tableaux de
   const strongest = open.slice().sort((a, b) => b.score - a.score)[0];
   const [first] = run(produits, board2, { limit: 1 }).items;
   assert.ok(first && first.gapIntent, 'la 1re carte comble un manque');
-  assert.ok(strongest.score > first.score + 0.5 && label(strongest) !== label(first), `une tuile plus forte (${label(strongest)} ${strongest.score}) passe derrière « ${label(first)} » ${first.score} qui comble un manque`);
+  // (Écart de 0,3 point : depuis le bonus d'un lien net du 10/12/2026 le nuage de points ventes/marge, la carte qui comble le manque, vaut 8,95 au lieu de 8,35 ; la barre de la marge reste à 9,38.)
+  assert.ok(strongest.score > first.score + 0.3 && label(strongest) !== label(first), `une tuile plus forte (${label(strongest)} ${strongest.score}) passe derrière « ${label(first)} » ${first.score} qui comble un manque`);
 
   // Trois cartes ne servent jamais trois fois la même intention ni ne répètent un type quand d'autres existent.
   const org = run(table('organisation'), [{ type: 'bar', dimension: 'Departement', measure: 'Budget', aggFn: 'sum' }]);

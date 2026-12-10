@@ -4677,6 +4677,16 @@ Demande d'Antoine (carte de décision du 10/12/2026) : lancer le lot 4 du chanti
 
 **Pas vérifié** : voir « Points à valider en conditions réelles », point 26.
 
+## Suggestions de tuiles : un lien presque parfait passe devant ce qui a la même note (lot F du suivi, 10/12/2026)
+
+Deuxième des trois écarts repris le 10/12/2026. Sur `produits` (ventes, marge, prix unitaire) la marge suit les ventes (r = 1) : le « lien entre ventes et marge » (nuage de points et barres + courbe) a la note 1, comme la boîte à moustaches de la marge (écart de médianes saturé) ; à note égale, l'ordre des colonnes décidait et le lien arrivait au rang 4.
+
+- **La règle** (`js/advice-insights.js:interest.relationBonus`) : jusqu'à **0,6 point de SCORE** pour un lien presque parfait, `0,6 x clamp((|r| - 0,8) / 0,2)` : zéro à 0,8 et en dessous (un lien moyen n'a pas de passe-droit), linéaire, plafonné, sens du lien indifférent. **Jamais la note** (`interest.relation` reste |r|) : la note, dite aux gens (`interest`) et lue par `advice-complete`, ne change pas ; seul le classement bouge. Appliqué par `js/advice.js` au nuage de points et par `js/advice-types.js:annotateCombo` (`bonus`) aux barres + courbe.
+- **Mesure** : `produits` **88,4 -> 96,7** ; les trois premières : barres des ventes, lien ventes/marge, chiffre clé des ventes ; les 19 autres tables identiques (cliquet). Moyenne des 20 tables **93,4 -> 93,9**.
+- **Testé** : `dev-tests/test-advice-insights.js` (`relationBonus` : 0 jusqu'à 0,8, 0,3 à 0,9, 0,6 à 1, sens indifférent, plafonné, la note d'un lien inchangée) ; `dev-tests/test-advice.js` bloc 12 (produits : lien au rang 2, boîte de la marge gardée ; sur six niveaux de bruit, r de 0,998 à 0,671, nuage ET barres + courbe : `score = a priori + 4 x (note - 0,4) + bonus` avec la formule écrite dans l'essai, à 0,012 près parce que le module arrondit le score à 2 décimales ; la note reste |r| sur les 8 liens du corpus). **Fautes volontaires : 10 vues sur 10** (bonus retiré du nuage, non reporté, retiré des barres + courbe ; seuil à 0,5 ; sens du lien pris en compte ; marche au lieu de pente ; coefficient 0,3 ; coefficient 1,2 ; non plafonné ; note abîmée).
+- **Un essai déplacé** : `dev-tests/test-advice-complete.js` (« un manque réel passe devant une tuile plus forte ») exigeait 0,5 point d'écart entre la barre de la marge (9,38) et la carte qui comble le manque (le nuage ventes/marge, passé de 8,35 à 8,95 avec le bonus) ; l'écart exigé est 0,3 (il vaut 0,43). Le principe testé (un manque réel passe devant une tuile plus forte) ne change pas, et la faute « bonus de manque à 0 » y est toujours vue.
+- **Limites** : le bonus ne distingue pas un lien trivial (une mesure et sa part de la même colonne) d'un lien utile ; il suppose que |r| >= 0,8 sur au moins 6 groupes (les portes de `correlationStats` et de la barre + courbe) ; jamais joué dans un vrai Grist.
+
 ## Prochaines étapes suggérées
 
 1. ~~Installer ce widget dans un vrai document Grist de test~~ — fait ; ECharts vendorisé
