@@ -32,7 +32,7 @@ const advice = require('../js/advice.js');
 const complete = require('../js/advice-complete.js');
 const i18n = require('../js/i18n.js');
 const corpus = require('./lib/advice-corpus.js');
-const { read, readMain, readI18n } = require('./lib/helpers.js');
+const { read, readMain, readI18n, readPanel } = require('./lib/helpers.js');
 
 let checks = 0;
 const ok = (cond, msg) => { checks += 1; assert.ok(cond, msg); };
@@ -391,7 +391,7 @@ console.log(`OK versions fautives — ${seen} versions de js/advice-tables.js vu
 // 8. CÂBLAGE lu dans les sources
 // ---------------------------------------------------------------------------------------------------------------------
 {
-  const panel = read('js', 'main-panel.js');
+  const panel = readPanel();
   const session = read('js', 'main-session.js');
   const index = read('index.html');
   const harness = read('dev-tests', 'harness.html');

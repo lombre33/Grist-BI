@@ -12,7 +12,7 @@ const fs = require('fs');
 const path = require('path');
 const Module = require('module');
 const i18n = require('../js/i18n.js');
-const { read, readMain, readCharts } = require('./lib/helpers.js');
+const { read, readMain, readCharts, readPanel } = require('./lib/helpers.js');
 
 let checks = 0;
 const ok = (cond, msg) => { checks += 1; assert.ok(cond, msg); };
@@ -293,7 +293,7 @@ console.log(`OK tuile et table — ${seen} versions fautives vues par les vérif
   const session = read('js', 'main-session.js');
   const form = read('js', 'main-form.js');
   const fields = read('js', 'main-fields.js');
-  const panel = read('js', 'main-panel.js');
+  const panel = readPanel();
   const render = read('js', 'main-render.js');
   const charts = readCharts();
   const index = read('index.html');

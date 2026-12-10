@@ -17,10 +17,13 @@ const read = (...p) => fs.readFileSync(path.join(ROOT, ...p), 'utf8');
 const CHARTS_FILES = ['charts-core.js', 'charts-cards.js', 'charts-cloud.js', 'charts-extra.js', 'charts.js'];
 const readCharts = () => CHARTS_FILES.map((f) => read('js', f)).join('\n');
 
-// Idem pour `js/main.js` : le bootstrap de l'interface est coupé par responsabilité (voir son en-tête), les neuf fichiers se lisent
+// Idem pour `js/main.js` : le bootstrap de l'interface est coupé par responsabilité (voir son en-tête), les dix fichiers se lisent
 // bout à bout, dans l'ordre de chargement de `index.html`.
-const MAIN_FILES = ['main-core.js', 'main-fields.js', 'main-form.js', 'main-panel.js', 'main-filters.js', 'main-dialogs.js', 'main-render.js', 'main-session.js', 'main.js'];
+const MAIN_FILES = ['main-core.js', 'main-fields.js', 'main-form.js', 'main-panel.js', 'main-suggest.js', 'main-filters.js', 'main-dialogs.js', 'main-render.js', 'main-session.js', 'main.js'];
 const readMain = () => MAIN_FILES.map((f) => read('js', f)).join('\n');
+
+// Le panneau « Ajouter une visualisation » : js/main-panel.js (choix du type, réglages, aperçu) et js/main-suggest.js (ses suggestions) se lisent ensemble.
+const readPanel = () => ['main-panel.js', 'main-suggest.js'].map((f) => read('js', f)).join('\n');
 
 // Idem pour `js/i18n.js` : le dictionnaire est coupé en trois fichiers de chaînes (voir son en-tête), chargés avant le moteur ;
 // un essai qui cherche une clé dans « le dictionnaire » les lit tous.
@@ -123,4 +126,4 @@ function loadApiWithFakeConfigTable(data, i18n, actions, names) {
   return { api: sandbox.GristBI.api, cfg, renameColumn, sandbox };
 }
 
-module.exports = { ROOT, read, readCharts, CHARTS_FILES, readMain, MAIN_FILES, readI18n, I18N_FILES, plain, parseCssRules, loadApiWithFakeConfigTable };
+module.exports = { ROOT, read, readCharts, CHARTS_FILES, readMain, MAIN_FILES, readPanel, readI18n, I18N_FILES, plain, parseCssRules, loadApiWithFakeConfigTable };

@@ -25,7 +25,7 @@ const fs = require('fs');
 const path = require('path');
 const vm = require('vm');
 const i18n = require('../js/i18n.js');
-const { read, readI18n } = require('./lib/helpers.js');
+const { read, readI18n, readPanel } = require('./lib/helpers.js');
 
 let checks = 0;
 const ok = (cond, msg) => { checks += 1; assert.ok(cond, msg); };
@@ -313,7 +313,7 @@ async function glueChecks(source) {
   // ------------------------------------------------------------------------------------------------------------------
   // 2. CÂBLAGE lu dans les sources
   // ------------------------------------------------------------------------------------------------------------------
-  const panel = read('js', 'main-panel.js');
+  const panel = readPanel();
   const render = read('js', 'main-render.js');
   const css = read('css', 'style.css');
   const body = panel.slice(panel.indexOf('async function welcomeOtherTables('), panel.indexOf('// `afterPaint` (facultatif) : appelé une fois la liste dessinée'));

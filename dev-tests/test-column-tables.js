@@ -174,7 +174,7 @@ function wiringChecks(src) {
   ok(/tilePanel\.hidden = true;\s*hideLinkNote\(\);\s*resetColumnTable\(\);/.test(panel), 'fermeture du panneau : le choix est oublié');
   ok(/S\.formTable = ''; S\.filterTable = ''; resetColumnTable\(\); store\.setWorkingTable\(tableId\);/.test(session), 'un changement de table de travail oublie le choix');
   ok(/suggestionTables\.clear\(\);\s*resetColumnTable\(\);/.test(session), 'un rechargement des données oublie le choix (les lignes lues sont périmées)');
-  ok(/render, renderConnectionStatus, resetColumnTable,/.test(session) && /renderColumnHelper, resetColumnTable, schedulePreview/.test(panel), 'la fonction est partagée entre fichiers');
+  ok(/render, renderConnectionStatus, resetColumnTable,/.test(session) && /Object\.assign\(parts, \{[^}]*renderColumnHelper[^}]*resetColumnTable[^}]*\}\)/.test(read('js/main-suggest.js')), 'la fonction est partagée entre fichiers');
 
   // La liste de la table de travail ne touche pas au champ quand une autre table est choisie.
   ok(/function fillColumnPick\(rows, cols, choices\) \{\s*if \(S\.columnTable\) return;/.test(fields), 'les lignes de la table de travail n\'écrasent pas les colonnes de l\'autre table');
@@ -197,7 +197,7 @@ function wiringChecks(src) {
 }
 
 const src = {
-  panel: read('js/main-panel.js'), session: read('js/main-session.js'), fields: read('js/main-fields.js'),
+  panel: read('js/main-panel.js') + '\n' + read('js/main-suggest.js'), session: read('js/main-session.js'), fields: read('js/main-fields.js'),
   html: read('index.html'), harness: read('dev-tests/harness.html')
 };
 wiringChecks(src);
