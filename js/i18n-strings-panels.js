@@ -248,6 +248,27 @@
       fr: '« {table} » est reliée : ses colonnes ({axes}…) sont disponibles. Menu Données › « Joindre une autre table » pour la retirer.',
       en: '“{table}” is linked: its columns ({axes}…) are now available. Data menu › “Join another table” to remove it.'
     },
+    // « Compter les lignes liées » (js/advice-join.js, lot 4c) : d'autres lignes visent celles de la table de travail (une Référence, ou une liste qui les désigne).
+    'advice.join.count.title': { fr: 'Nombre de lignes de « {table} » par ligne', en: 'Number of “{table}” rows per row' },
+    'advice.join.count.reason': {
+      fr: 'Chaque ligne de cette table est visée par de {min} à {max} lignes de « {table} » (colonne « {column} »). Ce nombre devient une colonne : de quoi comparer, trier ou regrouper.',
+      en: 'Each row of this table is pointed to by {min} to {max} “{table}” rows (“{column}” column). That number becomes a column you can compare, sort or group by.'
+    },
+    'advice.join.countList.title': { fr: 'Nombre de lignes de « {table} » dans chaque liste', en: 'Number of “{table}” rows in each list' },
+    'advice.join.countList.reason': {
+      fr: 'La liste « {column} » de chaque ligne désigne de {min} à {max} lignes de « {table} ». Ce nombre devient une colonne : de quoi comparer, trier ou regrouper.',
+      en: 'The “{column}” list of each row points to {min} to {max} “{table}” rows. That number becomes a column you can compare, sort or group by.'
+    },
+    'tilePanel.count.title': { fr: 'Compter les lignes liées', en: 'Count linked rows' },
+    'tilePanel.count.lead': {
+      fr: 'D\'autres lignes renvoient à celles de cette table, ou leur liste les désigne : leur nombre peut devenir une colonne.',
+      en: 'Other rows point to the rows of this table, or their list points to them: their number can become a column.'
+    },
+    'tilePanel.count.add': { fr: 'Ajouter le nombre de « {table} »', en: 'Add the number of “{table}”' },
+    'tilePanel.count.addAria': {
+      fr: 'Ajouter une colonne : le nombre de lignes de la table « {table} » liées par « {column} »',
+      en: 'Add a column: the number of “{table}” rows linked through “{column}”'
+    },
     // « Ajouter une page entière » (js/advice-pages.js) : les modèles de rapport proposés comme pages d'un tableau de bord déjà commencé.
     'advice.pages.title': { fr: 'Onglet « {page} »', en: '“{page}” tab' },
     'advice.pages.reason.overview': {

@@ -17,6 +17,12 @@
  *     nom de client) — jugé sur les valeurs jointes, jamais sur le nom de la colonne ; une colonne quasi unique par ligne n'apporte rien ;
  *   - au plus deux propositions, la plus riche (le plus d'axes, puis la mieux retrouvée) d'abord.
  *
+ * LE SENS INVERSE (lot 4c, 10/12/2026) : quand d'AUTRES lignes visent celles de la table de travail (`Commandes.Client` est une `Ref:Clients`, ou une liste
+ * `RefList:Produits` désigne des lignes), leur NOMBRE par ligne est une colonne qu'on ne voyait pas (« combien de commandes par client »). C'est le résumé
+ * `COUNT(*)` des lots 4a et 4b (js/table-graph.js:childColumns, js/data-joins.js:aggregateChildren/aggregateListed) : `summaryCandidates`/`evaluateSummary`/
+ * `proposeSummaries` ne proposent de l'ajouter que si ce nombre VARIE d'une ligne à l'autre (un nombre toujours égal ne dit rien), sur des références qui
+ * retrouvent leurs lignes. Le résumé est posé par l'appelant (js/main-session.js:joinColumn), jamais ici.
+ *
  * AUCUN TEXTE EN DUR : clés i18n littérales + variables, traduites par l'appelant.
  */
 (function (root, factory) {
@@ -31,10 +37,14 @@
 
   const TITLE_KEY = 'advice.join.title';
   const REASON_KEY = 'advice.join.reason';
+  const COUNT_KEYS = { title: 'advice.join.count.title', reason: 'advice.join.count.reason' };
+  const COUNT_LIST_KEYS = { title: 'advice.join.countList.title', reason: 'advice.join.countList.reason' };
 
   const MIN_FILLED = 10;        // références renseignées pour juger la jointure
   const MIN_COVERAGE = 0.8;     // part des références renseignées qui visent une ligne existante
   const MAX_PROPOSALS = 2;
+  const MAX_SUMMARY_PROPOSALS = 2; // nombres de lignes liées proposés (lot 4c)
+  const MIN_PARENTS = 5;        // lignes de la table de travail pour juger un nombre de lignes liées
   const MAX_JOINS = 12;         // le même plafond que js/table-graph.js
   const MAX_TARGETS = 4;        // tables de l'autre côté lues (une lecture par table)
   const MAX_AXES = 3;           // axes nommés dans la phrase
@@ -155,5 +165,98 @@
     return { proposals: out.slice(0, MAX_PROPOSALS), reason: '' };
   }
 
-  return { candidates, tablesToLoad, evaluate, propose, TITLE_KEY, REASON_KEY, MIN_COVERAGE, MIN_FILLED, MAX_PROPOSALS };
+  // Les résumés « nombre de lignes liées » qu'on pourrait ajouter (lot 4c) : `opts.summaries` = ce que `GristBI.tableGraph.childColumns` rend pour la table de
+  // travail (les colonnes `Table.COUNT(*)` pas encore dans les lignes), dont on ne garde que les comptages, un par route. Au plafond de jointures : rien.
+  // `[{ id, table, via, list, route }]` : `via` = la colonne Référence de l'autre table (ou la colonne liste de la table de travail quand `list`).
+  function summaryCandidates(opts) {
+    const o = opts || {};
+    if (joinedOf(o).length >= MAX_JOINS) return [];
+    const seen = new Set();
+    const out = [];
+    (Array.isArray(o.summaries) ? o.summaries : []).forEach((c) => {
+      const a = isObject(c) && isObject(c.aggregate) ? c.aggregate : null;
+      if (!a || a.fn !== 'COUNT' || !text(c.id) || !text(c.table) || !text(a.via)) return;
+      const route = text(c.route) || `${a.list ? 'list' : 'children'}:${c.table}.${a.via}`;
+      if (seen.has(route)) return;
+      seen.add(route);
+      out.push({ id: c.id, table: c.table, via: a.via, list: !!a.list, route });
+    });
+    return out;
+  }
+
+  // Le nombre de lignes liées de chaque ligne de la table de travail (l'échantillon réparti), avec ce que les références retrouvent : `{ counts, filled, found }`.
+  function countLinked(parents, kids, candidate) {
+    const sample = spread(parents, EVAL_SAMPLE);
+    const measures = [{ fn: 'COUNT', column: '*' }];
+    const key = '__n.COUNT(*)';
+    let filled = 0;
+    let found = 0;
+    let rows;
+    if (candidate.list) {
+      const ids = new Set(kids.map((r) => r.id));
+      parents.forEach((r) => data.listedRowIds(r[candidate.via]).forEach((id) => { filled++; if (ids.has(id)) found++; }));
+      rows = data.aggregateListed(sample, kids, { alias: '__n', primaryColumn: candidate.via, secondaryColumn: 'id', measures });
+    } else {
+      const ids = new Set(parents.map((r) => String(r.id)));
+      kids.forEach((r) => {
+        const v = r[candidate.via];
+        if (!filledRef(v)) return;
+        filled++;
+        if (ids.has(String(v))) found++;
+      });
+      rows = data.aggregateChildren(sample, kids, { alias: '__n', primaryColumn: 'id', secondaryColumn: candidate.via, measures });
+    }
+    return { counts: rows.map((r) => r[key]).filter((v) => typeof v === 'number' && Number.isFinite(v)), filled, found };
+  }
+
+  // Ce que le nombre de lignes liées apporterait : `{ ok: true, proposal }` ou `{ ok: false, why: 'empty' | 'sparse' | 'coverage' | 'flat' }`.
+  // `flat` = ce nombre ne varie pas assez pour dire quoi que ce soit (toujours le même, ou jamais plus d'un : un simple oui/non).
+  function evaluateSummary(allRows, candidate, allKids) {
+    const parents = usable(allRows);
+    const kids = usable(allKids);
+    if (!candidate || parents.length < MIN_PARENTS || !kids.length) return { ok: false, why: 'empty' };
+    const { counts, filled, found } = countLinked(parents, kids, candidate);
+    if (filled < MIN_FILLED) return { ok: false, why: 'sparse' };
+    const coverage = found / filled;
+    if (coverage < MIN_COVERAGE) return { ok: false, why: 'coverage', coverage };
+    if (!counts.length) return { ok: false, why: 'empty' };
+    const min = Math.min.apply(null, counts);
+    const max = Math.max.apply(null, counts);
+    if (max < 2 || min === max) return { ok: false, why: 'flat' };
+    const keys = candidate.list ? COUNT_LIST_KEYS : COUNT_KEYS;
+    return {
+      ok: true,
+      proposal: {
+        summary: true,
+        id: candidate.id,
+        table: candidate.table,
+        column: candidate.via,
+        list: candidate.list,
+        route: candidate.route,
+        coverage,
+        counts: { min, max },
+        titleKey: keys.title,
+        titleVars: { table: candidate.table },
+        reasonKey: keys.reason,
+        reasonVars: { table: candidate.table, column: candidate.via, min, max }
+      }
+    };
+  }
+
+  // Les propositions de nombres de lignes liées : `{ proposals }`. `secondary` = `{ [table]: lignes }` des tables lues (une table absente = non lue, pas de
+  // proposition). Les plus variables d'abord (de `max - min`), à égalité les mieux retrouvées.
+  function proposeSummaries(rows, secondary, opts) {
+    const out = [];
+    summaryCandidates(opts).forEach((c) => {
+      const res = evaluateSummary(rows, c, isObject(secondary) ? secondary[c.table] : null);
+      if (res.ok) out.push(res.proposal);
+    });
+    out.sort((a, b) => ((b.counts.max - b.counts.min) - (a.counts.max - a.counts.min)) || (b.coverage - a.coverage));
+    return { proposals: out.slice(0, MAX_SUMMARY_PROPOSALS) };
+  }
+
+  return {
+    candidates, tablesToLoad, evaluate, propose, summaryCandidates, evaluateSummary, proposeSummaries,
+    TITLE_KEY, REASON_KEY, MIN_COVERAGE, MIN_FILLED, MIN_PARENTS, MAX_PROPOSALS, MAX_SUMMARY_PROPOSALS
+  };
 });
