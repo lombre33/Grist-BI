@@ -24,6 +24,7 @@
 const http = require('http');
 const fs = require('fs');
 const path = require('path');
+const os = require('os');
 
 let chromium;
 try {
@@ -206,9 +207,10 @@ function startServer() {
     const server = http.createServer((req, res) => {
       const pathname = decodeURIComponent(req.url.split('?')[0]);
       const headers = { 'access-control-allow-origin': '*', 'cache-control': 'no-store' };
-      if (pathname === '/__frame.html') {
+      if (pathname === '/__frame.html') { // `?marque=0` : le cadre reçoit `marque=0` dans SA adresse (c'est là que l'app le lit, jamais dans celle de la page parente)
+        const white = new URL(req.url, 'http://x').searchParams.get('marque') === '0';
         res.writeHead(200, Object.assign({ 'content-type': TYPES['.html'] }, headers));
-        res.end('<!doctype html><meta charset="utf-8"><body style="margin:0"><iframe id="app" sandbox="allow-scripts allow-downloads" src="/index.html" style="width:1280px;height:900px;border:0"></iframe>');
+        res.end('<!doctype html><meta charset="utf-8"><body style="margin:0"><iframe id="app" sandbox="allow-scripts allow-downloads" src="/index.html' + (white ? '?marque=0' : '') + '" style="width:1280px;height:900px;border:0"></iframe>');
         return;
       }
       if (pathname === '/__host.html') { // un faux GFS : une page parente qui écoute les messages de son cadre ; `?gfs=0` dans l'adresse du cadre = « GFS héberge l'app » (kit/js/host.js)
@@ -227,7 +229,7 @@ function startServer() {
         try { const seed = JSON.parse(query.get('storage') || '{}'); if (seed && typeof seed === 'object') context.stockage = seed; } catch (e) { /* `storage=` mal formé : espace vide */ }
         if (role === 'true' || role === 'false') context.role = { proprietaire: role === 'true', responsableDe: [] };
         res.writeHead(200, Object.assign({ 'content-type': TYPES['.html'] }, headers));
-        res.end('<!doctype html><meta charset="utf-8"><body style="margin:0"><script>var CONTEXT = ' + JSON.stringify(context) + '; window.__calls = []; window.__personAnswers = [];'
+        res.end('<!doctype html><meta charset="utf-8"><body style="margin:0"><script>var CONTEXT = ' + JSON.stringify(context) + '; window.__calls = []; window.__personAnswers = []; window.__installAnswers = [];'
           + 'addEventListener("message", function (e) {'
           + ' var frame = document.getElementById("app"); var m = e.data;'
           + ' if (e.source !== frame.contentWindow || !m || m.gfs !== 0 || m.type !== "appel") return;'
@@ -239,9 +241,13 @@ function startServer() {
           + '  var answer = window.__personAnswers.shift();'
           + '  var done = function () { if (answer && answer.erreur) send({ type: "erreur", code: answer.erreur.code, message: answer.erreur.message }); else send({ type: "reponse", data: answer === undefined ? null : (answer && answer.personne !== undefined ? answer.personne : answer) }); };'
           + '  if (answer && answer.delai) setTimeout(done, answer.delai); else done();'
+          + ' } else if (m.nom === "installer") {'
+          + '  var asked = window.__installAnswers.shift();'
+          + '  var finish = function () { if (asked && asked.erreur) send({ type: "erreur", code: asked.erreur.code, message: asked.erreur.message }); else send({ type: "reponse", data: { actives: asked && asked.actives ? asked.actives : [] } }); };'
+          + '  if (asked && asked.delai) setTimeout(finish, asked.delai); else finish();'
           + ' } else send({ type: "erreur", code: "GFS_INCONNU", message: "Appel inconnu : " + m.nom });'
           + '});</script>'
-          + '<iframe id="app" sandbox="allow-scripts allow-downloads" src="/index.html?gfs=0" style="width:1280px;height:900px;border:0"></iframe>');
+          + '<iframe id="app" sandbox="allow-scripts allow-downloads" src="/index.html?gfs=0' + (query.get('marque') === '0' ? '&marque=0' : '') + '" style="width:1280px;height:900px;border:0"></iframe>');
         return;
       }
       if (pathname === '/__norelay.html') { // index.html SANS la ligne du relais S8 : prouve que la vérification du relais sait échouer
@@ -1698,6 +1704,192 @@ async function birthScenario(browser, origin, { framed }) {
   return { problems, verified };
 }
 
+/**
+ * Toujours enregistré (règle 16 du guide des apps de GFS, consigne GFS 036, 10/12/2026) dans la vraie page, sous sa politique, avec de VRAIS clics, face à un faux Grist dont les écritures de
+ * BI_Dashboard_Config sont lentes ou refusées (`dev-tests/grist-stub.js`) :
+ *  1. un rapport VIERGE (« Nouveau ») dont la première écriture est lente : deux gestes faits pendant qu'elle court n'ajoutent AUCUNE ligne (une seule ligne, jamais deux écritures à la
+ *     fois, la dernière valeur écrite sur la ligne de départ) — avant, chaque geste fait pendant l'écriture créait sa propre ligne ;
+ *  2. une écriture refusée : le bandeau « non enregistré » le dit, elle est réessayée (1 s puis 3 s), un geste fait pendant le refus remplace l'écriture refusée (jamais l'ancien état écrit
+ *     après), le bandeau disparaît quand ça passe ;
+ *  3. la fermeture (GFS remplace l'app) : tout est écrit d'abord ; si Grist refuse encore, la personne choisit Rester / Abandonner.
+ */
+async function savedScenario(browser, origin, { framed }) {
+  const problems = [];
+  const verified = [];
+  const refusalLogs = [];
+  const context = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+  await context.addInitScript((fixture) => { window.__gristStubPreseed = fixture; }, startFixture([['Alpha', 1700000000]]));
+  await context.route((u) => u.hostname !== '127.0.0.1', (route) => {
+    const u = new URL(route.request().url());
+    if (u.hostname === 'docs.getgrist.com' && u.pathname === '/grist-plugin-api.js') route.fulfill({ status: 200, contentType: 'text/javascript', body: gristApiBody() });
+    else { problems.push('requête vers un autre site : ' + u.origin + u.pathname); route.abort(); }
+  });
+  const page = await context.newPage();
+  page.on('console', (m) => {
+    if (m.type() !== 'error' && m.type() !== 'warning') return;
+    if (/échec de sauvegarde de la config/.test(m.text())) { refusalLogs.push(m.text().slice(0, 160)); return; } // les refus voulus de ce scénario sont dits en console, comme le fait le widget
+    if (/Failed to load resource/.test(m.text())) return;
+    if (/GristBI/.test(m.text()) && !/ambiance|lien GFS|kit/.test(m.text())) problems.push('console (' + m.type() + ') : ' + m.text().slice(0, 240));
+    else if (m.type() === 'error') problems.push('console : ' + m.text().slice(0, 240));
+  });
+  page.on('pageerror', (e) => problems.push('exception de page : ' + String(e.message || e).slice(0, 240)));
+  page.on('requestfailed', (r) => {
+    if (new URL(r.url()).hostname !== '127.0.0.1') return;
+    const text = (r.failure() && r.failure().errorText) || 'cause inconnue';
+    if (text !== 'net::ERR_ABORTED') problems.push('requête échouée : ' + r.url().replace(origin, '') + ' (' + text + ')');
+  });
+  page.on('response', (r) => { if (r.status() >= 400) problems.push('réponse ' + r.status() + ' : ' + r.url().replace(origin, '')); });
+  const frameOf = async () => (framed ? (await (await page.waitForSelector('#app')).contentFrame()) : page.mainFrame());
+  const ready = (frame) => frame.waitForFunction(() => typeof window.GristBI === 'object' && GristBI.store && GristBI.store.getState().rows.length > 0
+    && GristBI.mainParts && GristBI.mainParts.S.dashboardReady && document.getElementById('table-select').value === 'Alpha', null, { timeout: 40000 });
+  const rowsOf = (frame) => frame.evaluate(async () => {
+    const t = await grist.docApi.fetchTable('BI_Dashboard_Config');
+    return t.id.map((id, i) => ({ id, table: t.TableId[i], style: (/"style":"([a-z-]+)"/.exec(t.ConfigJSON[i] || '') || [, 'standard'])[1] }));
+  });
+  const writesOf = (frame) => frame.evaluate(() => ({ writes: (window.__gristStubConfigWrites || []).map((w) => ({ kind: w.kind, start: w.start, end: w.end, refused: w.refused, style: w.style })), concurrentMax: window.__gristStubConfigConcurrentMax || 0 }));
+  const pickStyle = async (frame, id) => {
+    const already = await frame.evaluate((styleId) => { const el = document.querySelector('label.style-option[data-style-id="' + styleId + '"]'); return Boolean(el) && el.getClientRects().length > 0; }, id);
+    if (!already) await frame.click('#open-settings'); // la fenêtre des Réglages reste ouverte d'un geste à l'autre
+    await frame.waitForSelector('label.style-option[data-style-id="' + id + '"]', { state: 'visible', timeout: 8000 });
+    await frame.click('label.style-option[data-style-id="' + id + '"]');
+  };
+  const closeSettings = async (frame) => { await frame.evaluate(() => { const b = document.getElementById('settings-close'); if (b) b.click(); }); };
+  const bannerVisible = (frame) => frame.evaluate(() => { const b = document.getElementById('save-error-warning'); return Boolean(b) && !b.hidden && b.getClientRects().length > 0; });
+  const waitFor = async (frame, label, test, ms) => {
+    const end = Date.now() + ms;
+    for (;;) {
+      const got = await test();
+      if (got) return got;
+      if (Date.now() > end) { problems.push(label + ' : pas atteint dans les ' + Math.round(ms / 1000) + ' s'); return null; }
+      await frame.waitForTimeout(150);
+    }
+  };
+  const open = async (init) => {
+    await page.addInitScript(init);
+    await page.goto(origin + (framed ? '/__frame.html' : '/index.html'), { waitUntil: 'load' });
+    const frame = await frameOf();
+    await ready(frame);
+    return frame;
+  };
+  try {
+    // --- 1. Un rapport vierge, première écriture lente : deux gestes pendant qu'elle court
+    let frame = await open(() => { window.__gristStubWriteDelayMs = 1500; });
+    const before = await rowsOf(frame);
+    await frame.evaluate(() => GristBI.mainParts.openBlankReport());
+    await frame.waitForTimeout(400);
+    await pickStyle(frame, 'editorial'); // geste 1 : le rapport vierge s'écrit tout de suite (écriture lente : 1,5 s)
+    await frame.waitForTimeout(800); // plus que le délai de 600 ms d'avant : l'ancienne minuterie aurait lancé une 2e écriture PENDANT la première
+    await pickStyle(frame, 'fluid'); // geste 2, pendant l'écriture
+    await frame.waitForTimeout(800);
+    await pickStyle(frame, 'glass'); // geste 3 : l'ancien code avait alors lancé la 2e écriture, portant encore le jeton « rapport vierge » (une ligne de plus)
+    const first = await waitFor(frame, 'rapport vierge : la dernière valeur écrite', async () => (await rowsOf(frame)).some((r) => r.style === 'glass') && (await writesOf(frame)).writes.every((w) => w.end), 15000);
+    await frame.waitForTimeout(1800); // une éventuelle écriture de trop aurait eu le temps de partir
+    const rows1 = await rowsOf(frame);
+    const log1 = await writesOf(frame);
+    const added = rows1.filter((r) => !before.some((b) => b.id === r.id));
+    if (!first) problems.push('rapport vierge : états des lignes à la fin : ' + JSON.stringify(rows1));
+    if (added.length !== 1) problems.push('rapport vierge : UNE ligne de plus attendue, ' + added.length + ' : ' + JSON.stringify(rows1));
+    else if (added[0].style !== 'glass' || added[0].table !== 'Alpha') problems.push('rapport vierge : la ligne devrait porter le dernier réglage (glass, Alpha) : ' + JSON.stringify(added[0]));
+    if (rows1.length !== before.length + 1) problems.push('rapport vierge : ' + before.length + ' ligne(s) avant, ' + rows1.length + ' après (une de plus attendue)');
+    if (log1.concurrentMax !== 1) problems.push('jamais deux écritures à la fois : ' + log1.concurrentMax + ' en même temps');
+    const adds1 = log1.writes.filter((w) => w.kind === 'AddRecord').length;
+    if (adds1 !== 1) problems.push('rapport vierge : AddRecord vu ' + adds1 + ' fois (une seule attendue), écritures : ' + JSON.stringify(log1.writes.map((w) => w.kind + ':' + w.style)));
+    if (log1.writes.length < 2) problems.push('rapport vierge : les gestes faits pendant la première écriture auraient dû partir ensuite (' + log1.writes.length + ' écriture(s))');
+    for (let i = 1; i < log1.writes.length; i++) if (log1.writes[i].start < log1.writes[i - 1].end) problems.push('rapport vierge : l\'écriture ' + i + ' a commencé avant la fin de la précédente');
+    if (log1.writes[0] && log1.writes[0].style !== 'editorial') problems.push('rapport vierge : la première écriture part tout de suite avec le premier geste (editorial) : ' + log1.writes[0].style);
+    verified.push('rapport vierge, première écriture lente (1,5 s) : trois vrais gestes en 1,6 s = UNE ligne de plus, jamais deux écritures à la fois (' + log1.writes.length + ' écritures, AddRecord ' + adds1 + ' fois), la dernière valeur (glass) sur la ligne de départ');
+    await closeSettings(frame);
+    await page.close().catch(() => {});
+
+    // --- 2. Une écriture refusée : dite, réessayée, jamais perdue ; un geste fait pendant le refus remplace l'écriture refusée
+    const page2 = await context.newPage();
+    page2.on('console', (m) => { if (/échec de sauvegarde de la config/.test(m.text())) refusalLogs.push(m.text().slice(0, 160)); else if (m.type() === 'error' && !/Failed to load resource/.test(m.text())) problems.push('console : ' + m.text().slice(0, 240)); });
+    page2.on('pageerror', (e) => problems.push('exception de page : ' + String(e.message || e).slice(0, 240)));
+    await page2.addInitScript(() => { window.__gristStubRefuseConfigWrites = 2; });
+    await page2.goto(origin + (framed ? '/__frame.html' : '/index.html'), { waitUntil: 'load' });
+    frame = framed ? (await (await page2.waitForSelector('#app')).contentFrame()) : page2.mainFrame();
+    await ready(frame);
+    if (await bannerVisible(frame)) problems.push('refus : le bandeau « non enregistré » est visible avant tout geste');
+    await pickStyle(frame, 'editorial');
+    const banner = await waitFor(frame, 'refus : le bandeau « non enregistré » apparaît', () => bannerVisible(frame), 5000);
+    if (banner) {
+      const shown = await frame.evaluate(() => { const b = document.getElementById('save-error-warning'); return { text: b.textContent.replace(/\s+/g, ' ').trim(), expected: GristBI.i18n.t('save.error.banner'), role: b.getAttribute('role') }; });
+      if (!shown.text || shown.text.indexOf(shown.expected.slice(0, 20)) === -1) problems.push('refus : le texte du bandeau est « ' + shown.text + ' », attendu « ' + shown.expected + ' »');
+      if (shown.role !== 'status') problems.push('refus : le bandeau devrait être annoncé (role="status")');
+      await pickStyle(frame, 'fluid'); // un geste fait pendant le refus : c'est LUI qui part au nouvel essai, jamais l'ancien (editorial)
+    }
+    const passed = await waitFor(frame, 'refus : l\'écriture finit par passer (nouveaux essais à 1 s puis 3 s)', async () => !(await bannerVisible(frame)) && (await rowsOf(frame)).some((r) => r.style === 'fluid'), 15000);
+    await frame.waitForTimeout(1200);
+    const rows2 = await rowsOf(frame);
+    const log2 = await writesOf(frame);
+    if (passed) {
+      const alpha = rows2.filter((r) => r.table === 'Alpha');
+      if (rows2.length !== 1 || alpha.length !== 1 || alpha[0].style !== 'fluid') problems.push('refus : une seule ligne (Alpha), avec le dernier réglage (fluid) : ' + JSON.stringify(rows2));
+      const refused = log2.writes.filter((w) => w.refused);
+      const accepted = log2.writes.filter((w) => !w.refused);
+      if (refused.length !== 2) problems.push('refus : deux écritures refusées attendues, ' + refused.length + ' : ' + JSON.stringify(log2.writes));
+      if (accepted.length !== 1 || (accepted[0] && accepted[0].style !== 'fluid')) problems.push('refus : une seule écriture acceptée, avec le dernier réglage (fluid), jamais l\'ancien (editorial) : ' + JSON.stringify(accepted));
+      if (log2.writes.length >= 3) {
+        const gap1 = log2.writes[1].start - log2.writes[0].end;
+        const gap2 = log2.writes[2].start - log2.writes[1].end;
+        if (gap1 < 850 || gap1 > 2500) problems.push('refus : le 2e essai devrait partir ~1 s après le refus, ' + gap1 + ' ms');
+        if (gap2 < 2700 || gap2 > 6000) problems.push('refus : le 3e essai devrait partir ~3 s après le refus, ' + gap2 + ' ms');
+      }
+      if (log2.concurrentMax !== 1) problems.push('refus : jamais deux écritures à la fois : ' + log2.concurrentMax);
+      if (refusalLogs.length < 2) problems.push('refus : chaque refus est dit en console (' + refusalLogs.length + ')');
+    }
+    verified.push('écriture refusée deux fois : bandeau « non enregistré » (role=status) dit puis retiré, nouveaux essais à ~1 s puis ~3 s, le geste fait pendant le refus remplace l\'écriture refusée (jamais l\'ancien réglage écrit), une seule ligne');
+    await closeSettings(frame);
+    await page2.close().catch(() => {});
+
+    // --- 3. La fermeture : tout est écrit d'abord ; si Grist refuse encore, Rester / Abandonner
+    const page3 = await context.newPage();
+    page3.on('console', (m) => { if (/échec de sauvegarde de la config/.test(m.text())) refusalLogs.push(m.text().slice(0, 160)); else if (m.type() === 'error' && !/Failed to load resource/.test(m.text())) problems.push('console : ' + m.text().slice(0, 240)); });
+    page3.on('pageerror', (e) => problems.push('exception de page : ' + String(e.message || e).slice(0, 240)));
+    await page3.addInitScript(() => { window.__gristStubRefuseConfigWrites = true; });
+    await page3.goto(origin + (framed ? '/__frame.html' : '/index.html'), { waitUntil: 'load' });
+    frame = framed ? (await (await page3.waitForSelector('#app')).contentFrame()) : page3.mainFrame();
+    await ready(frame);
+    await pickStyle(frame, 'editorial');
+    await waitFor(frame, 'fermeture : le bandeau apparaît', () => bannerVisible(frame), 5000);
+    const stay = await frame.evaluate(() => { window.__closeAnswer = 'attente'; GristBI.mainParts.closeAfterFlush().then((v) => { window.__closeAnswer = v; }); return true; });
+    const stayButton = await frame.waitForSelector('button.pp-modal-primary', { state: 'visible', timeout: 6000 }).catch(() => null);
+    if (!stayButton) problems.push('fermeture : Grist refuse encore, la question n\'est pas posée');
+    else {
+      const labels = await frame.evaluate(() => ({ buttons: Array.from(document.querySelectorAll('.pp-modal-actions button')).map((b) => b.textContent.trim()), expect: [GristBI.i18n.t('save.close.stay'), GristBI.i18n.t('save.close.abandon')], title: (document.querySelector('.pp-modal-box') || {}).textContent || '' }));
+      if (labels.buttons.indexOf(labels.expect[0]) === -1 || labels.buttons.indexOf(labels.expect[1]) === -1) problems.push('fermeture : boutons attendus ' + JSON.stringify(labels.expect) + ', vus ' + JSON.stringify(labels.buttons));
+      await frame.evaluate((stayLabel) => { const b = Array.from(document.querySelectorAll('.pp-modal-actions button')).find((x) => x.textContent.trim() === stayLabel); b.click(); }, labels.expect[0]);
+      const answer = await waitFor(frame, 'fermeture : « Rester » répond', async () => (await frame.evaluate(() => window.__closeAnswer)) !== 'attente', 4000);
+      const stayed = await frame.evaluate(() => window.__closeAnswer);
+      if (answer && stayed !== false) problems.push('fermeture : « Rester » devrait garder l\'app (faux), reçu ' + JSON.stringify(stayed));
+      if (!(await bannerVisible(frame))) problems.push('fermeture : après « Rester » le bandeau « non enregistré » doit rester');
+      await frame.evaluate(() => { window.__closeAnswer = 'attente'; GristBI.mainParts.closeAfterFlush().then((v) => { window.__closeAnswer = v; }); });
+      await frame.waitForSelector('.pp-modal-actions button', { state: 'visible', timeout: 6000 });
+      await frame.evaluate((abandonLabel) => { const b = Array.from(document.querySelectorAll('.pp-modal-actions button')).find((x) => x.textContent.trim() === abandonLabel); b.click(); }, labels.expect[1]);
+      await waitFor(frame, 'fermeture : « Abandonner » répond', async () => (await frame.evaluate(() => window.__closeAnswer)) !== 'attente', 4000);
+      const left = await frame.evaluate(() => window.__closeAnswer);
+      if (left !== true) problems.push('fermeture : « Abandonner » devrait laisser partir l\'app (vrai), reçu ' + JSON.stringify(left));
+    }
+    void stay;
+    // Quand Grist accepte, la fermeture écrit d'abord et part sans rien demander
+    await frame.evaluate(() => { window.__gristStubRefuseConfigWrites = 0; });
+    await waitFor(frame, 'fermeture : l\'écriture en attente passe quand Grist accepte', async () => !(await bannerVisible(frame)), 40000);
+    await pickStyle(frame, 'fluid');
+    const closed = await frame.evaluate(async () => { const t0 = Date.now(); const v = await GristBI.mainParts.closeAfterFlush(); const rows = await grist.docApi.fetchTable('BI_Dashboard_Config'); return { v, ms: Date.now() - t0, dialog: Array.from(document.querySelectorAll('.pp-modal-actions button')).some((b) => b.getClientRects().length > 0), styles: rows.ConfigJSON.map((j) => (/"style":"([a-z-]+)"/.exec(j || '') || [, 'standard'])[1]) }; });
+    if (closed.v !== true) problems.push('fermeture sans refus : l\'app devrait pouvoir partir (vrai), reçu ' + JSON.stringify(closed.v));
+    if (closed.dialog) problems.push('fermeture sans refus : aucune question attendue');
+    if (closed.ms > 550) problems.push('fermeture sans refus : écrit tout de suite, pas après le délai de 600 ms (' + closed.ms + ' ms)');
+    if (closed.styles.indexOf('fluid') === -1) problems.push('fermeture sans refus : le dernier geste (fluid) n\'est pas écrit à la fermeture : ' + JSON.stringify(closed.styles));
+    verified.push('fermeture : Grist refuse encore = la question Rester / Abandonner (Rester garde l\'app et le bandeau, Abandonner la laisse partir) ; Grist accepte = écrit d\'abord (' + closed.ms + ' ms), part sans question');
+    await closeSettings(frame);
+  } catch (e) {
+    problems.push('essai interrompu : ' + String((e && e.message) || e).slice(0, 300));
+  } finally {
+    await context.close();
+  }
+  return { problems, verified };
+}
+
 /** Le document du lot 3 (suggestions sur tout le document) : `Ventes` (36 lignes) et `Activite` (60 lignes : équipe, statut, durée, coût), avec les types Grist de leurs colonnes. */
 function suggestFixture() {
   const activite = { id: [], Equipe: [], Statut: [], Duree_h: [], Cout: [] };
@@ -2221,6 +2413,578 @@ async function columnTableScenario(browser, origin, { framed }) {
 }
 
 /**
+ * Lot 4a « colonnes de toutes les tables » (10/12/2026) : le SENS INVERSE d'une Référence. `Clients` est la table de travail, `Ventes.Client` la vise :
+ * choisir « Montant (somme) » ou « nombre de lignes » dans une liste de colonnes pose une jointure RÉSUMÉ (`kind: 'children'`) — une ligne par client,
+ * jamais une ligne par vente. Vrais gestes : frappe + Entrée dans le champ, clic sur « Ajouter », clic sur la croix de « Tables liées ».
+ */
+async function childSummaryScenario(browser, origin, { framed }) {
+  const problems = [];
+  const verified = [];
+  const context = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+  const base = joinFixture();
+  // `Clients` d'abord : le widget s'ouvre sur la 1re table du document, et `Ventes.Client` (Ref:Clients) la vise.
+  const fixture = { Clients: base.Clients, Ventes: base.Ventes, Personnes: base.Personnes, _grist_Tables: base._grist_Tables, _grist_Tables_column: base._grist_Tables_column };
+  const want = { count: {}, sum: {}, total: 0 };
+  base.Ventes.id.forEach((_, i) => {
+    const c = base.Ventes.Client[i];
+    want.count[c] = (want.count[c] || 0) + 1;
+    want.sum[c] = (want.sum[c] || 0) + base.Ventes.Montant[i];
+    want.total += base.Ventes.Montant[i];
+  });
+  await context.addInitScript((fx) => { window.__gristStubPreseed = fx; }, fixture);
+  await context.route((u) => u.hostname !== '127.0.0.1', (route) => {
+    const u = new URL(route.request().url());
+    if (u.hostname === 'docs.getgrist.com' && u.pathname === '/grist-plugin-api.js') route.fulfill({ status: 200, contentType: 'text/javascript', body: gristApiBody() });
+    else { problems.push('requête vers un autre site : ' + u.origin + u.pathname); route.abort(); }
+  });
+  const page = await context.newPage();
+  page.on('console', (m) => { if (m.type() === 'error') problems.push('console : ' + m.text().slice(0, 240)); });
+  page.on('pageerror', (e) => problems.push('exception de page : ' + String(e.message || e).slice(0, 240)));
+  page.on('requestfailed', (r) => {
+    if (new URL(r.url()).hostname !== '127.0.0.1') return;
+    const text = (r.failure() && r.failure().errorText) || 'cause inconnue';
+    if (text !== 'net::ERR_ABORTED') problems.push('requête échouée : ' + r.url().replace(origin, '') + ' (' + text + ')');
+  });
+  page.on('response', (r) => { if (r.status() >= 400) problems.push('réponse ' + r.status() + ' : ' + r.url().replace(origin, '')); });
+  let step = 'démarrage';
+  try {
+    await page.goto(origin + (framed ? '/__frame.html' : '/index.html'), { waitUntil: 'load' });
+    let frame = page.mainFrame();
+    if (framed) { await page.waitForSelector('#app'); frame = await (await page.$('#app')).contentFrame(); }
+    await frame.waitForFunction(
+      () => typeof window.grist === 'object' && window.GristBI && GristBI.store && GristBI.store.getState().rows.length > 0 && GristBI.mainParts && GristBI.mainParts.S.linkSchema instanceof Map,
+      null, { timeout: 25000 }
+    );
+    const start = await frame.evaluate(() => ({ table: GristBI.mainParts.S.currentTableId, rows: GristBI.store.getState().rows.length, keys: Object.keys(GristBI.store.getState().rows[0]) }));
+    if (start.table !== 'Clients' || start.rows !== 6) problems.push('départ : table « ' + start.table + ' », ' + start.rows + ' ligne(s) au lieu de Clients et 6');
+
+    step = 'liste des colonnes';
+    await frame.evaluate(() => {
+      if (document.body.dataset.mode !== 'edit') document.getElementById('mode-toggle').click();
+      GristBI.closeTilePanel(false);
+      GristBI.openTilePanel({ type: 'bar' });
+      window.__picks = [];
+      const input = document.getElementById('tile-measure');
+      input.addEventListener('change', () => window.__picks.push({
+        value: input.value, has: 'Ventes.SUM(Montant)' in (GristBI.store.getState().rows[0] || {}), joins: GristBI.store.getState().joins.length
+      }));
+    });
+    const listOf = (id) => frame.evaluate((inputId) => {
+      const ul = document.getElementById(inputId).nextElementSibling;
+      return {
+        hidden: ul.hidden,
+        groups: Array.from(ul.querySelectorAll('.combobox-group')).map((li) => li.textContent),
+        options: Array.from(ul.querySelectorAll('.combobox-option')).map((li) => ({ value: li.dataset.value, text: li.textContent.trim(), pending: li.classList.contains('combobox-option-pending'), title: li.title || '' }))
+      };
+    }, id);
+    await frame.click('#tile-measure');
+    const listed = await listOf('tile-measure');
+    const optionOf = (list, value) => list.options.find((o) => o.value === value);
+    const labels = await frame.evaluate(() => ({
+      count: GristBI.i18n.t('joins.agg.count', { column: '*' }), sum: GristBI.i18n.t('joins.agg.sum', { column: 'Montant' }),
+      hint: GristBI.i18n.t('joins.pick.hintChildren', { table: 'Ventes' }),
+      done: GristBI.i18n.t('joins.pick.doneChildren', { tables: 'Ventes' }), via: GristBI.i18n.t('joins.viaChildren', { column: 'Client' })
+    }));
+    if (listed.hidden) problems.push('résumés : la liste ne s\'ouvre pas au clic');
+    if (listed.groups.join('|') !== 'Clients|Ventes') problems.push('résumés : intitulés « ' + listed.groups.join(' | ') + ' » au lieu de « Clients | Ventes »');
+    const sum = optionOf(listed, 'Ventes.SUM(Montant)');
+    const cnt = optionOf(listed, 'Ventes.COUNT(*)');
+    if (!sum || sum.text !== labels.sum || !sum.pending || sum.title !== labels.hint) problems.push('résumés : « Ventes.SUM(Montant) » : ' + JSON.stringify(sum) + ' (attendu « ' + labels.sum + ' », à relier, « ' + labels.hint + ' »)');
+    if (!cnt || cnt.text !== labels.count || !cnt.pending) problems.push('résumés : « Ventes.COUNT(*) » : ' + JSON.stringify(cnt));
+    if (['Ventes.AVERAGE(Montant)', 'Ventes.MIN(Quantite)', 'Ventes.MAX(Montant)'].some((v) => !optionOf(listed, v))) problems.push('résumés : moyenne, minimum ou maximum manquent');
+    const bad = listed.options.filter((o) => /^Ventes\./.test(o.value) && /\((Region|Produit|Mois|Client|Vendeur|id|manualSort)\)/.test(o.value));
+    if (bad.length) problems.push('résumés : colonnes proposées à tort : ' + bad.map((o) => o.value).join(', '));
+    if (listed.options.some((o) => /SUM\(|COUNT\(|AVERAGE\(/.test(o.text))) problems.push('résumés : un identifiant technique est affiché au lieu du nom (« ' + listed.options.find((o) => /SUM\(|COUNT\(|AVERAGE\(/.test(o.text)).text + ' »)');
+
+    step = 'choisir un résumé';
+    await frame.press('#tile-measure', 'Control+A');
+    await frame.type('#tile-measure', 'ventes.sum(montant');
+    await frame.press('#tile-measure', 'Enter');
+    const picked = await frame.waitForFunction(() => window.__picks.length === 1 && 'Ventes.SUM(Montant)' in (GristBI.store.getState().rows[0] || {}), null, { timeout: 8000 }).then(() => true, () => false);
+    if (!picked) problems.push('résumés : le choix de « Montant (somme) » n\'a pas posé la colonne');
+    const after = await frame.evaluate(() => {
+      const st = GristBI.store.getState();
+      const note = document.getElementById('tile-link-note');
+      return {
+        picks: window.__picks, rows: st.rows.length, joins: JSON.parse(JSON.stringify(st.joins)),
+        byId: Object.fromEntries(st.rows.map((r) => [r.id, [r['Ventes.SUM(Montant)'], r.Nom]])),
+        keys: Object.keys(st.rows[0]), note: note.hidden ? '' : note.textContent, value: document.getElementById('tile-measure').value,
+        busy: document.getElementById('tile-measure').hasAttribute('aria-busy')
+      };
+    });
+    if (after.picks.length !== 1 || !after.picks[0].has || after.picks[0].value !== 'Ventes.SUM(Montant)') problems.push('résumés : le « change » est parti avant que la colonne soit dans les lignes : ' + JSON.stringify(after.picks));
+    const wantJoin = JSON.stringify([{ alias: 'Ventes', table: 'Ventes', kind: 'children', primaryColumn: 'id', secondaryColumn: 'Client', measures: [{ fn: 'SUM', column: 'Montant' }] }]);
+    if (JSON.stringify(after.joins) !== wantJoin) problems.push('résumés : jointures posées ' + JSON.stringify(after.joins) + ' au lieu de ' + wantJoin);
+    if (after.rows !== 6) problems.push('résumés : ' + after.rows + ' lignes après le résumé au lieu de 6 (une ligne par client, jamais une par vente)');
+    Object.keys(want.sum).forEach((id) => { if (!after.byId[id] || after.byId[id][0] !== want.sum[id]) problems.push('résumés : client ' + id + ' : somme ' + (after.byId[id] && after.byId[id][0]) + ' au lieu de ' + want.sum[id]); });
+    if (after.keys.some((k) => /^Ventes\.(?!SUM\(Montant\))/.test(k))) problems.push('résumés : d\'autres colonnes de Ventes sont entrées dans les lignes : ' + after.keys.filter((k) => /^Ventes\./.test(k)).join(', '));
+    if (after.note !== labels.done) problems.push('résumés : la phrase est « ' + after.note + ' » au lieu de « ' + labels.done + ' »');
+    if (after.value !== 'Ventes.SUM(Montant)' || after.busy) problems.push('résumés : le champ vaut « ' + after.value + ' » (occupé : ' + after.busy + ')');
+    // La liste, maintenant : le résumé posé n'est plus « à relier », et se nomme toujours « Montant (somme) » ; les autres restent à relier.
+    await frame.click('#tile-measure');
+    const relisted = await listOf('tile-measure');
+    const sum2 = optionOf(relisted, 'Ventes.SUM(Montant)');
+    const cnt2 = optionOf(relisted, 'Ventes.COUNT(*)');
+    if (!sum2 || sum2.pending || sum2.text !== labels.sum) problems.push('résumés : après le choix « Ventes.SUM(Montant) » : ' + JSON.stringify(sum2));
+    if (!cnt2 || !cnt2.pending) problems.push('résumés : un autre résumé de la même table n\'est plus proposé à relier : ' + JSON.stringify(cnt2));
+    await page.keyboard.press('Escape');
+
+    step = 'un second résumé';
+    // Un second résumé de la même table s'AJOUTE à la même jointure.
+    await frame.press('#tile-measure', 'Control+A');
+    await frame.type('#tile-measure', 'ventes.count');
+    await frame.press('#tile-measure', 'Enter');
+    const two = await frame.waitForFunction(() => 'Ventes.COUNT(*)' in (GristBI.store.getState().rows[0] || {}), null, { timeout: 8000 }).then(() => true, () => false);
+    if (!two) problems.push('résumés : le nombre de lignes n\'a pas été posé');
+    const merged = await frame.evaluate(() => ({ joins: JSON.parse(JSON.stringify(GristBI.store.getState().joins)), counts: Object.fromEntries(GristBI.store.getState().rows.map((r) => [r.id, r['Ventes.COUNT(*)']])) }));
+    if (merged.joins.length !== 1 || merged.joins[0].measures.length !== 2) problems.push('résumés : le second résumé n\'a pas rejoint la même jointure : ' + JSON.stringify(merged.joins));
+    Object.keys(want.count).forEach((id) => { if (merged.counts[id] !== want.count[id]) problems.push('résumés : client ' + id + ' : ' + merged.counts[id] + ' vente(s) au lieu de ' + want.count[id]); });
+
+    step = 'une tuile';
+    // Une VRAIE tuile : « Somme de Montant par Nom », envoyée par le bouton du formulaire.
+    await frame.press('#tile-measure', 'Control+A');
+    await frame.type('#tile-measure', 'ventes.sum(montant');
+    await frame.press('#tile-measure', 'Enter');
+    await frame.selectOption('#tile-agg', 'sum');
+    await frame.click('#tile-dimension');
+    await frame.press('#tile-dimension', 'Control+A');
+    await frame.type('#tile-dimension', 'nom');
+    await frame.press('#tile-dimension', 'Enter');
+    await frame.click('#submit-tile');
+    const added = await frame.waitForFunction(() => GristBI.store.getState().tiles.some((t) => t.measure === 'Ventes.SUM(Montant)'), null, { timeout: 8000 }).then(() => true, () => false);
+    if (!added) problems.push('résumés : le formulaire n\'a pas ajouté la tuile sur « Ventes.SUM(Montant) »');
+    const tile = await frame.evaluate(async () => {
+      await GristBI.charts.whenSettled();
+      const st = GristBI.store.getState();
+      const t = st.tiles.find((x) => x.measure === 'Ventes.SUM(Montant)');
+      const rows = t ? GristBI.data.rowsForTile(t, st) : [];
+      return { dimension: t && t.dimension, aggFn: t && t.aggFn, rows: rows.length, total: rows.reduce((s, r) => s + r['Ventes.SUM(Montant)'], 0), table: t && t.table };
+    });
+    if (tile.dimension !== 'Nom' || tile.aggFn !== 'sum' || tile.table) problems.push('résumés : la tuile ajoutée est ' + JSON.stringify(tile));
+    if (tile.rows !== 6) problems.push('résumés : la tuile lit ' + tile.rows + ' ligne(s) au lieu de 6');
+    if (tile.total !== want.total) problems.push('résumés : le total des sommes par client est ' + tile.total + ' au lieu de ' + want.total + ' (une vente compte deux fois, ou pas du tout)');
+
+    step = 'enregistrement';
+    let saved = false;
+    for (let i = 0; i < 100 && !saved; i++) {
+      saved = await frame.evaluate(async () => {
+        const t = await grist.docApi.fetchTable('BI_Dashboard_Config');
+        return (t.ConfigJSON || []).some((j) => /"joins":\[\{"alias":"Ventes","table":"Ventes","kind":"children","primaryColumn":"id","secondaryColumn":"Client","measures":\[\{"fn":"SUM","column":"Montant"\},\{"fn":"COUNT","column":"\*"\}\]\}\]/.test(j) || /"kind":"children"/.test(j));
+      }).catch(() => false);
+      if (!saved) await frame.waitForTimeout(400);
+    }
+    if (!saved) problems.push('résumés : la jointure résumé n\'est pas enregistrée avec le rapport (champ joins)');
+
+    step = 'Tables liées';
+    // « Tables liées » : la ligne dit la colonne qui lie les lignes ; retirer le résumé que la tuile lit est REFUSÉ, puis accepté sans elle.
+    await frame.evaluate(() => { GristBI.closeTilePanel(false); document.getElementById('data-pill').click(); });
+    await frame.waitForSelector('#joins-list .views-item-delete[data-alias="Ventes"]', { state: 'visible', timeout: 5000 }).catch(() => {});
+    const listedJoins = await frame.evaluate(() => Array.from(document.querySelectorAll('#joins-list .joins-item')).map((li) => li.textContent.replace(/\s+/g, ' ').trim()));
+    if (listedJoins.length !== 1 || listedJoins[0].indexOf('Ventes') !== 0 || listedJoins[0].indexOf(labels.via) === -1) problems.push('« Tables liées » : « ' + listedJoins.join(' | ') + ' » (attendu « Ventes … ' + labels.via + ' »)');
+    await frame.click('#joins-list .views-item-delete[data-alias="Ventes"]');
+    await frame.waitForTimeout(500);
+    const refused = await frame.evaluate(() => ({ joins: GristBI.store.getState().joins.length, note: document.getElementById('joins-note').textContent, has: 'Ventes.SUM(Montant)' in GristBI.store.getState().rows[0] }));
+    if (refused.joins !== 1 || !refused.has) problems.push('« Tables liées » : retirer le résumé que la tuile lit n\'a pas été refusé (' + JSON.stringify(refused) + ')');
+    if (!/Ventes/.test(refused.note) || !/1 tuile/.test(refused.note)) problems.push('« Tables liées » : le refus ne dit pas ce qui lit le résumé : « ' + refused.note + ' »');
+    await frame.evaluate(() => { GristBI.store.removeTile(GristBI.store.getState().tiles.find((t) => t.measure === 'Ventes.SUM(Montant)').id); });
+    await frame.click('#joins-list .views-item-delete[data-alias="Ventes"]');
+    const gone = await frame.waitForFunction(() => GristBI.store.getState().joins.length === 0 && !('Ventes.SUM(Montant)' in GristBI.store.getState().rows[0]) && !('Ventes.COUNT(*)' in GristBI.store.getState().rows[0]), null, { timeout: 8000 }).then(() => true, () => false);
+    if (!gone) problems.push('« Tables liées » : retirer le résumé (plus lu par personne) n\'a pas retiré la jointure et ses colonnes');
+    const final = await frame.evaluate(() => ({ rows: GristBI.store.getState().rows.length, barHidden: document.getElementById('joins-bar').hidden }));
+    if (final.rows !== 6 || !final.barHidden) problems.push('« Tables liées » : après le retrait : ' + JSON.stringify(final));
+    if (!problems.length) verified.push('résumés des lignes liées : Clients en table de travail, « Montant (somme) » et « nombre de lignes » proposés à relier (jamais une colonne de texte, de Référence ni un numéro), un VRAI choix pose UNE jointure `children` AVANT le « change », six lignes pour six clients, la somme de chaque client exacte et le total des sommes égal au total des ventes, un second résumé rejoint la même jointure, une vraie tuile, enregistrée avec le rapport, « Tables liées » dit la colonne du lien, le retrait est refusé tant qu\'une tuile le lit puis accepté');
+  } catch (e) {
+    problems.push('essai interrompu (' + step + ') : ' + String((e && e.message) || e).slice(0, 300));
+  } finally {
+    await context.close();
+  }
+  return { problems, verified };
+}
+
+// Un document pour les listes de références : `Commandes` (la table de travail) porte `Produits`, une liste (`RefList:Produits`, cellule `['L', 1, 2]`, vide =
+// `null`) ; un numéro répété et un numéro de produit qui n'existe pas y figurent aussi, comme dans un document réel un peu abîmé.
+function listFixture() {
+  const commandes = {
+    id: [1, 2, 3, 4, 5], Reference: ['A', 'B', 'C', 'D', 'E'], Montant: [100, 200, 300, 400, 500],
+    Produits: [['L', 1, 2], ['L', 2], null, ['L', 1, 1, 3], ['L', 9]]
+  };
+  const produits = { id: [1, 2, 3], Libelle: ['Stylo', 'Cahier', 'Sac'], Prix: [2, 5, 40], Stock: [10, 0, 3] };
+  const meta = { id: [1, 2], tableId: ['Commandes', 'Produits'] };
+  const columns = { id: [], parentId: [], colId: [], type: [], widgetOptions: [] };
+  const add = (parent, list) => list.forEach(([colId, type]) => { columns.id.push(columns.id.length + 1); columns.parentId.push(parent); columns.colId.push(colId); columns.type.push(type); columns.widgetOptions.push(''); });
+  add(1, [['Reference', 'Text'], ['Montant', 'Numeric'], ['Produits', 'RefList:Produits']]);
+  add(2, [['Libelle', 'Text'], ['Prix', 'Numeric'], ['Stock', 'Int']]);
+  return { Commandes: commandes, Produits: produits, _grist_Tables: meta, _grist_Tables_column: columns };
+}
+
+/**
+ * Lot 4b « colonnes de toutes les tables » (10/12/2026) : les LISTES de références. `Commandes.Produits` est une liste de produits : choisir « Prix (somme) »
+ * ou « nombre de lignes » dans une liste de colonnes pose une jointure RÉSUMÉ (`kind: 'list'`) — une ligne par commande, les produits de SA liste résumés
+ * (un numéro répété compté une fois, un produit qui n'existe plus ignoré). Vrais gestes : frappe + Entrée dans le champ, clic sur « Ajouter », clic sur la croix
+ * de « Tables liées ».
+ */
+async function listSummaryScenario(browser, origin, { framed }) {
+  const problems = [];
+  const verified = [];
+  const context = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+  // Ce que doivent valoir les résumés : produits DISTINCTS et EXISTANTS de chaque liste (recomptés ici, pas lus du widget).
+  const want = { count: { 1: 2, 2: 1, 3: 0, 4: 2, 5: 0 }, sum: { 1: 7, 2: 5, 3: 0, 4: 42, 5: 0 }, total: 54 };
+  await context.addInitScript((fx) => { window.__gristStubPreseed = fx; }, listFixture());
+  await context.route((u) => u.hostname !== '127.0.0.1', (route) => {
+    const u = new URL(route.request().url());
+    if (u.hostname === 'docs.getgrist.com' && u.pathname === '/grist-plugin-api.js') route.fulfill({ status: 200, contentType: 'text/javascript', body: gristApiBody() });
+    else { problems.push('requête vers un autre site : ' + u.origin + u.pathname); route.abort(); }
+  });
+  const page = await context.newPage();
+  page.on('console', (m) => { if (m.type() === 'error') problems.push('console : ' + m.text().slice(0, 240)); });
+  page.on('pageerror', (e) => problems.push('exception de page : ' + String(e.message || e).slice(0, 240)));
+  page.on('requestfailed', (r) => {
+    if (new URL(r.url()).hostname !== '127.0.0.1') return;
+    const text = (r.failure() && r.failure().errorText) || 'cause inconnue';
+    if (text !== 'net::ERR_ABORTED') problems.push('requête échouée : ' + r.url().replace(origin, '') + ' (' + text + ')');
+  });
+  page.on('response', (r) => { if (r.status() >= 400) problems.push('réponse ' + r.status() + ' : ' + r.url().replace(origin, '')); });
+  let step = 'démarrage';
+  try {
+    await page.goto(origin + (framed ? '/__frame.html' : '/index.html'), { waitUntil: 'load' });
+    let frame = page.mainFrame();
+    if (framed) { await page.waitForSelector('#app'); frame = await (await page.$('#app')).contentFrame(); }
+    await frame.waitForFunction(
+      () => typeof window.grist === 'object' && window.GristBI && GristBI.store && GristBI.store.getState().rows.length > 0 && GristBI.mainParts && GristBI.mainParts.S.linkSchema instanceof Map,
+      null, { timeout: 25000 }
+    );
+    const start = await frame.evaluate(() => ({ table: GristBI.mainParts.S.currentTableId, rows: GristBI.store.getState().rows.length }));
+    if (start.table !== 'Commandes' || start.rows !== 5) problems.push('départ : table « ' + start.table + ' », ' + start.rows + ' ligne(s) au lieu de Commandes et 5');
+
+    step = 'liste des colonnes';
+    await frame.evaluate(() => {
+      if (document.body.dataset.mode !== 'edit') document.getElementById('mode-toggle').click();
+      GristBI.closeTilePanel(false);
+      GristBI.openTilePanel({ type: 'bar' });
+      window.__picks = [];
+      const input = document.getElementById('tile-measure');
+      input.addEventListener('change', () => window.__picks.push({
+        value: input.value, has: 'Produits.SUM(Prix)' in (GristBI.store.getState().rows[0] || {}), joins: GristBI.store.getState().joins.length
+      }));
+    });
+    const listOf = (id) => frame.evaluate((inputId) => {
+      const ul = document.getElementById(inputId).nextElementSibling;
+      return {
+        hidden: ul.hidden,
+        groups: Array.from(ul.querySelectorAll('.combobox-group')).map((li) => li.textContent),
+        options: Array.from(ul.querySelectorAll('.combobox-option')).map((li) => ({ value: li.dataset.value, text: li.textContent.trim(), pending: li.classList.contains('combobox-option-pending'), title: li.title || '' }))
+      };
+    }, id);
+    await frame.click('#tile-measure');
+    const listed = await listOf('tile-measure');
+    const optionOf = (list, value) => list.options.find((o) => o.value === value);
+    const labels = await frame.evaluate(() => ({
+      count: GristBI.i18n.t('joins.agg.count', { column: '*' }), sum: GristBI.i18n.t('joins.agg.sum', { column: 'Prix' }),
+      hint: GristBI.i18n.t('joins.pick.hintList', { table: 'Produits' }),
+      done: GristBI.i18n.t('joins.pick.doneList', { tables: 'Produits' }), via: GristBI.i18n.t('joins.viaList', { column: 'Produits' })
+    }));
+    if (listed.hidden) problems.push('listes : la liste ne s\'ouvre pas au clic');
+    if (listed.groups.join('|') !== 'Commandes|Produits') problems.push('listes : intitulés « ' + listed.groups.join(' | ') + ' » au lieu de « Commandes | Produits »');
+    const sum = optionOf(listed, 'Produits.SUM(Prix)');
+    const cnt = optionOf(listed, 'Produits.COUNT(*)');
+    if (!sum || sum.text !== labels.sum || !sum.pending || sum.title !== labels.hint) problems.push('listes : « Produits.SUM(Prix) » : ' + JSON.stringify(sum) + ' (attendu « ' + labels.sum + ' », à relier, « ' + labels.hint + ' »)');
+    if (!cnt || cnt.text !== labels.count || !cnt.pending) problems.push('listes : « Produits.COUNT(*) » : ' + JSON.stringify(cnt));
+    if (['Produits.AVERAGE(Prix)', 'Produits.MIN(Stock)', 'Produits.MAX(Prix)'].some((v) => !optionOf(listed, v))) problems.push('listes : moyenne, minimum ou maximum manquent');
+    const bad = listed.options.filter((o) => /^Produits\./.test(o.value) && /\((Libelle|id|manualSort)\)/.test(o.value));
+    if (bad.length) problems.push('listes : colonnes proposées à tort : ' + bad.map((o) => o.value).join(', '));
+    if (listed.options.some((o) => /SUM\(|COUNT\(|AVERAGE\(/.test(o.text))) problems.push('listes : un identifiant technique est affiché au lieu du nom');
+
+    step = 'choisir un résumé';
+    await frame.press('#tile-measure', 'Control+A');
+    await frame.type('#tile-measure', 'produits.sum(prix');
+    await frame.press('#tile-measure', 'Enter');
+    const picked = await frame.waitForFunction(() => window.__picks.length === 1 && 'Produits.SUM(Prix)' in (GristBI.store.getState().rows[0] || {}), null, { timeout: 8000 }).then(() => true, () => false);
+    if (!picked) problems.push('listes : le choix de « Prix (somme) » n\'a pas posé la colonne');
+    const after = await frame.evaluate(() => {
+      const st = GristBI.store.getState();
+      const note = document.getElementById('tile-link-note');
+      return {
+        picks: window.__picks, rows: st.rows.length, joins: JSON.parse(JSON.stringify(st.joins)),
+        byId: Object.fromEntries(st.rows.map((r) => [r.id, r['Produits.SUM(Prix)']])), keys: Object.keys(st.rows[0]),
+        note: note.hidden ? '' : note.textContent, value: document.getElementById('tile-measure').value, busy: document.getElementById('tile-measure').hasAttribute('aria-busy')
+      };
+    });
+    if (after.picks.length !== 1 || !after.picks[0].has || after.picks[0].value !== 'Produits.SUM(Prix)') problems.push('listes : le « change » est parti avant que la colonne soit dans les lignes : ' + JSON.stringify(after.picks));
+    const wantJoin = JSON.stringify([{ alias: 'Produits', table: 'Produits', kind: 'list', primaryColumn: 'Produits', secondaryColumn: 'id', measures: [{ fn: 'SUM', column: 'Prix' }] }]);
+    if (JSON.stringify(after.joins) !== wantJoin) problems.push('listes : jointures posées ' + JSON.stringify(after.joins) + ' au lieu de ' + wantJoin);
+    if (after.rows !== 5) problems.push('listes : ' + after.rows + ' lignes après le résumé au lieu de 5 (une ligne par commande, jamais une par produit)');
+    Object.keys(want.sum).forEach((id) => { if (after.byId[id] !== want.sum[id]) problems.push('listes : commande ' + id + ' : somme ' + after.byId[id] + ' au lieu de ' + want.sum[id]); });
+    if (after.keys.some((k) => /^Produits\.(?!SUM\(Prix\))/.test(k))) problems.push('listes : d\'autres colonnes de Produits sont entrées dans les lignes : ' + after.keys.filter((k) => /^Produits\./.test(k)).join(', '));
+    if (after.note !== labels.done) problems.push('listes : la phrase est « ' + after.note + ' » au lieu de « ' + labels.done + ' »');
+    if (after.value !== 'Produits.SUM(Prix)' || after.busy) problems.push('listes : le champ vaut « ' + after.value + ' » (occupé : ' + after.busy + ')');
+
+    step = 'un second résumé';
+    await frame.press('#tile-measure', 'Control+A');
+    await frame.type('#tile-measure', 'produits.count');
+    await frame.press('#tile-measure', 'Enter');
+    const two = await frame.waitForFunction(() => 'Produits.COUNT(*)' in (GristBI.store.getState().rows[0] || {}), null, { timeout: 8000 }).then(() => true, () => false);
+    if (!two) problems.push('listes : le nombre de lignes n\'a pas été posé');
+    const merged = await frame.evaluate(() => ({ joins: JSON.parse(JSON.stringify(GristBI.store.getState().joins)), counts: Object.fromEntries(GristBI.store.getState().rows.map((r) => [r.id, r['Produits.COUNT(*)']])) }));
+    if (merged.joins.length !== 1 || merged.joins[0].measures.length !== 2) problems.push('listes : le second résumé n\'a pas rejoint la même jointure : ' + JSON.stringify(merged.joins));
+    Object.keys(want.count).forEach((id) => { if (merged.counts[id] !== want.count[id]) problems.push('listes : commande ' + id + ' : ' + merged.counts[id] + ' produit(s) au lieu de ' + want.count[id]); });
+
+    step = 'une tuile';
+    // Une VRAIE tuile : « Somme de Prix par Reference », envoyée par le bouton du formulaire.
+    await frame.press('#tile-measure', 'Control+A');
+    await frame.type('#tile-measure', 'produits.sum(prix');
+    await frame.press('#tile-measure', 'Enter');
+    await frame.selectOption('#tile-agg', 'sum');
+    await frame.click('#tile-dimension');
+    await frame.press('#tile-dimension', 'Control+A');
+    await frame.type('#tile-dimension', 'reference');
+    await frame.press('#tile-dimension', 'Enter');
+    await frame.click('#submit-tile');
+    const added = await frame.waitForFunction(() => GristBI.store.getState().tiles.some((t) => t.measure === 'Produits.SUM(Prix)'), null, { timeout: 8000 }).then(() => true, () => false);
+    if (!added) problems.push('listes : le formulaire n\'a pas ajouté la tuile sur « Produits.SUM(Prix) »');
+    const tile = await frame.evaluate(async () => {
+      await GristBI.charts.whenSettled();
+      const st = GristBI.store.getState();
+      const t = st.tiles.find((x) => x.measure === 'Produits.SUM(Prix)');
+      const rows = t ? GristBI.data.rowsForTile(t, st) : [];
+      return { dimension: t && t.dimension, aggFn: t && t.aggFn, rows: rows.length, total: rows.reduce((s, r) => s + r['Produits.SUM(Prix)'], 0), table: t && t.table };
+    });
+    if (tile.dimension !== 'Reference' || tile.aggFn !== 'sum' || tile.table) problems.push('listes : la tuile ajoutée est ' + JSON.stringify(tile));
+    if (tile.rows !== 5) problems.push('listes : la tuile lit ' + tile.rows + ' ligne(s) au lieu de 5');
+    if (tile.total !== want.total) problems.push('listes : le total des sommes par commande est ' + tile.total + ' au lieu de ' + want.total);
+
+    step = 'enregistrement';
+    let saved = null;
+    for (let i = 0; i < 100 && !saved; i++) {
+      saved = await frame.evaluate(async () => {
+        const t = await grist.docApi.fetchTable('BI_Dashboard_Config');
+        const found = (t.ConfigJSON || []).map((j) => { try { return JSON.parse(j); } catch (e) { return null; } }).find((c) => c && Array.isArray(c.joins) && c.joins.some((j) => j.kind === 'list'));
+        return found ? found.joins : null;
+      }).catch(() => null);
+      if (!saved) await frame.waitForTimeout(400);
+    }
+    if (!saved) problems.push('listes : la jointure de liste n\'est pas enregistrée avec le rapport (champ joins)');
+    else if (JSON.stringify(saved) !== JSON.stringify([{ alias: 'Produits', table: 'Produits', kind: 'list', primaryColumn: 'Produits', secondaryColumn: 'id', measures: [{ fn: 'SUM', column: 'Prix' }, { fn: 'COUNT', column: '*' }] }])) {
+      problems.push('listes : jointure enregistrée ' + JSON.stringify(saved));
+    }
+
+    step = 'Tables liées';
+    await frame.evaluate(() => { GristBI.closeTilePanel(false); document.getElementById('data-pill').click(); });
+    await frame.waitForSelector('#joins-list .views-item-delete[data-alias="Produits"]', { state: 'visible', timeout: 5000 }).catch(() => {});
+    const listedJoins = await frame.evaluate(() => Array.from(document.querySelectorAll('#joins-list .joins-item')).map((li) => li.textContent.replace(/\s+/g, ' ').trim()));
+    if (listedJoins.length !== 1 || listedJoins[0].indexOf('Produits') !== 0 || listedJoins[0].indexOf(labels.via) === -1) problems.push('« Tables liées » : « ' + listedJoins.join(' | ') + ' » (attendu « Produits … ' + labels.via + ' »)');
+    await frame.click('#joins-list .views-item-delete[data-alias="Produits"]');
+    await frame.waitForTimeout(500);
+    const refused = await frame.evaluate(() => ({ joins: GristBI.store.getState().joins.length, note: document.getElementById('joins-note').textContent, has: 'Produits.SUM(Prix)' in GristBI.store.getState().rows[0] }));
+    if (refused.joins !== 1 || !refused.has) problems.push('« Tables liées » : retirer le résumé que la tuile lit n\'a pas été refusé (' + JSON.stringify(refused) + ')');
+    if (!/Produits/.test(refused.note) || !/1 tuile/.test(refused.note)) problems.push('« Tables liées » : le refus ne dit pas ce qui lit le résumé : « ' + refused.note + ' »');
+    await frame.evaluate(() => { GristBI.store.removeTile(GristBI.store.getState().tiles.find((t) => t.measure === 'Produits.SUM(Prix)').id); });
+    await frame.click('#joins-list .views-item-delete[data-alias="Produits"]');
+    const gone = await frame.waitForFunction(() => GristBI.store.getState().joins.length === 0 && !('Produits.SUM(Prix)' in GristBI.store.getState().rows[0]) && !('Produits.COUNT(*)' in GristBI.store.getState().rows[0]), null, { timeout: 8000 }).then(() => true, () => false);
+    if (!gone) problems.push('« Tables liées » : retirer le résumé (plus lu par personne) n\'a pas retiré la jointure et ses colonnes');
+    const final = await frame.evaluate(() => ({ rows: GristBI.store.getState().rows.length, barHidden: document.getElementById('joins-bar').hidden }));
+    if (final.rows !== 5 || !final.barHidden) problems.push('« Tables liées » : après le retrait : ' + JSON.stringify(final));
+    if (!problems.length) verified.push('résumés des listes de références : Commandes en table de travail, « Prix (somme) » et « nombre de lignes » proposés à relier (jamais une colonne de texte ni un numéro), un VRAI choix (frappe + Entrée) pose UNE jointure `list` AVANT l\'événement change, cinq lignes pour cinq commandes, chaque somme égale à celle recomptée ici (un numéro répété compté une fois, un produit absent ignoré), un second résumé rejoint la même jointure, une vraie tuile, enregistrée avec le rapport, « Tables liées » dit la liste, retrait refusé tant qu\'une tuile le lit puis accepté');
+  } catch (e) {
+    problems.push('essai interrompu (' + step + ') : ' + String((e && e.message) || e).slice(0, 300));
+  } finally {
+    await context.close();
+  }
+  return { problems, verified };
+}
+
+// Un document pour « Compter les lignes liées » (lot 4c) : `Clients` (la table de travail, 10 lignes) est visée par `Commandes.Client` (de 0 à 4 commandes par
+// client) et par `Retours.Client` (exactement 2 par client : un nombre qui ne varie pas, jamais proposé) ; sa colonne `Favoris` est une liste de produits
+// (de 0 à 4 par client : un numéro répété compté une fois, un numéro qui n'existe pas ignoré).
+function countFixture() {
+  const clients = {
+    id: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10], Nom: ['Ada', 'Bruno', 'Chloé', 'Dario', 'Eva', 'Farid', 'Gaia', 'Hugo', 'Iris', 'Jules'],
+    Favoris: [null, ['L', 1], ['L', 1, 2], ['L', 1, 2, 3], ['L', 2], ['L', 3, 3], ['L', 99], ['L', 1, 2, 3, 4], ['L', 2, 4], ['L', 4]]
+  };
+  const produits = { id: [1, 2, 3, 4, 5], Libelle: ['Stylo', 'Cahier', 'Sac', 'Règle', 'Gomme'] };
+  const perClient = [2, 0, 3, 1, 4, 2, 2, 3, 1, 0];
+  const commandes = { id: [], Client: [], Montant: [] };
+  perClient.forEach((n, i) => { for (let k = 0; k < n; k++) { commandes.id.push(commandes.id.length + 1); commandes.Client.push(i + 1); commandes.Montant.push(10 * (commandes.id.length)); } });
+  const retours = { id: [], Client: [], Motif: [] };
+  for (let i = 1; i <= 10; i++) for (let k = 0; k < 2; k++) { retours.id.push(retours.id.length + 1); retours.Client.push(i); retours.Motif.push(k ? 'Défaut' : 'Taille'); }
+  const meta = { id: [1, 2, 3, 4], tableId: ['Clients', 'Produits', 'Commandes', 'Retours'] };
+  const columns = { id: [], parentId: [], colId: [], type: [], widgetOptions: [] };
+  const add = (parent, list) => list.forEach(([colId, type]) => { columns.id.push(columns.id.length + 1); columns.parentId.push(parent); columns.colId.push(colId); columns.type.push(type); columns.widgetOptions.push(''); });
+  add(1, [['Nom', 'Text'], ['Favoris', 'RefList:Produits']]);
+  add(2, [['Libelle', 'Text']]);
+  add(3, [['Client', 'Ref:Clients'], ['Montant', 'Numeric']]);
+  add(4, [['Client', 'Ref:Clients'], ['Motif', 'Text']]);
+  return {
+    fixture: { Clients: clients, Produits: produits, Commandes: commandes, Retours: retours, _grist_Tables: meta, _grist_Tables_column: columns },
+    // Ce que doivent valoir les colonnes posées (recomptées ici, pas lues du widget) : commandes par client ; produits DISTINCTS et EXISTANTS de chaque liste.
+    want: { orders: Object.fromEntries(perClient.map((n, i) => [i + 1, n])), listed: { 1: 0, 2: 1, 3: 2, 4: 3, 5: 1, 6: 1, 7: 0, 8: 4, 9: 2, 10: 1 } }
+  };
+}
+
+/**
+ * Lot 4c « colonnes de toutes les tables » (10/12/2026) : « Compter les lignes liées ». Dans le panneau « Ajouter une visualisation », quand d'autres lignes
+ * visent celles de la table de travail (une Référence qui les vise, ou une liste qui les désigne) et que leur nombre VARIE, une carte propose d'ajouter ce
+ * nombre comme colonne. `Clients` est visée par `Commandes` (de 0 à 4 par client) et par `Retours` (toujours 2 : jamais proposé) ; sa liste `Favoris` désigne de 0
+ * à 4 produits. Vrais gestes : un clic sur chaque carte, clic sur la croix de « Tables liées ».
+ */
+async function countCardScenario(browser, origin, { framed }) {
+  const problems = [];
+  const verified = [];
+  const context = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+  const { fixture, want } = countFixture();
+  await context.addInitScript((fx) => { window.__gristStubPreseed = fx; }, fixture);
+  await context.route((u) => u.hostname !== '127.0.0.1', (route) => {
+    const u = new URL(route.request().url());
+    if (u.hostname === 'docs.getgrist.com' && u.pathname === '/grist-plugin-api.js') route.fulfill({ status: 200, contentType: 'text/javascript', body: gristApiBody() });
+    else { problems.push('requête vers un autre site : ' + u.origin + u.pathname); route.abort(); }
+  });
+  const page = await context.newPage();
+  page.on('console', (m) => { if (m.type() === 'error') problems.push('console : ' + m.text().slice(0, 240)); });
+  page.on('pageerror', (e) => problems.push('exception de page : ' + String(e.message || e).slice(0, 240)));
+  page.on('requestfailed', (r) => {
+    if (new URL(r.url()).hostname !== '127.0.0.1') return;
+    const text = (r.failure() && r.failure().errorText) || 'cause inconnue';
+    if (text !== 'net::ERR_ABORTED') problems.push('requête échouée : ' + r.url().replace(origin, '') + ' (' + text + ')');
+  });
+  page.on('response', (r) => { if (r.status() >= 400) problems.push('réponse ' + r.status() + ' : ' + r.url().replace(origin, '')); });
+  let step = 'démarrage';
+  try {
+    await page.goto(origin + (framed ? '/__frame.html' : '/index.html'), { waitUntil: 'load' });
+    let frame = page.mainFrame();
+    if (framed) { await page.waitForSelector('#app'); frame = await (await page.$('#app')).contentFrame(); }
+    await frame.waitForFunction(
+      () => typeof window.grist === 'object' && window.GristBI && GristBI.store && GristBI.store.getState().rows.length > 0 && GristBI.mainParts && GristBI.mainParts.S.linkSchema instanceof Map,
+      null, { timeout: 25000 }
+    );
+    const start = await frame.evaluate(() => ({ table: GristBI.mainParts.S.currentTableId, rows: GristBI.store.getState().rows.length }));
+    if (start.table !== 'Clients' || start.rows !== 10) problems.push('départ : table « ' + start.table + ' », ' + start.rows + ' ligne(s) au lieu de Clients et 10');
+
+    step = 'les cartes';
+    await frame.evaluate(() => {
+      if (document.body.dataset.mode !== 'edit') document.getElementById('mode-toggle').click();
+      GristBI.closeTilePanel(false);
+      GristBI.openTilePanel({ step: 'choose' });
+    });
+    const offered = await frame.waitForSelector('#tile-count-list button[data-count]', { state: 'visible', timeout: 15000 }).then(() => true, () => false);
+    if (!offered) problems.push('comptage : aucune carte après l\'ouverture du panneau');
+    await frame.waitForTimeout(500); // les tables sont lues : les deux cartes sont posées d'un coup
+    const labels = await frame.evaluate(() => ({
+      title: GristBI.i18n.t('tilePanel.count.title'),
+      done: GristBI.i18n.t('joins.pick.doneChildren', { tables: 'Commandes' }), doneList: GristBI.i18n.t('joins.pick.doneList', { tables: 'Produits' })
+    }));
+    const cards = () => frame.evaluate(() => Array.from(document.querySelectorAll('#tile-count-list .complete-card')).map((c) => ({
+      title: c.querySelector('.complete-card-title').textContent, reason: c.querySelector('.complete-card-reason').textContent, button: c.querySelector('button[data-count]').textContent,
+      aria: c.querySelector('button[data-count]').getAttribute('aria-label'), index: Number(c.querySelector('button[data-count]').dataset.count)
+    })));
+    const first = await cards();
+    const state0 = await frame.evaluate(() => ({
+      heading: document.getElementById('tile-count-title').textContent, sectionHidden: document.getElementById('tile-count').hidden, joinHidden: document.getElementById('tile-join').hidden,
+      joins: GristBI.store.getState().joins.length, keys: Object.keys(GristBI.store.getState().rows[0]), rows: GristBI.store.getState().rows.length
+    }));
+    if (state0.sectionHidden || state0.heading !== labels.title) problems.push('comptage : le bloc n\'est pas affiché ou son titre est « ' + state0.heading + ' »');
+    if (!state0.joinHidden) problems.push('comptage : le bloc « Analyser par nom » s\'affiche alors qu\'aucune Référence n\'est à relier');
+    if (state0.joins || state0.keys.some((k) => /COUNT/.test(k))) problems.push('comptage : une jointure ou une colonne existe avant le clic');
+    if (first.length !== 2) problems.push('comptage : ' + first.length + ' carte(s) au lieu de deux (Commandes et Produits ; Retours est toujours 2, jamais proposé) : ' + first.map((c) => c.title).join(' / '));
+    const orders = first.find((c) => /Commandes/.test(c.title));
+    const listed = first.find((c) => /Produits/.test(c.title));
+    if (first.some((c) => /Retours/.test(c.title + c.reason + c.button))) problems.push('comptage : « Retours » est proposé alors que chaque client en a exactement 2');
+    if (!orders || !/0/.test(orders.reason) || !/4/.test(orders.reason) || !/Client/.test(orders.reason) || !/Commandes/.test(orders.button)) problems.push('comptage : la carte des commandes ne dit pas la table, la colonne, le minimum (0) et le maximum (4) : ' + JSON.stringify(orders));
+    if (!listed || !/Favoris/.test(listed.reason) || !/0/.test(listed.reason) || !/4/.test(listed.reason) || !/liste/.test(listed.title + listed.reason)) problems.push('comptage : la carte de la liste ne dit pas la liste, le minimum et le maximum : ' + JSON.stringify(listed));
+    if (orders && (!orders.aria || !/Commandes/.test(orders.aria) || !/Client/.test(orders.aria))) problems.push('comptage : nom accessible du bouton : « ' + (orders && orders.aria) + ' »');
+
+    step = 'un clic sur les commandes';
+    await frame.click('#tile-count-list button[data-count="' + (orders ? orders.index : 0) + '"]');
+    const linked = await frame.waitForFunction(() => 'Commandes.COUNT(*)' in (GristBI.store.getState().rows[0] || {}), null, { timeout: 8000 }).then(() => true, () => false);
+    if (!linked) problems.push('comptage : un clic sur « Commandes » n\'a pas posé la colonne (un clic perdu ?)');
+    await frame.waitForTimeout(700);
+    const second = await frame.evaluate(() => {
+      const active = document.activeElement;
+      const done = document.getElementById('tile-count-done');
+      const st = GristBI.store.getState();
+      return {
+        joins: JSON.parse(JSON.stringify(st.joins)), rows: st.rows.length, counts: Object.fromEntries(st.rows.map((r) => [r.id, r['Commandes.COUNT(*)']])),
+        extra: Object.keys(st.rows[0]).filter((k) => /^Commandes\./.test(k)),
+        cards: Array.from(document.querySelectorAll('#tile-count-list .complete-card button[data-count]')).map((b) => b.textContent),
+        done: done.hidden ? '' : done.textContent, sectionHidden: document.getElementById('tile-count').hidden,
+        listed: Array.from(document.querySelectorAll('#joins-list .joins-item')).map((li) => li.textContent.replace(/\s+/g, ' ').trim()),
+        focusInPanel: !!(active && active.closest && active.closest('#tile-panel')), focusTag: active ? active.tagName : ''
+      };
+    });
+    const wantJoin = JSON.stringify([{ alias: 'Commandes', table: 'Commandes', kind: 'children', primaryColumn: 'id', secondaryColumn: 'Client', measures: [{ fn: 'COUNT', column: '*' }] }]);
+    if (JSON.stringify(second.joins) !== wantJoin) problems.push('comptage : jointures posées ' + JSON.stringify(second.joins) + ' au lieu de ' + wantJoin);
+    if (second.rows !== 10) problems.push('comptage : ' + second.rows + ' lignes après le clic au lieu de 10 (une ligne par client, jamais une par commande)');
+    Object.keys(want.orders).forEach((id) => { if (second.counts[id] !== want.orders[id]) problems.push('comptage : client ' + id + ' : ' + second.counts[id] + ' commande(s) au lieu de ' + want.orders[id]); });
+    if (second.extra.join() !== 'Commandes.COUNT(*)') problems.push('comptage : d\'autres colonnes de Commandes sont entrées dans les lignes : ' + second.extra.join(', '));
+    if (second.cards.length !== 1 || !/Produits/.test(second.cards[0])) problems.push('comptage : après le clic il reste ' + JSON.stringify(second.cards) + ' (la carte de Produits seule était attendue)');
+    if (second.done !== labels.done || second.sectionHidden) problems.push('comptage : la confirmation est « ' + second.done + ' » au lieu de « ' + labels.done + ' »');
+    if (second.listed.length !== 1 || second.listed[0].indexOf('Commandes') !== 0) problems.push('comptage : « Tables liées » : ' + JSON.stringify(second.listed));
+    if (!second.focusInPanel || second.focusTag === 'BODY') problems.push('comptage : le focus a quitté le panneau (' + second.focusTag + ')');
+
+    step = 'un clic sur la liste';
+    await frame.click('#tile-count-list button[data-count]');
+    const both = await frame.waitForFunction(() => 'Produits.COUNT(*)' in (GristBI.store.getState().rows[0] || {}) && 'Commandes.COUNT(*)' in (GristBI.store.getState().rows[0] || {}), null, { timeout: 8000 }).then(() => true, () => false);
+    if (!both) problems.push('comptage : le clic sur « Produits » n\'a pas posé la colonne, ou a défait celle des commandes');
+    await frame.waitForTimeout(700);
+    const third = await frame.evaluate(() => {
+      const st = GristBI.store.getState();
+      const done = document.getElementById('tile-count-done');
+      return {
+        joins: JSON.parse(JSON.stringify(st.joins)), rows: st.rows.length, counts: Object.fromEntries(st.rows.map((r) => [r.id, r['Produits.COUNT(*)']])),
+        orders: Object.fromEntries(st.rows.map((r) => [r.id, r['Commandes.COUNT(*)']])), cards: document.querySelectorAll('#tile-count-list .complete-card').length,
+        done: done.hidden ? '' : done.textContent, sectionHidden: document.getElementById('tile-count').hidden,
+        focusInPanel: !!(document.activeElement && document.activeElement.closest && document.activeElement.closest('#tile-panel'))
+      };
+    });
+    const wantBoth = JSON.stringify([{ alias: 'Commandes', table: 'Commandes', kind: 'children', primaryColumn: 'id', secondaryColumn: 'Client', measures: [{ fn: 'COUNT', column: '*' }] },
+      { alias: 'Produits', table: 'Produits', kind: 'list', primaryColumn: 'Favoris', secondaryColumn: 'id', measures: [{ fn: 'COUNT', column: '*' }] }]);
+    if (JSON.stringify(third.joins) !== wantBoth) problems.push('comptage : jointures après les deux clics ' + JSON.stringify(third.joins) + ' au lieu de ' + wantBoth);
+    if (third.rows !== 10) problems.push('comptage : ' + third.rows + ' lignes après le 2e clic au lieu de 10');
+    Object.keys(want.listed).forEach((id) => { if (third.counts[id] !== want.listed[id]) problems.push('comptage : client ' + id + ' : ' + third.counts[id] + ' produit(s) en favori au lieu de ' + want.listed[id] + ' (répété compté une fois, numéro inconnu ignoré)'); });
+    Object.keys(want.orders).forEach((id) => { if (third.orders[id] !== want.orders[id]) problems.push('comptage : client ' + id + ' : les commandes valent ' + third.orders[id] + ' après le 2e clic'); });
+    if (third.cards || third.done !== labels.doneList || third.sectionHidden) problems.push('comptage : après le 2e clic : ' + JSON.stringify({ cards: third.cards, done: third.done, sectionHidden: third.sectionHidden }));
+    if (!third.focusInPanel) problems.push('comptage : le focus a quitté le panneau après le 2e clic');
+
+    step = 'enregistrement';
+    let saved = null;
+    for (let i = 0; i < 100 && !saved; i++) {
+      saved = await frame.evaluate(async () => {
+        const t = await grist.docApi.fetchTable('BI_Dashboard_Config');
+        const found = (t.ConfigJSON || []).map((j) => { try { return JSON.parse(j); } catch (e) { return null; } }).find((c) => c && Array.isArray(c.joins) && c.joins.length === 2);
+        return found ? found.joins : null;
+      }).catch(() => null);
+      if (!saved) await frame.waitForTimeout(400);
+    }
+    if (!saved || JSON.stringify(saved) !== wantBoth) problems.push('comptage : les deux comptages ne sont pas enregistrés avec le rapport : ' + JSON.stringify(saved));
+
+    step = 'fermeture et réouverture';
+    await frame.evaluate(() => GristBI.closeTilePanel(false));
+    const closed = await frame.evaluate(() => ({ hidden: document.getElementById('tile-count').hidden, done: document.getElementById('tile-count-done').textContent, cards: document.querySelectorAll('#tile-count-list .complete-card').length }));
+    if (!closed.hidden || closed.done || closed.cards) problems.push('panneau fermé : le bloc ou sa confirmation restent (' + JSON.stringify(closed) + ')');
+    await frame.evaluate(() => GristBI.openTilePanel({ step: 'choose' }));
+    await frame.waitForTimeout(1500);
+    const reopened = await frame.evaluate(() => ({ hidden: document.getElementById('tile-count').hidden, cards: document.querySelectorAll('#tile-count-list .complete-card').length }));
+    if (!reopened.hidden || reopened.cards) problems.push('panneau rouvert : les deux comptages sont posés, rien ne doit être reproposé (' + JSON.stringify(reopened) + ')');
+
+    step = 'retrait';
+    // Retirer un comptage (la croix de « Tables liées », rien ne le lit) le rend à la liste des propositions.
+    await frame.evaluate(() => { GristBI.closeTilePanel(false); document.getElementById('data-pill').click(); });
+    await frame.waitForSelector('#joins-list .views-item-delete[data-alias="Commandes"]', { state: 'visible', timeout: 5000 }).catch(() => {});
+    await frame.click('#joins-list .views-item-delete[data-alias="Commandes"]');
+    const gone = await frame.waitForFunction(() => GristBI.store.getState().joins.length === 1 && !('Commandes.COUNT(*)' in GristBI.store.getState().rows[0]) && 'Produits.COUNT(*)' in GristBI.store.getState().rows[0], null, { timeout: 8000 }).then(() => true, () => false);
+    if (!gone) problems.push('comptage : retirer le comptage des commandes n\'a retiré que lui');
+    await frame.evaluate(() => { document.getElementById('data-pill').click(); GristBI.openTilePanel({ step: 'choose' }); });
+    const back = await frame.waitForSelector('#tile-count-list button[data-count]', { state: 'visible', timeout: 15000 }).then(() => true, () => false);
+    const backCards = back ? await cards() : [];
+    if (!back || backCards.length !== 1 || !/Commandes/.test(backCards[0].title)) problems.push('comptage : le comptage retiré n\'est pas reproposé (' + JSON.stringify(backCards.map((c) => c.title)) + ')');
+    if (!problems.length) verified.push('« Compter les lignes liées » : Clients en table de travail, deux cartes (Commandes de 0 à 4 par client, la liste Favoris de 0 à 4 produits ; Retours, toujours 2, jamais proposé), un VRAI clic sur chacune pose son comptage (une ligne par client, commandes ' + Object.values(want.orders).join(',') + ', produits ' + Object.values(want.listed).join(',') + '), la confirmation prend la place de la carte, le focus reste dans le panneau, enregistré avec le rapport, rien reproposé à la réouverture, la croix de « Tables liées » rend la proposition');
+  } catch (e) {
+    problems.push('essai interrompu (' + step + ') : ' + String((e && e.message) || e).slice(0, 300));
+  } finally {
+    await context.close();
+  }
+  return { problems, verified };
+}
+
+/**
  * Un document dont le rapport d'`Alpha` a deux pages (« Vue générale », « Analyse »), celui de `Beta` une seule (le plus récent), et trois sections de
  * `_grist_Views_section` : la nôtre (7, aucun réglage), une AUTRE vue du même widget (8, avec ses propres réglages) et un autre widget (9).
  */
@@ -2473,6 +3237,10 @@ async function commentTagScenario(browser, origin) {
       window.__notices = [];
       window.__picks = [];
       GristBI.dialogs.notice = (o) => { window.__notices.push(String(o && o.message)); return Promise.resolve(); };
+      // Les questions à deux boutons (consigne 039) : notées, réponse posée par l'essai (`false` = « Fermer »).
+      window.__confirms = [];
+      window.__confirmAnswer = false;
+      GristBI.dialogs.confirm = (o) => { window.__confirms.push({ message: String(o && o.message), confirmLabel: String(o && o.confirmLabel), cancelLabel: String(o && o.cancelLabel) }); return Promise.resolve(window.__confirmAnswer); };
       GristBI.store.addTile({ id: 't-comment', type: 'bar', title: 't-comment', dimension: 'Region', measure: 'Montant', aggFn: 'sum' });
       GristBI.mainParts.openCommentsModal(GristBI.store.getState().tiles.find((t) => t.id === 't-comment'));
     });
@@ -2537,10 +3305,19 @@ async function commentTagScenario(browser, origin) {
     await setNext("Promise.resolve({ nom: 'Bob' })");
     await clear();
     await page.keyboard.type('@');
-    await page.waitForFunction(() => window.__notices.length > 0, null, { timeout: 5000 }).catch(() => problems.push('personne sans adresse : aucun message'));
+    await page.waitForFunction(() => window.__confirms.length > 0, null, { timeout: 5000 }).catch(() => problems.push('personne sans adresse : aucune question à la personne'));
     if ((await value()) !== '@') problems.push('personne sans adresse : un tag a été écrit (« ' + (await value()) + ' »)');
-    const notice = await page.evaluate(() => window.__notices.join(' | '));
-    if (!/adresse|address/i.test(notice)) problems.push('message de la personne sans adresse : « ' + notice + ' »');
+    const asked = await page.evaluate(() => window.__confirms.slice());
+    if (!asked.length || !/adresse|address/i.test(asked[0].message)) problems.push('message de la personne sans adresse : ' + JSON.stringify(asked));
+    else if (!/^(Choisir une autre personne|Choose another person)$/.test(asked[0].confirmLabel) || !/^(Fermer|Close)$/.test(asked[0].cancelLabel)) problems.push('boutons de la personne sans adresse : ' + JSON.stringify(asked[0]));
+    if ((await page.evaluate(() => window.__picks.length)) !== 3) problems.push('« Fermer » : le choix ne doit pas se rouvrir (' + (await page.evaluate(() => window.__picks.length)) + ' appels)');
+    // 5b. « Choisir une autre personne » : le second choix part tout de suite, la personne suivante est taguée (une boucle, jamais un second « @ » à retaper).
+    await page.evaluate(() => { window.__confirmAnswer = true; window.__confirms.length = 0; window.__queue = [{ nom: 'Bob' }, { nom: 'Dana', email: 'dana@exemple.test' }]; window.__nextPick = () => Promise.resolve(window.__queue.shift()); });
+    await clear();
+    await page.keyboard.type('@');
+    await page.waitForFunction(() => document.getElementById('comment-text').value.includes('@['), null, { timeout: 5000 }).catch(() => problems.push('« Choisir une autre personne » : la personne suivante n\'a pas été taguée'));
+    if ((await value()) !== '@[Dana](dana@exemple.test) ') problems.push('« Choisir une autre personne » : « ' + (await value()) + ' »');
+    await page.evaluate(() => { window.__confirmAnswer = false; window.__confirms.length = 0; });
     // 6. Un « @ » au milieu d'un mot (adresse e-mail tapée à la main) n'ouvre rien ; un refus du kit laisse le « @ ».
     const before = await page.evaluate(() => window.__picks.length);
     await clear();
@@ -2549,9 +3326,11 @@ async function commentTagScenario(browser, origin) {
     await setNext("Promise.reject(new Error('GFS absent'))");
     await clear();
     await page.keyboard.type('@');
-    await page.waitForTimeout(300);
+    await page.waitForFunction(() => window.__confirms.length > 0, null, { timeout: 5000 }).catch(() => problems.push('choix en échec : rien n\'est dit à la personne'));
     if ((await value()) !== '@') problems.push('choix refusé : « ' + (await value()) + ' »');
-    verified.push('annulé, sans adresse (message), « a@ » au milieu d\'un mot, choix refusé : jamais de tag écrit');
+    const failedAsk = await page.evaluate(() => window.__confirms.slice());
+    if (!failedAsk.length || !/^(Réessayer|Retry)$/.test(failedAsk[0].confirmLabel)) problems.push('échec du choix : « Réessayer » attendu, vu ' + JSON.stringify(failedAsk));
+    verified.push('annulé, sans adresse (question à deux boutons, puis « Choisir une autre personne »), « a@ » au milieu d\'un mot, échec du choix dit avec « Réessayer » : jamais de tag écrit à tort');
 
     // 7. Un nom qui est du balisage : montré comme TEXTE dans la pastille, jamais exécuté.
     await setNext("Promise.resolve({ nom: '<img src=x onerror=\"window.__pwn=1\">', email: 'e@x.fr' })");
@@ -2652,36 +3431,93 @@ async function gfsPersonScenario(browser, origin) {
     if ((await value()) !== 'Ok @x') problems.push('choix annulé : « ' + (await value()) + ' », attendu « Ok @x »');
     if ((await picks()).length !== 2) problems.push('le choix annulé n\'a pas fait un appel à GFS : ' + (await picks()).length + ' appel(s) en tout');
 
-    // 5. Une personne sans adresse : GFS la rend avec un `email` vide -> aucun tag, une vraie fenêtre du kit le dit.
+    // 5. Une personne sans adresse : GFS la rend avec un `email` vide -> aucun tag. Une vraie fenêtre du kit le dit ET propose « Choisir une autre personne » (règle 17 du
+    //    guide des apps de GFS, « jamais d'impasse », consigne 039) : « Fermer » ne rouvre rien, un VRAI clic sur le bouton fait un second `choisirPersonne`.
+    const dialogButtons = () => frame.$$eval('#pp-dialog-modal:not([hidden]) button', (els) => els.map((el) => el.textContent.trim()));
+    const closeDialog = async (label) => {
+      await frame.click('#pp-dialog-modal button:has-text("' + label + '")');
+      await frame.waitForSelector('#pp-dialog-modal', { state: 'hidden', timeout: 3000 }).catch(() => problems.push('la fenêtre ne se ferme pas après « ' + label + ' »'));
+    };
+    const ANOTHER = /^(Choisir une autre personne|Choose another person)$/;
+    const CLOSE = /^(Fermer|Close)$/;
     await answers([{ nom: 'Bob', email: '', titre: 'Chef', telephone: '', annuaire: 'Siège' }]);
     await clear();
+    const callsBeforeNoAddress = (await picks()).length;
     await page.keyboard.type('@');
     const notice = await frame.waitForSelector('#pp-dialog-modal:not([hidden])', { timeout: 5000 }).catch(() => null);
     if (!notice) problems.push('personne sans adresse : aucune fenêtre ne le dit');
     else {
       const text = await notice.innerText();
       if (!/adresse|address/i.test(text)) problems.push('la fenêtre de la personne sans adresse ne parle pas d\'adresse : « ' + text.slice(0, 160) + ' »');
-      await frame.click('#pp-dialog-modal button');
-      await frame.waitForSelector('#pp-dialog-modal', { state: 'hidden', timeout: 3000 }).catch(() => problems.push('la fenêtre de la personne sans adresse ne se ferme pas'));
+      const buttons = await dialogButtons();
+      if (!buttons.some((b) => ANOTHER.test(b)) || !buttons.some((b) => CLOSE.test(b))) problems.push('personne sans adresse : la fenêtre doit proposer « Choisir une autre personne » et « Fermer », vu ' + JSON.stringify(buttons));
+      await closeDialog(buttons.find((b) => CLOSE.test(b)) || 'Fermer');
     }
     if ((await value()) !== '@') problems.push('personne sans adresse : un tag a été écrit (« ' + (await value()) + ' »)');
-    verified.push('annulé, personne sans adresse (fenêtre du kit) : jamais de tag écrit');
+    if ((await picks()).length - callsBeforeNoAddress !== 1) problems.push('« Fermer » ne devait pas rouvrir le choix : ' + ((await picks()).length - callsBeforeNoAddress) + ' appel(s)');
+    verified.push('annulé, personne sans adresse (fenêtre du kit à deux boutons, « Fermer » ne rouvre rien) : jamais de tag écrit');
 
-    // 6. GFS refuse (l'app n'a pas `actions.personnes.choisir`, ou autre) : le « @ » reste du texte, un avertissement, jamais une erreur.
+    // 5b. Le même cas, puis « Choisir une autre personne » : un VRAI clic, un second appel à GFS, la personne suivante est taguée.
+    await answers([{ nom: 'Bob', email: '', titre: '', telephone: '', annuaire: '' }, { nom: 'Dana', email: 'dana@exemple.test', titre: '', telephone: '', annuaire: '' }]);
+    await clear();
+    const callsBeforeAnother = (await picks()).length;
+    await page.keyboard.type('Cc @');
+    await frame.waitForSelector('#pp-dialog-modal:not([hidden])', { timeout: 5000 }).catch(() => problems.push('Bob sans adresse : la fenêtre ne s\'ouvre pas'));
+    const buttonsB = await dialogButtons();
+    const anotherLabel = buttonsB.find((b) => ANOTHER.test(b));
+    if (!anotherLabel) problems.push('« Choisir une autre personne » absent : ' + JSON.stringify(buttonsB));
+    else {
+      await frame.click('#pp-dialog-modal button:has-text("' + anotherLabel + '")');
+      await frame.waitForFunction(() => document.getElementById('comment-text').value.includes('@['), null, { timeout: 5000 }).catch(() => problems.push('la personne suivante n\'a pas été taguée'));
+    }
+    if ((await value()) !== 'Cc @[Dana](dana@exemple.test) ') problems.push('« Choisir une autre personne » : « ' + (await value()) + ' », attendu « Cc @[Dana](dana@exemple.test) »');
+    if ((await picks()).length - callsBeforeAnother !== 2) problems.push('« Choisir une autre personne » : ' + ((await picks()).length - callsBeforeAnother) + ' appel(s) à GFS, attendu 2 (Bob, puis Dana)');
+    verified.push('personne sans adresse puis « Choisir une autre personne » (vrai clic) : un second appel choisirPersonne, la suivante est taguée');
+
+    // 6. GFS refuse (l'app n'a pas `actions.personnes.choisir`, ou autre) : le « @ » reste du texte, un avertissement en console ET une phrase à la personne (jamais seulement la console).
     const warnsBefore = warnings.length;
     await answers([{ erreur: { code: 'GFS_REFUSE', message: 'Cette app ne déclare pas actions.personnes.choisir' } }]);
     await clear();
     await page.keyboard.type('@');
-    await frame.waitForTimeout(500);
+    const refusedBox = await frame.waitForSelector('#pp-dialog-modal:not([hidden])', { timeout: 5000 }).catch(() => null);
+    if (!refusedBox) problems.push('choix refusé par GFS : aucune phrase ne le dit à la personne');
+    else {
+      const text = await refusedBox.innerText();
+      if (!/pas disponible|not available/i.test(text) || /actions\.personnes/.test(text)) problems.push('phrase du refus de GFS : « ' + text.slice(0, 200) + ' »');
+      await closeDialog((await dialogButtons()).find((b) => !ANOTHER.test(b)) || 'Fermer');
+    }
     if ((await value()) !== '@') problems.push('choix refusé par GFS : « ' + (await value()) + ' »');
     if (!warnings.slice(warnsBefore).some((w) => /choix d'une personne à taguer impossible/.test(w))) problems.push('le refus de GFS n\'est pas dit en console (avertissement)');
+    // 6b. Un autre échec (GFS n'a pas répondu, erreur) : « Réessayer » = un second appel, qui aboutit ; « Fermer » = rien de plus.
+    await answers([{ erreur: { code: 'GFS_ECHEC', message: 'panne' } }, { nom: 'Eli', email: 'eli@exemple.test', titre: '', telephone: '', annuaire: '' }]);
+    await clear();
+    const callsBeforeRetry = (await picks()).length;
+    await page.keyboard.type('@');
+    await frame.waitForSelector('#pp-dialog-modal:not([hidden])', { timeout: 5000 }).catch(() => problems.push('échec du choix : aucune phrase ne le dit'));
+    const buttonsF = await dialogButtons();
+    const retryLabel = buttonsF.find((b) => /^(Réessayer|Retry)$/.test(b));
+    if (!retryLabel || !buttonsF.some((b) => CLOSE.test(b))) problems.push('échec du choix : « Réessayer » et « Fermer » attendus, vu ' + JSON.stringify(buttonsF));
+    else {
+      await frame.click('#pp-dialog-modal button:has-text("' + retryLabel + '")');
+      await frame.waitForFunction(() => document.getElementById('comment-text').value.includes('@['), null, { timeout: 5000 }).catch(() => problems.push('« Réessayer » n\'a pas abouti'));
+    }
+    if ((await value()) !== '@[Eli](eli@exemple.test) ') problems.push('« Réessayer » : « ' + (await value()) + ' »');
+    if ((await picks()).length - callsBeforeRetry !== 2) problems.push('« Réessayer » : ' + ((await picks()).length - callsBeforeRetry) + ' appel(s), attendu 2');
+    await answers([{ erreur: { code: 'GFS_ECHEC', message: 'panne' } }]);
+    await clear();
+    const callsBeforeGiveUp = (await picks()).length;
+    await page.keyboard.type('@');
+    await frame.waitForSelector('#pp-dialog-modal:not([hidden])', { timeout: 5000 }).catch(() => problems.push('2e échec : aucune phrase'));
+    await closeDialog((await dialogButtons()).find((b) => CLOSE.test(b)) || 'Fermer');
+    await frame.waitForTimeout(300);
+    if ((await picks()).length - callsBeforeGiveUp !== 1 || (await value()) !== '@') problems.push('« Fermer » après un échec : ' + ((await picks()).length - callsBeforeGiveUp) + ' appel(s), texte « ' + (await value()) + ' »');
     // 7. Un « @ » au milieu d'un mot (adresse tapée à la main) n'ouvre rien.
     const callsBefore = (await picks()).length;
     await clear();
     await page.keyboard.type('a@');
     await frame.waitForTimeout(300);
     if ((await picks()).length !== callsBefore) problems.push('« a@ » au milieu d\'un mot a ouvert le choix');
-    verified.push('refus de GFS (GFS_REFUSE) : le « @ » reste, un avertissement ; « a@ » n\'ouvre rien');
+    verified.push('refus de GFS (GFS_REFUSE) : le « @ » reste, une phrase à la personne (plus seulement la console) ; autre échec : « Réessayer » (un second appel qui aboutit) ou « Fermer » ; « a@ » n\'ouvre rien');
 
     // 8. Deux « @ » pendant que la fenêtre de GFS est ouverte : UN seul appel (le kit refuserait le second), un seul tag.
     await answers([{ delai: 900, personne: { nom: 'Carl', email: 'carl@exemple.test', titre: '', telephone: '', annuaire: '' } }]);
@@ -2724,6 +3560,209 @@ async function gfsPersonScenario(browser, origin) {
   return { problems, verified };
 }
 
+
+/**
+ * Consigne GFS 039 (règle 17 du guide des apps de GFS, « jamais d'impasse ») : un état où l'app ne fait que dire « allez ailleurs » donne un BOUTON qui fait le geste,
+ * ou, quand seul Grist peut le faire, une phrase qui dit où cliquer. Quatre états joués avec de VRAIS clics de souris, en français puis en anglais :
+ *  - `hosted` : le nuage de mots dans GFS, extension pas ajoutée (un faux GFS qui répond, `/__gfs.html`) : « Ajouter l'extension » = un vrai appel `installer` (kit 0.47.0) ;
+ *    un refus de GFS est DIT (fenêtre du kit), une annulation de la personne ne l'est pas ;
+ *  - `standalone` : le même nuage de mots hors de GFS : le bouton est GRISÉ (`aria-disabled`, sa raison en infobulle et dans `aria-describedby`), sa couleur tient 4,5:1,
+ *    un clic (souris ou Entrée) explique comment passer à GFS ;
+ *  - `noTables` : un document sans table : « Importer un fichier… » ouvre la fenêtre d'import ; un modèle demandé par GFS (`ouvrir`) y est REFUSÉ par une fenêtre qui dit quoi faire
+ *    (« Importer un fichier… » / « Fermer »), sans retenir la réponse à GFS (qui attend `false`) ;
+ *  - `noFit` : une table qui ne convient pas au modèle : même fenêtre, avec ce qui manque.
+ * Ce que ce scénario ne prouve pas : la fenêtre « Apps et extensions » réelle de GFS (le faux GFS répond seulement à l'appel `installer`).
+ */
+async function deadEndScenario(browser, origin, { mode }) {
+  const problems = [];
+  const verified = [];
+  const context = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+  if (mode === 'hosted' || mode === 'standalone') await context.addInitScript((fixture) => { window.__gristStubPreseed = fixture; }, joinFixture());
+  if (mode === 'noFit') await context.addInitScript(() => { window.__gristStubPreseed = { Notes: { id: [1, 2, 3], Texte: ['a', 'b', 'c'] } }; });
+  await context.route((u) => u.hostname !== '127.0.0.1', (route) => {
+    const u = new URL(route.request().url());
+    if (u.hostname === 'docs.getgrist.com' && u.pathname === '/grist-plugin-api.js') route.fulfill({ status: 200, contentType: 'text/javascript', body: gristApiBody() });
+    else { problems.push('requête vers un autre site : ' + u.origin + u.pathname); route.abort(); }
+  });
+  const page = await context.newPage();
+  const warnings = [];
+  page.on('console', (m) => { if (m.type() === 'error') problems.push('console : ' + m.text().slice(0, 240)); else if (m.type() === 'warning') warnings.push(m.text()); });
+  page.on('pageerror', (e) => problems.push('exception de page : ' + String(e.message || e).slice(0, 240)));
+  try {
+    await page.goto(origin + (mode === 'hosted' ? '/__gfs.html?role=true' : '/index.html'), { waitUntil: 'load' });
+    let frame = page.mainFrame();
+    if (mode === 'hosted') { await page.waitForSelector('#app'); frame = await (await page.$('#app')).contentFrame(); }
+    if (mode !== 'noTables') await frame.waitForFunction(() => window.GristBI && GristBI.store && GristBI.store.getState().rows.length > 0, null, { timeout: 30000 });
+    else await frame.waitForFunction(() => window.GristBI && GristBI.mainParts && GristBI.mainParts.S.connectionState !== 'connecting', null, { timeout: 30000 });
+    await frame.waitForTimeout(500);
+    const dialogOpen = () => frame.$('#pp-dialog-modal:not([hidden])');
+    const dialogText = async () => (await dialogOpen()) ? frame.$eval('#pp-dialog-modal', (el) => el.innerText.replace(/\s+/g, ' ').trim()) : null;
+    const dialogButtons = () => frame.$$eval('#pp-dialog-modal:not([hidden]) button', (els) => els.map((el) => el.textContent.trim()));
+    const closeDialog = async (label) => {
+      await frame.click('#pp-dialog-modal button:has-text("' + label + '")');
+      await frame.waitForSelector('#pp-dialog-modal', { state: 'hidden', timeout: 3000 }).catch(() => problems.push('la fenêtre ne se ferme pas après « ' + label + ' »'));
+    };
+    const lowContrast = async (needle) => (await frame.evaluate(auditContrastInPage)).low.filter((l) => l.includes(needle));
+    const T = {
+      fr: { add: 'Ajouter l’extension', importFile: 'Importer un fichier…', close: 'Fermer', failedTitle: 'L’extension n’a pas pu être ajoutée', standalone: /panneau de droite de Grist/, noTable: /aucune table à analyser/, noFit: /aucune table de ce document n’en a/, notOpened: 'Modèle non ouvert' },
+      en: { add: 'Add the extension', importFile: 'Import a file…', close: 'Close', failedTitle: 'The extension could not be added', standalone: /Grist(?:’|')s right panel|right-hand panel of Grist|right panel of Grist/, noTable: /no table to analy[sz]e/, noFit: /no table in this document has/, notOpened: 'Template not opened' }
+    };
+    const setLang = async (lang) => { await frame.evaluate((l) => GristBI.i18n.setLang(l), lang); await frame.waitForTimeout(400); };
+
+    if (mode === 'hosted' || mode === 'standalone') {
+      await frame.evaluate(() => { GristBI.store.addTile({ id: 't-wc', type: 'wordcloud', title: 't-wc', dimension: 'Produit', measure: 'Montant', aggFn: 'sum' }); });
+      await frame.waitForSelector('.tile-wordcloud-unavailable .tile-wordcloud-action', { timeout: 10000 });
+      for (const lang of ['fr', 'en']) {
+        if (lang === 'en') await setLang('en');
+        await frame.waitForSelector('.tile-wordcloud-unavailable .tile-wordcloud-action', { timeout: 5000 });
+        const info = await frame.evaluate(() => {
+          const btn = document.querySelector('.tile-wordcloud-action');
+          const msg = btn && document.getElementById(btn.getAttribute('aria-describedby') || '');
+          return { label: btn && btn.textContent.trim(), disabled: btn && btn.getAttribute('aria-disabled'), nativeDisabled: btn && btn.disabled, title: btn && btn.title, message: msg ? msg.textContent.trim() : null, tag: btn && btn.tagName };
+        });
+        if (info.label !== T[lang].add) problems.push('(' + lang + ') libellé du bouton : « ' + info.label + ' », attendu « ' + T[lang].add + ' »');
+        if (info.nativeDisabled) problems.push('(' + lang + ') le bouton est `disabled` : il ne prendrait plus ni le clic ni le focus');
+        if (!info.message) problems.push('(' + lang + ') `aria-describedby` ne mène à aucune phrase');
+        if (mode === 'hosted') {
+          if (info.disabled) problems.push('(' + lang + ') dans GFS le bouton ne doit pas être grisé');
+          if (!/Nuage de mots|Word cloud/.test(info.message || '') || !/Apps et extensions|Apps and extensions/.test(info.message || '')) problems.push('(' + lang + ') phrase de la tuile : « ' + info.message + ' »');
+        } else {
+          if (info.disabled !== 'true') problems.push('(' + lang + ') hors de GFS le bouton doit porter aria-disabled="true" : ' + info.disabled);
+          if (!/Pas encore|Not yet/.test(info.title || '') || !/Grist Factory Suite/.test(info.title || '')) problems.push('(' + lang + ') la raison du grisé (infobulle) : « ' + info.title + ' »');
+          if (!/disponible quand Grist BI tourne|available when Grist BI runs/.test(info.message || '')) problems.push('(' + lang + ') phrase de la tuile hors de GFS : « ' + info.message + ' »');
+        }
+        const bad = await lowContrast(T[lang].add);
+        if (bad.length) problems.push('(' + lang + ') contraste du bouton sous 4,5:1 : ' + bad.join(' ; '));
+        const badMsg = (await lowContrast('Nuage de mots')).concat(await lowContrast('Word cloud'));
+        if (badMsg.length) problems.push('(' + lang + ') contraste de la phrase de la tuile sous 4,5:1 : ' + badMsg.join(' ; '));
+      }
+      verified.push('tuile du nuage de mots : phrase + bouton « Ajouter l’extension » / “Add the extension”, `aria-describedby` vers la phrase, jamais `disabled`, ' + (mode === 'hosted' ? 'actif dans GFS' : 'grisé hors de GFS avec sa raison en infobulle') + ', contrastes ≥ 4,5:1 (fr et en)');
+      await setLang('fr');
+    }
+
+    if (mode === 'hosted') {
+      const installs = () => page.evaluate(() => window.__calls.filter((c) => c.nom === 'installer'));
+      const queue = (list) => page.evaluate((l) => { window.__installAnswers.push(...l); }, list);
+      if ((await installs()).length !== 0) problems.push('un appel `installer` est parti sans geste de la personne');
+      // 1. Un vrai clic de souris : un vrai appel `installer` { extension } ; GFS répond « rien d'actif » : aucune fenêtre.
+      await frame.click('.tile-wordcloud-action');
+      await frame.waitForTimeout(500);
+      const first = await installs();
+      if (first.length !== 1 || JSON.stringify(first[0].args) !== JSON.stringify({ extension: 'nuage-de-mots' })) problems.push('le clic n\'a pas fait UN appel installer({ extension: "nuage-de-mots" }) : ' + JSON.stringify(first));
+      if (await dialogOpen()) problems.push('GFS a répondu sans erreur : aucune fenêtre ne devait s\'ouvrir : « ' + (await dialogText()) + ' »');
+      verified.push('un vrai clic sur « Ajouter l’extension » : un seul appel installer({ extension: "nuage-de-mots" }) à GFS, aucune fenêtre quand GFS répond');
+      // 2. La personne annule la fenêtre de GFS (GFS_ANNULE) : rien ne se dit (c'est son choix).
+      await queue([{ erreur: { code: 'GFS_ANNULE', message: 'annulé' } }]);
+      await frame.click('.tile-wordcloud-action');
+      await frame.waitForTimeout(600);
+      if (await dialogOpen()) problems.push('annulation par la personne : une fenêtre s\'est ouverte (« ' + (await dialogText()) + ' »)');
+      if ((await installs()).length !== 2) problems.push('annulation : ' + (await installs()).length + ' appel(s) installer au total, attendu 2');
+      verified.push('annulation de la personne (GFS_ANNULE) : le clic reste sans fenêtre');
+      // 3. GFS refuse (ou ne répond pas à `installer`) : une fenêtre le DIT et envoie vers « Apps et extensions » (jamais un clic muet).
+      for (const lang of ['fr', 'en']) {
+        if (lang === 'en') await setLang('en');
+        await queue([{ erreur: { code: 'GFS_REFUSE', message: 'refusé' } }]);
+        await frame.click('.tile-wordcloud-action');
+        await frame.waitForSelector('#pp-dialog-modal:not([hidden])', { timeout: 5000 }).catch(() => problems.push('(' + lang + ') refus de GFS : aucune phrase ne le dit'));
+        const text = await dialogText();
+        if (text && !text.includes(T[lang].failedTitle)) problems.push('(' + lang + ') titre de la phrase du refus : « ' + text.slice(0, 160) + ' »');
+        if (text && !/Apps et extensions|Apps and extensions/.test(text)) problems.push('(' + lang + ') la phrase du refus n\'envoie pas vers « Apps et extensions » : « ' + text.slice(0, 200) + ' »');
+        if (text && /\{|undefined|NaN/.test(text)) problems.push('(' + lang + ') variable restée dans la phrase du refus : « ' + text.slice(0, 200) + ' »');
+        const buttons = await dialogButtons();
+        await closeDialog(buttons.find((b) => b === T[lang].close) || buttons[0] || 'Fermer');
+      }
+      // 4. Un faux GFS qui ne connaît pas `installer` (ancienne version : GFS_INCONNU) : même phrase.
+      await setLang('fr');
+      await queue([{ erreur: { code: 'GFS_INCONNU', message: 'Appel inconnu : installer' } }]);
+      await frame.click('.tile-wordcloud-action');
+      await frame.waitForSelector('#pp-dialog-modal:not([hidden])', { timeout: 5000 }).catch(() => problems.push('GFS ancien (GFS_INCONNU) : aucune phrase'));
+      await closeDialog('Fermer');
+      verified.push('refus de GFS (GFS_REFUSE, en fr et en) ou GFS ancien (GFS_INCONNU) : une fenêtre dit que l’extension n’a pas pu être ajoutée et envoie vers « Apps et extensions »');
+    }
+
+    if (mode === 'standalone') {
+      // Un vrai clic sur le bouton grisé : la fenêtre du grisé du guide (section 5) dit comment passer à GFS, avec les mots du panneau de Grist.
+      await frame.click('.tile-wordcloud-action', { force: true });
+      await frame.waitForSelector('#pp-dialog-modal:not([hidden])', { timeout: 5000 }).catch(() => problems.push('hors de GFS : le clic sur le bouton grisé n\'ouvre aucune fenêtre'));
+      const text = await dialogText();
+      if (text && (!T.fr.standalone.test(text) || !/Grist Factory Suite/.test(text))) problems.push('la fenêtre du grisé ne dit pas comment passer à GFS : « ' + (text || '').slice(0, 260) + ' »');
+      await closeDialog('Fermer');
+      // Au clavier : le bouton reçoit le focus (il n'est jamais `disabled`) et Entrée fait le même geste.
+      await frame.focus('.tile-wordcloud-action');
+      await page.keyboard.press('Enter');
+      await frame.waitForSelector('#pp-dialog-modal:not([hidden])', { timeout: 5000 }).catch(() => problems.push('hors de GFS : Entrée sur le bouton grisé n\'ouvre aucune fenêtre'));
+      await closeDialog('Fermer');
+      await setLang('en');
+      await frame.click('.tile-wordcloud-action', { force: true });
+      await frame.waitForSelector('#pp-dialog-modal:not([hidden])', { timeout: 5000 }).catch(() => problems.push('(en) le clic sur le bouton grisé n\'ouvre aucune fenêtre'));
+      const textEn = await dialogText();
+      if (textEn && !T.en.standalone.test(textEn)) problems.push('(en) la fenêtre du grisé : « ' + textEn.slice(0, 260) + ' »');
+      await closeDialog('Close');
+      await setLang('fr');
+      verified.push('hors de GFS : un vrai clic (et Entrée) sur le bouton grisé ouvre la fenêtre qui dit « dans le panneau de droite de Grist, remplacez l’adresse du widget par celle de GFS » (fr et en), « Fermer » la ferme');
+    }
+
+    if (mode === 'noTables') {
+      const state = await frame.evaluate(() => GristBI.mainParts.S.connectionState);
+      if (state !== 'noTables') problems.push('l\'état de connexion est « ' + state + ' », attendu « noTables »');
+      for (const lang of ['fr', 'en']) {
+        if (lang === 'en') await setLang('en');
+        const info = await frame.evaluate(() => { const b = document.getElementById('import-file-connect'); return { hidden: b.hidden, shown: b.getBoundingClientRect().width > 0, label: b.textContent.trim() }; });
+        if (info.hidden || !info.shown) problems.push('(' + lang + ') « Importer un fichier… » ne se voit pas dans l\'état « aucune table »');
+        if (info.label !== T[lang].importFile) problems.push('(' + lang + ') libellé : « ' + info.label + ' »');
+        const bad = await lowContrast(T[lang].importFile);
+        if (bad.length) problems.push('(' + lang + ') contraste du bouton : ' + bad.join(' ; '));
+        const sentence = await frame.evaluate(() => (document.getElementById('empty-state-status') || document.body).innerText.replace(/\s+/g, ' '));
+        if (!/importez un fichier|import a file/i.test(sentence)) problems.push('(' + lang + ') la phrase « aucune table » ne parle pas de l\'import : « ' + sentence.slice(0, 200) + ' »');
+      }
+      await setLang('fr');
+      await frame.click('#import-file-connect');
+      await frame.waitForSelector('#pbix-import-modal:not([hidden])', { timeout: 5000 }).catch(() => problems.push('« Importer un fichier… » n\'ouvre pas la fenêtre d\'import'));
+      await frame.click('#pbix-import-close');
+      await frame.waitForSelector('#pbix-import-modal', { state: 'hidden', timeout: 3000 }).catch(() => problems.push('la fenêtre d\'import ne se ferme pas'));
+      verified.push('document sans table : « Importer un fichier… » visible (fr et en, contraste ≥ 4,5:1), un vrai clic ouvre la fenêtre d\'import, la croix la ferme');
+    }
+
+    if (mode === 'noTables' || mode === 'noFit') {
+      for (const lang of ['fr', 'en']) {
+        if (lang === 'en') await setLang('en');
+        // GFS attend la réponse de `ouvrir` : elle doit arriver (false) PENDANT que la fenêtre est encore ouverte, jamais après elle.
+        const answer = await frame.evaluate(() => Promise.race([GristBI.openModel('vue-d-ensemble'), new Promise((r) => setTimeout(() => r('attente'), 8000))]));
+        if (answer !== false) problems.push('(' + lang + ') le modèle refusé doit rendre false tout de suite, sans attendre la personne : ' + JSON.stringify(answer));
+        await frame.waitForSelector('#pp-dialog-modal:not([hidden])', { timeout: 5000 }).catch(() => problems.push('(' + lang + ') modèle refusé : aucune fenêtre ne le dit'));
+        const text = await dialogText();
+        const buttons = await dialogButtons();
+        if (text) {
+          if (!text.includes(T[lang].notOpened)) problems.push('(' + lang + ') titre de la fenêtre : « ' + text.slice(0, 120) + ' »');
+          if (!(mode === 'noTables' ? T[lang].noTable : T[lang].noFit).test(text)) problems.push('(' + lang + ') la fenêtre ne dit pas pourquoi : « ' + text.slice(0, 260) + ' »');
+          if (!/CSV|fichier|file/i.test(text)) problems.push('(' + lang + ') la fenêtre ne dit pas quoi faire : « ' + text.slice(0, 260) + ' »');
+          if (/\{|undefined|NaN/.test(text)) problems.push('(' + lang + ') variable restée dans la fenêtre : « ' + text.slice(0, 260) + ' »');
+        }
+        if (!buttons.includes(T[lang].importFile) || !buttons.includes(T[lang].close)) problems.push('(' + lang + ') boutons : ' + JSON.stringify(buttons) + ', attendu « ' + T[lang].importFile + ' » et « ' + T[lang].close + ' »');
+        // « Fermer » ne rouvre rien.
+        await closeDialog(T[lang].close);
+        if (await frame.$('#pbix-import-modal:not([hidden])')) problems.push('(' + lang + ') « ' + T[lang].close + ' » a ouvert la fenêtre d\'import');
+        // « Importer un fichier… » : un vrai clic ouvre la fenêtre d'import (la création d'une table viendra de la personne, jamais d'ici).
+        await frame.evaluate(() => { window.__openModelDone = GristBI.openModel('vue-d-ensemble'); });
+        await frame.waitForSelector('#pp-dialog-modal:not([hidden])', { timeout: 5000 }).catch(() => problems.push('(' + lang + ') 2e refus : aucune fenêtre'));
+        await frame.click('#pp-dialog-modal button:has-text("' + T[lang].importFile + '")');
+        await frame.waitForSelector('#pbix-import-modal:not([hidden])', { timeout: 5000 }).catch(() => problems.push('(' + lang + ') « Importer un fichier… » de la fenêtre n\'ouvre pas l\'import'));
+        await frame.click('#pbix-import-close');
+        await frame.waitForSelector('#pbix-import-modal', { state: 'hidden', timeout: 3000 }).catch(() => problems.push('(' + lang + ') l\'import ne se ferme pas'));
+      }
+      await setLang('fr');
+      const tables = await frame.evaluate(() => GristBI.api.listAvailableTables());
+      if (mode === 'noTables' && tables.length !== 0) problems.push('une table est apparue sans l\'accord de la personne : ' + JSON.stringify(tables));
+      if (mode === 'noFit' && JSON.stringify(tables) !== JSON.stringify(['Notes'])) problems.push('les tables du document ont changé sans l\'accord de la personne : ' + JSON.stringify(tables));
+      verified.push('modèle refusé (' + (mode === 'noTables' ? 'aucune table' : 'aucune table qui convient') + ') : `openModel` rend false tout de suite, la fenêtre dit pourquoi et quoi faire (fr et en), « Fermer » ne rouvre rien, « Importer un fichier… » ouvre l\'import, aucune table créée');
+    }
+  } catch (e) {
+    problems.push('exception du scénario : ' + String(e && e.message || e).split('\n')[0]);
+  } finally {
+    await context.close();
+  }
+  return { problems, verified };
+}
 
 // Le contraste (4,5:1) de chaque texte visible de la page, lu sur le style CALCULÉ (fond cumulé des ancêtres translucides compris ; `color-mix` rendu en `color(srgb …)`). Passée à `frame.evaluate`.
 function auditContrastInPage() {
@@ -2946,7 +3985,7 @@ async function shapeScenario(browser, origin, { framed }) {
       'fenêtre du kit': {
         open: async () => { await frame.evaluate(() => { GristBI.dialogs.confirm({ title: 'Supprimer cette vue ?', message: 'Définitif.', confirmLabel: 'Supprimer' }); }); await frame.waitForSelector('.pp-modal-box', { state: 'visible', timeout: 8000 }); await frame.waitForTimeout(250); },
         close: async () => { await frame.click('.pp-modal-actions button:not(.pp-modal-primary)'); await frame.waitForTimeout(250); },
-        args: ['.pp-modal-box', '.pp-modal-header h3', '.pp-modal-actions button.pp-modal-primary', '.pp-modal-actions button:not(.pp-modal-primary)'],
+        args: ['.pp-modal-box', '.pp-modal-header h2', '.pp-modal-actions button.pp-modal-primary', '.pp-modal-actions button:not(.pp-modal-primary)'],
       },
       'panneau « Ajouter une visualisation »': { open: async () => { await frame.evaluate(() => { GristBI.openTilePanel({ step: 'choose' }); }); await frame.waitForTimeout(700); }, close: async () => { await frame.evaluate(() => { GristBI.closeTilePanel(false); }); }, args: ['.tile-panel', '.tile-panel-header h2', null, null] },
     };
@@ -3261,6 +4300,93 @@ const accentFromGrist = (name) => {
 const toRgbMap = (tokens, list) => Object.fromEntries(tokens.map((k, i) => [k, hexRgb(list[i])]));
 const showRgb = (values) => Object.fromEntries(Object.entries(values).map(([k, v]) => [k, v && v.map((x) => Math.round(x)).join(',')]));
 
+// L'export Excel de bout en bout (rouvert pour la bêta, 10/12/2026) : un VRAI clic sur Exporter > Excel, le fichier arrive par un vrai téléchargement
+// (dans le cadre isolé : `sandbox="allow-scripts allow-downloads"`), puis il est relu avec le vrai ExcelJS : deux onglets du tableau de bord, donc deux
+// feuilles « tableau de bord » avec une image PNG par tuile et deux feuilles de données en tableaux Excel nommés. Aucune erreur de console. Ce que ça ne
+// prouve pas : un VRAI Excel (liens HYPERLINK, ancres twoCell) ni un vrai Grist/GFS ; la mise en page se vérifie à part dans LibreOffice.
+async function excelScenario(browser, origin, { framed, saveTo }) {
+  const problems = [];
+  const verified = [];
+  const context = await browser.newContext({ viewport: { width: 1280, height: 900 }, acceptDownloads: true });
+  await context.addInitScript((fixture) => { window.__gristStubPreseed = fixture; }, joinFixture());
+  await context.route((u) => u.hostname !== '127.0.0.1', (route) => {
+    const u = new URL(route.request().url());
+    if (u.hostname === 'docs.getgrist.com' && u.pathname === '/grist-plugin-api.js') route.fulfill({ status: 200, contentType: 'text/javascript', body: gristApiBody() });
+    else route.abort();
+  });
+  const page = await context.newPage();
+  page.on('console', (m) => { if (m.type() === 'error') problems.push('console : ' + m.text().slice(0, 240)); });
+  page.on('pageerror', (e) => problems.push('exception de page : ' + String(e.message || e).slice(0, 240)));
+  try {
+    await page.goto(origin + (framed ? '/__frame.html' : '/index.html'), { waitUntil: 'load' });
+    let frame = page.mainFrame();
+    if (framed) { await page.waitForSelector('#app'); frame = await (await page.$('#app')).contentFrame(); }
+    await frame.waitForFunction(() => window.GristBI && GristBI.store && GristBI.store.getState().rows.length > 0, null, { timeout: 25000 });
+    // Deux onglets : le premier avec quatre sortes de tuiles, le second avec une seule.
+    await frame.evaluate(async () => {
+      const store = GristBI.store;
+      store.addTile({ id: 'x-bar', type: 'bar', title: 'Montant par région', dimension: 'Region', measure: 'Montant', aggFn: 'sum' });
+      store.addTile({ id: 'x-kpi', type: 'kpi', title: 'Total', measure: 'Montant', aggFn: 'sum' });
+      store.addTile({ id: 'x-text', type: 'text', title: 'Note', text: '# Lire\n- source : ERP' });
+      store.addTile({ id: 'x-table', type: 'table', title: 'Lignes', columns: ['Region', 'Produit', 'Montant'] });
+      store.addPage('Détail');
+      store.addTile({ id: 'x-pie', type: 'pie', title: 'Montant par produit', dimension: 'Produit', measure: 'Montant', aggFn: 'sum' });
+      await new Promise((r) => setTimeout(r, 400));
+      await GristBI.charts.whenSettled();
+    });
+    const btn = await frame.$('#export-excel');
+    if (!btn) problems.push('le bouton « Exporter en Excel » n\'existe pas');
+    else if (await btn.evaluate((el) => el.disabled || el.getAttribute('aria-disabled') === 'true')) problems.push('le bouton « Exporter en Excel » est encore grisé');
+    else verified.push('bouton ouvert');
+    // Un vrai clic : le menu Exporter, puis l'entrée Excel.
+    await frame.click('#export-toggle');
+    const downloadPromise = page.waitForEvent('download', { timeout: 60000 });
+    downloadPromise.catch(() => { /* le clic qui échoue est dit plus bas ; sinon un rejet sans écouteur ferait tomber l'essai sans message */ });
+    await frame.click('#export-excel');
+    const download = await downloadPromise;
+    if (download.suggestedFilename() !== 'dashboard-bi.xlsx') problems.push('nom du fichier : ' + download.suggestedFilename());
+    else verified.push('téléchargement dashboard-bi.xlsx');
+    const file = path.join(os.tmpdir(), 'gristbi-excel-' + process.pid + '-' + (framed ? 'cadre' : 'direct') + '.xlsx');
+    await download.saveAs(file);
+    if (saveTo) fs.copyFileSync(file, saveTo);
+    // Relecture avec le vrai ExcelJS : c'est le fichier qu'on ouvrirait.
+    const ExcelJS = require('../js/vendor/exceljs/exceljs.min.js');
+    const wb = new ExcelJS.Workbook();
+    await wb.xlsx.load(fs.readFileSync(file)); // le paquet navigateur n'a pas de `readFile`
+    const sheets = wb.worksheets.map((ws) => ws.name);
+    const dashboards = wb.worksheets.filter((ws) => ws.getImages().length > 0);
+    if (wb.worksheets.length !== 4) problems.push('4 feuilles attendues (tableau de bord + données, deux onglets), trouvé : ' + JSON.stringify(sheets));
+    else verified.push('4 feuilles (' + sheets.join(' / ') + ')');
+    if (dashboards.length !== 2) problems.push('2 feuilles « tableau de bord » avec images attendues, trouvé ' + dashboards.length);
+    // Quatre tuiles sur le premier onglet (une note comprise : elle n'a pas de données, mais une image), une sur le second.
+    const imageCounts = dashboards.map((ws) => ws.getImages().length);
+    if (imageCounts.join(',') !== '4,1') problems.push('images par feuille « tableau de bord » : ' + imageCounts.join(',') + ' (attendu 4,1)');
+    else verified.push('une image par tuile (4 + 1)');
+    const png = [0x89, 0x50, 0x4e, 0x47];
+    const badImages = [];
+    for (const ws of dashboards) for (const img of ws.getImages()) {
+      const media = wb.model.media.find((m) => m.index === img.imageId) || wb.model.media[img.imageId];
+      const buf = media && media.buffer;
+      if (!buf || buf.length < 2000 || !png.every((b, i) => buf[i] === b)) badImages.push(ws.name + ' #' + img.imageId + ' (' + (buf ? buf.length : 0) + ' octets)');
+    }
+    if (badImages.length) problems.push('images absentes, trop petites ou qui ne sont pas des PNG : ' + badImages.join(', '));
+    else verified.push('images PNG');
+    // Les données : un tableau Excel nommé par tuile qui a des lignes (la note n'en a pas).
+    const tableNames = [];
+    for (const ws of wb.worksheets) for (const t of Object.values(ws.tables || {})) tableNames.push(t.name);
+    if (tableNames.length !== 4 || !tableNames.every((n) => /^T\d\d_/.test(n))) problems.push('4 tableaux Excel T01_… attendus, trouvé : ' + JSON.stringify(tableNames));
+    else verified.push('4 tableaux Excel nommés');
+    const withFormulas = [];
+    for (const ws of wb.worksheets) ws.eachRow((row) => row.eachCell((cell) => { if (cell.formula || (cell.value && cell.value.formula)) withFormulas.push(ws.name); }));
+    if (!withFormulas.length) problems.push('aucun lien HYPERLINK entre le tableau de bord et ses données');
+    else verified.push('liens vers les données');
+  } catch (e) {
+    problems.push('exception du scénario : ' + String(e && e.stack || e).slice(0, 600));
+  }
+  await context.close();
+  return { problems, verified };
+}
+
 // Ouvre l'app (page directe, cadre isolé du faux Grist, ou faux GFS) avec la table de démonstration et le contexte réseau du faux hôte.
 async function openAppearancePage(browser, origin, { url, framed, withLog, problems }) {
   const context = await browser.newContext({ viewport: { width: 1280, height: 900 } });
@@ -3574,6 +4700,143 @@ async function appearanceScenario(browser, origin, { framed }) {
   return { problems, verified };
 }
 
+/**
+ * La marque blanche (consigne GFS 038, 10/12/2026) dans la vraie page : `marque=0` dans l'adresse de L'APP (jamais celle de la page parente).
+ *  - `white: true` : `data-marque="blanche"` sur `<html>`, plus aucun élément `data-sans-marque` (le kit les retire : `Marque.start()`), plus de logo, les Crédits
+ *    ne gardent que la licence, la palette « Grist Factory » devient « Par défaut » (« Default »), le bouton garde sa valeur `factory`, et AUCUN texte de la page
+ *    (texte, `title`, `aria-label`, `alt`, `placeholder`, titre de l'onglet), ouverte ou cachée, n'écrit « GFS » ni « Grist Factory » : l'hôte s'appelle « Explorateur+ »
+ *    (« Explorer+ ») dans la fenêtre du grisé des extensions et dans la note des mots-clés ; la ligne « Licence » reste ;
+ *  - `white: false` (sans le paramètre) : exactement comme avant — attribut absent, logo là, quatre lignes de Crédits, « Grist Factory », « GFS » dans les phrases d'extension.
+ * `mode` : `direct` (page directe), `framed` (cadre isolé de Grist), `hosted` (faux GFS, `?gfs=0` et `marque=0` dans l'adresse du cadre).
+ */
+async function marqueScenario(browser, origin, { mode, white }) {
+  const problems = [];
+  const verified = [];
+  let app = null;
+  const NAME = /\bGFS\b(?![_\w])|Grist Factory/;
+  try {
+    const query = white ? 'marque=0' : '';
+    const url = mode === 'framed' ? '/__frame.html' + (query ? '?' + query : '')
+      : mode === 'hosted' ? '/__gfs.html' + (query ? '?' + query : '')
+      : '/index.html' + (query ? '?' + query : '');
+    app = await openAppearancePage(browser, origin, { url, framed: mode !== 'direct', withLog: false, problems });
+    const { frame } = app;
+    // `Marque.start()` est un module du kit : on attend qu'il ait fait son travail (les lignes retirées) quand la marque est blanche.
+    if (white) {
+      const done = await frame.waitForFunction(() => document.querySelectorAll('[data-sans-marque]').length === 0, null, { timeout: 15000 }).then(() => true, () => false);
+      if (!done) problems.push('le kit n\'a pas retiré les éléments « data-sans-marque » (Marque.start() jamais joué ?) : ' + await frame.evaluate(() => document.querySelectorAll('[data-sans-marque]').length));
+    }
+    const readAll = () => frame.evaluate(() => {
+      const texts = [];
+      const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+      for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+        const parent = n.parentElement;
+        if (parent && /^(SCRIPT|STYLE|NOSCRIPT)$/.test(parent.tagName)) continue;
+        const text = n.nodeValue.replace(/\s+/g, ' ').trim();
+        if (text) texts.push(text);
+      }
+      document.querySelectorAll('[title],[aria-label],[alt],[placeholder]').forEach((el) => {
+        ['title', 'aria-label', 'alt', 'placeholder'].forEach((a) => { const v = el.getAttribute(a); if (v) texts.push('[' + a + '] ' + v); });
+      });
+      texts.push('[titre] ' + document.title);
+      return texts;
+    });
+    const scan = async (where) => {
+      const texts = await readAll();
+      const hits = texts.filter((t) => NAME.test(t));
+      if (white && hits.length) problems.push(where + ' : un nom de la suite ou de la marque reste écrit : ' + JSON.stringify(hits.slice(0, 4)));
+      if (white && texts.some((t) => /\{nom\./.test(t))) problems.push(where + ' : un « {nom.…} » est resté tel quel dans la page');
+      return texts;
+    };
+    const state = await frame.evaluate(() => ({
+      attribute: document.documentElement.getAttribute('data-marque'),
+      logo: !!document.querySelector('.brand-logo'),
+      logoShown: (() => { const el = document.querySelector('.brand-logo'); return !!el && el.getBoundingClientRect().width > 0 && getComputedStyle(el).display !== 'none'; })(),
+      sans: document.querySelectorAll('[data-sans-marque]').length,
+    }));
+    if (white) {
+      if (state.attribute !== 'blanche') problems.push('`data-marque` vaut « ' + state.attribute + ' » au lieu de « blanche »');
+      if (state.logo || state.logoShown) problems.push('le logo « Grist Factory » est encore dans la page');
+      verified.push('data-marque="blanche", logo et lignes « sans marque » retirés');
+    } else {
+      if (state.attribute !== null) problems.push('sans `marque=0`, `data-marque` est posé (« ' + state.attribute + ' »)');
+      if (!state.logo || !state.logoShown) problems.push('sans `marque=0`, le logo n\'est plus affiché');
+      if (state.sans !== 7) problems.push('sans `marque=0`, il manque des lignes « sans marque » (' + state.sans + ' sur 7)');
+      verified.push('sans `marque=0` : pas d\'attribut, le logo est là, les 7 éléments « sans marque » aussi');
+    }
+    // Réglages : Crédits et couleurs, en français puis en anglais.
+    await frame.click('#open-settings');
+    await frame.waitForSelector('#settings-modal:not([hidden])', { timeout: 5000 });
+    const readSettings = () => frame.evaluate(() => {
+      const dts = Array.from(document.querySelectorAll('#settings-modal .settings-credits-list dt')).map((el) => el.textContent.trim());
+      const dds = Array.from(document.querySelectorAll('#settings-modal .settings-credits-list dd')).map((el) => el.textContent.replace(/\s+/g, ' ').trim());
+      const radio = document.querySelector('input[name="settings-palette"][value="factory"]');
+      const hints = Array.from(document.querySelectorAll('#settings-modal .settings-hint')).map((el) => el.textContent.replace(/\s+/g, ' ').trim());
+      const licenseLink = document.querySelector('#settings-modal .settings-credits-list a[href*="LICENSE"]');
+      const shown = (el) => !!el && getComputedStyle(el).display !== 'none' && el.getBoundingClientRect().height > 0;
+      return {
+        dts, dds, hints,
+        palette: radio ? radio.parentElement.textContent.trim() : null,
+        paletteValue: radio ? radio.value : null,
+        licenseLink: licenseLink ? licenseLink.textContent.trim() : null,
+        licenseShown: shown(licenseLink),
+        creditsTitle: (() => { const h = Array.from(document.querySelectorAll('#settings-modal h4')).find((el) => el.getAttribute('data-i18n') === 'settings.credits.title'); return h ? h.textContent.trim() : null; })(),
+      };
+    });
+    for (const lang of ['fr', 'en']) {
+      if (lang === 'en') { await frame.click('#settings-lang-en'); await frame.waitForTimeout(300); }
+      const s = await readSettings();
+      const expectDt = white ? [lang === 'fr' ? 'Licence' : 'License'] : (lang === 'fr' ? ['Auteur', 'Site', 'Licence', 'Bio'] : ['Author', 'Website', 'License', 'Bio']);
+      if (JSON.stringify(s.dts) !== JSON.stringify(expectDt)) problems.push('(' + lang + ') lignes des Crédits : ' + JSON.stringify(s.dts) + ' au lieu de ' + JSON.stringify(expectDt));
+      if (s.licenseLink !== 'GNU GPL v3.0' || !s.licenseShown) problems.push('(' + lang + ') la ligne « Licence » (GNU GPL v3.0) ne se voit plus : ' + JSON.stringify(s.licenseLink));
+      if (!s.creditsTitle) problems.push('(' + lang + ') le titre de la section Crédits a disparu');
+      const expectPalette = white ? (lang === 'fr' ? 'Par défaut' : 'Default') : 'Grist Factory';
+      if (s.palette !== expectPalette) problems.push('(' + lang + ') nom de la palette : « ' + s.palette + ' » au lieu de « ' + expectPalette + ' »');
+      if (s.paletteValue !== 'factory') problems.push('(' + lang + ') la valeur du bouton de palette a changé : « ' + s.paletteValue + ' »');
+      const hint = s.hints.find((h) => /Grist/.test(h) && /garde|keeps/.test(h)) || '';
+      if (white && !(lang === 'fr' ? /^« Par défaut » garde nos couleurs/ : /^“Default” keeps our colours|^“Default” keeps our colors/).test(hint)) problems.push('(' + lang + ') l\'indice des couleurs ne parle pas de « Par défaut » : « ' + hint.slice(0, 80) + ' »');
+      if (!white && !(lang === 'fr' ? /^« Grist Factory » garde nos couleurs/ : /^“Grist Factory” keeps/).test(hint)) problems.push('(' + lang + ') sans `marque=0`, l\'indice des couleurs a changé : « ' + hint.slice(0, 80) + ' »');
+      await scan('Réglages (' + lang + ')');
+    }
+    verified.push(white ? 'Crédits : seule la licence reste (fr et en), palette « Par défaut » / « Default » (valeur `factory` inchangée), indice sans le nom' : 'Crédits à quatre lignes et palette « Grist Factory » comme avant (fr et en)');
+    await frame.click('#settings-close');
+    // Retour en français (le reste du scénario lit les phrases françaises).
+    await frame.evaluate(() => { GristBI.i18n.setLang('fr'); });
+    // Mode Édition : panneau « Ajouter une visualisation », fenêtre du grisé du nuage de mots, note des mots-clés.
+    await frame.evaluate(() => { if (document.body.dataset.mode !== 'edit') document.getElementById('mode-toggle').click(); GristBI.openTilePanel({ step: 'choose' }); });
+    await frame.waitForSelector('#tile-type-grid [data-type="wordcloud"]', { timeout: 5000 });
+    await scan('panneau « Ajouter une visualisation »');
+    // Dans un faux GFS la demande d'extension part au courtier (pas de fenêtre du grisé) : le clic n'est joué que hors de GFS.
+    let notice = null;
+    if (mode !== 'hosted') {
+      await frame.click('#tile-type-grid [data-type="wordcloud"]', { force: true });
+      notice = await frame.waitForSelector('.pp-modal-box', { timeout: 5000 }).then(() => frame.evaluate(() => document.querySelector('.pp-modal-box').textContent.replace(/\s+/g, ' ').trim()), () => null);
+    }
+    if (mode === 'hosted') { /* pas de fenêtre du grisé dans GFS */ } else if (notice === null) problems.push('le clic sur « Nuage de mots » (extension absente) n\'ouvre aucune fenêtre');
+    else {
+      const expectName = white ? /Explorateur\+/ : /Grist Factory Suite/;
+      if (!expectName.test(notice)) problems.push('la fenêtre du grisé ne nomme pas l\'hôte comme attendu : « ' + notice.slice(0, 160) + ' »');
+      if (white && NAME.test(notice)) problems.push('la fenêtre du grisé écrit encore un nom : « ' + notice.slice(0, 160) + ' »');
+      verified.push('fenêtre du grisé du nuage de mots : « ' + (white ? 'Explorateur+' : 'Grist Factory Suite') + ' »');
+      await frame.evaluate(() => { const b = document.querySelector('.pp-modal-box button'); if (b) b.click(); });
+      await frame.waitForTimeout(300);
+    }
+    const kw = await frame.evaluate(() => { const el = document.querySelector('[data-i18n="keywords.needsGfs.note"]'); return el ? el.textContent.replace(/\s+/g, ' ').trim() : null; });
+    const expectKw = white ? 'Demande l’extension « Mots-clés des PDF » d’Explorateur+.' : 'Demande l’extension « Mots-clés des PDF » de Grist Factory Suite.';
+    if (kw !== expectKw) problems.push('note des mots-clés : « ' + kw + ' » au lieu de « ' + expectKw + ' »');
+    else verified.push('note des mots-clés : « ' + (white ? 'd’Explorateur+' : 'de Grist Factory Suite') + ' »');
+    await scan('mode Édition');
+    const title = await frame.evaluate(() => document.title);
+    if (/Grist Factory/.test(title)) problems.push('le titre de l\'onglet porte encore « Grist Factory » : « ' + title + ' »');
+    if (white) verified.push('aucun « GFS » ni « Grist Factory » dans le texte, les titres, les noms accessibles et le titre de l\'onglet (Réglages, panneau, mode Édition)');
+  } catch (e) {
+    problems.push('exception du scénario : ' + String(e && e.message || e).split('\n')[0]);
+  } finally {
+    if (app) await app.context.close();
+  }
+  return { problems, verified };
+}
+
 // Hébergé par un faux GFS qui donne un espace de stockage (`stockage: {}` du contexte) : les couleurs « Grist » sont grisées et ne posent rien, le thème vaut et passe par `stockage.ecrire`.
 async function appearanceHostedScenario(browser, origin) {
   const problems = [];
@@ -3646,6 +4909,13 @@ async function appearanceHostedScenario(browser, origin) {
     }
   };
   // Le tri des requêtes échouées sait-il encore voir une vraie panne ? Seule une annulation PAR LA PAGE, réponse reçue, est tolérée.
+  const runBrandScenarios = async () => {
+    report('marque blanche (page directe, `marque=0`) : ni logo, ni auteur, ni site, ni bio, « Par défaut », aucun « GFS » ni « Grist Factory »', await marqueScenario(browser, origin, { mode: 'direct', white: true }), { violations: 'aucune erreur de console' });
+    report('marque blanche (cadre isolé, `marque=0`)', await marqueScenario(browser, origin, { mode: 'framed', white: true }), { violations: 'aucune erreur de console' });
+    report('marque blanche, hébergée par un faux GFS (`?gfs=0&marque=0`)', await marqueScenario(browser, origin, { mode: 'hosted', white: true }), { violations: 'aucune erreur de console' });
+    report('sans `marque=0` (page directe) : exactement comme avant, logo, quatre lignes de Crédits, « Grist Factory »', await marqueScenario(browser, origin, { mode: 'direct', white: false }), { violations: 'aucune erreur de console' });
+    report('sans `marque=0` (cadre isolé)', await marqueScenario(browser, origin, { mode: 'framed', white: false }), { violations: 'aucune erreur de console' });
+  };
   const tri = [
     ['net::ERR_ABORTED', true, true], ['net::ERR_ABORTED', false, false], ['net::ERR_BLOCKED_BY_CSP', true, false],
     ['net::ERR_CONNECTION_REFUSED', false, false], ['net::ERR_CONNECTION_RESET', true, false], ['net::ERR_FILE_NOT_FOUND', false, false],
@@ -3654,6 +4924,19 @@ async function appearanceHostedScenario(browser, origin) {
   if (mauvais.length) { failed = true; console.error('ÉCHEC : tri des requêtes échouées : ' + JSON.stringify(mauvais)); }
   else console.log('OK : tri des requêtes échouées : seule une annulation par la page, réponse reçue, est tolérée (' + tri.length + ' cas)');
   try {
+    // `TEST_BROWSER_ONLY=excel` : seulement l'export Excel de bout en bout, pour travailler son étape (`EXCEL_SAVE_DIR=<dossier>` garde les classeurs
+    // pour les ouvrir dans LibreOffice). Jamais pour fusionner.
+    if (process.env.TEST_BROWSER_ONLY === 'excel') {
+      const keep = (name) => (process.env.EXCEL_SAVE_DIR ? path.join(process.env.EXCEL_SAVE_DIR, name) : null);
+      report('export Excel (page directe)', await excelScenario(browser, origin, { framed: false, saveTo: keep('direct.xlsx') }), { violations: 'aucune erreur de console' });
+      report('export Excel (cadre isolé)', await excelScenario(browser, origin, { framed: true, saveTo: keep('cadre.xlsx') }), { violations: 'aucune erreur de console' });
+      await browser.close(); server.close(); process.exit(failed ? 1 : 0);
+    }
+    // `TEST_BROWSER_ONLY=brand` : seulement la marque blanche (consigne GFS 038), pour travailler son étape. Jamais pour fusionner.
+    if (process.env.TEST_BROWSER_ONLY === 'brand') {
+      await runBrandScenarios();
+      await browser.close(); server.close(); process.exit(failed ? 1 : 0);
+    }
     // `TEST_BROWSER_ONLY=targets` : seulement les objectifs et cibles (lot 1 de l'étude du 19/11/2026), pour travailler leur étape. Jamais pour fusionner.
     if (process.env.TEST_BROWSER_ONLY === 'targets') {
       report('objectifs et cibles (page directe)', await targetsScenario(browser, origin, { framed: false }), { violations: 'aucune erreur de console' });
@@ -3689,10 +4972,34 @@ async function appearanceHostedScenario(browser, origin) {
       report('une autre table pour « Que faire avec cette colonne ? » (cadre isolé)', await columnTableScenario(browser, origin, { framed: true }), { violations: 'aucune erreur de console' });
       await browser.close(); server.close(); process.exit(failed ? 1 : 0);
     }
+    // `TEST_BROWSER_ONLY=children` : seulement les résumés des lignes liées (lot 4a), pour travailler leur étape. Jamais pour fusionner.
+    if (process.env.TEST_BROWSER_ONLY === 'children') {
+      report('résumés des lignes liées (page directe)', await childSummaryScenario(browser, origin, { framed: false }), { violations: 'aucune erreur de console' });
+      report('résumés des lignes liées (cadre isolé)', await childSummaryScenario(browser, origin, { framed: true }), { violations: 'aucune erreur de console' });
+      await browser.close(); server.close(); process.exit(failed ? 1 : 0);
+    }
+    // `TEST_BROWSER_ONLY=lists` : seulement les résumés des listes de références (lot 4b), pour travailler leur étape. Jamais pour fusionner.
+    if (process.env.TEST_BROWSER_ONLY === 'lists') {
+      report('résumés des listes de références (page directe)', await listSummaryScenario(browser, origin, { framed: false }), { violations: 'aucune erreur de console' });
+      report('résumés des listes de références (cadre isolé)', await listSummaryScenario(browser, origin, { framed: true }), { violations: 'aucune erreur de console' });
+      await browser.close(); server.close(); process.exit(failed ? 1 : 0);
+    }
+    // `TEST_BROWSER_ONLY=counts` : seulement « Compter les lignes liées » (lot 4c), pour travailler son étape. Jamais pour fusionner.
+    if (process.env.TEST_BROWSER_ONLY === 'counts') {
+      report('compter les lignes liées (page directe)', await countCardScenario(browser, origin, { framed: false }), { violations: 'aucune erreur de console' });
+      report('compter les lignes liées (cadre isolé)', await countCardScenario(browser, origin, { framed: true }), { violations: 'aucune erreur de console' });
+      await browser.close(); server.close(); process.exit(failed ? 1 : 0);
+    }
     // `TEST_BROWSER_ONLY=birth` : seulement la naissance de la table de configuration (consigne GFS 033), pour travailler son étape. Jamais pour fusionner.
     if (process.env.TEST_BROWSER_ONLY === 'birth') {
       report('table de configuration (page directe)', await birthScenario(browser, origin, { framed: false }), { violations: 'aucune erreur de console' });
       report('table de configuration (cadre isolé)', await birthScenario(browser, origin, { framed: true }), { violations: 'aucune erreur de console' });
+      await browser.close(); server.close(); process.exit(failed ? 1 : 0);
+    }
+    // `TEST_BROWSER_ONLY=saved` : seulement « toujours enregistré » (consigne GFS 036), pour travailler son étape. Jamais pour fusionner.
+    if (process.env.TEST_BROWSER_ONLY === 'saved') {
+      report('toujours enregistré (page directe)', await savedScenario(browser, origin, { framed: false }), { violations: 'aucune erreur de console' });
+      report('toujours enregistré (cadre isolé)', await savedScenario(browser, origin, { framed: true }), { violations: 'aucune erreur de console' });
       await browser.close(); server.close(); process.exit(failed ? 1 : 0);
     }
     // `TEST_BROWSER_ONLY=opening` : seulement la page d'ouverture d'une vue de Grist, pour travailler son étape. Jamais pour fusionner.
@@ -3708,6 +5015,11 @@ async function appearanceHostedScenario(browser, origin) {
       report('mise à jour des noms, hébergé par un faux GFS qui dit « pas propriétaire »', await namesScenario(browser, origin, { mode: 'hostedGuest', framed: true }), { violations: '0 appel /webhooks' });
       await browser.close(); server.close(); process.exit(failed ? 1 : 0);
     }
+    // `TEST_BROWSER_ONLY=deadends` : seulement les impasses de la consigne GFS 039 (nuage de mots, modèle refusé, document sans table). Jamais pour fusionner.
+    if (process.env.TEST_BROWSER_ONLY === 'deadends') {
+      for (const mode of ['hosted', 'standalone', 'noTables', 'noFit']) report('jamais d\'impasse : ' + mode, await deadEndScenario(browser, origin, { mode }), { violations: 'aucune erreur de console' });
+      await browser.close(); server.close(); process.exit(failed ? 1 : 0);
+    }
     // `TEST_BROWSER_ONLY=comments` : seulement le scénario des commentaires tagués, pour travailler son étape. Jamais pour fusionner.
     if (process.env.TEST_BROWSER_ONLY === 'comments') {
       report('commentaires : taguer une personne (page directe)', await commentTagScenario(browser, origin), { violations: 'aucune erreur de console' });
@@ -3716,6 +5028,8 @@ async function appearanceHostedScenario(browser, origin) {
     }
     report('page directe', await scenario(browser, origin, { name: 'direct', url: '/index.html', framed: false }));
     report('cadre isolé (sandbox="allow-scripts allow-downloads")', await scenario(browser, origin, { name: 'cadre', url: '/__frame.html', framed: true }));
+    // La marque blanche (consigne GFS 038) : `marque=0` dans l'adresse de l'app, avec et sans.
+    await runBrandScenarios();
     // Un seul mode de couleur (consigne GFS 035) : le choix de la personne, puis Grist, puis le système.
     report('un seul mode de couleur (page directe)', await modeScenario(browser, origin, { framed: false }), { violations: 'aucune erreur de console' });
     report('un seul mode de couleur (cadre isolé)', await modeScenario(browser, origin, { framed: true }), { violations: 'aucune erreur de console' });
@@ -3729,6 +5043,9 @@ async function appearanceHostedScenario(browser, origin) {
     // Objectifs et cibles (lot 1 de l'étude du 19/11/2026) : agrégation de la cible, sens, écart, place dans les cinq dispositions.
     report('objectifs et cibles (page directe) : vrais gestes, Max et « ne pas dépasser », écart, cinq dispositions', await targetsScenario(browser, origin, { framed: false }), { violations: 'aucune erreur de console' });
     report('objectifs et cibles (cadre isolé)', await targetsScenario(browser, origin, { framed: true }), { violations: 'aucune erreur de console' });
+    // L'export Excel, rouvert pour la bêta (10/12/2026) : vrai clic, vrai téléchargement, classeur relu avec le vrai ExcelJS.
+    report('export Excel (page directe) : vrai clic, téléchargement, 2 onglets, images, tableaux nommés', await excelScenario(browser, origin, { framed: false }), { violations: 'aucune erreur de console' });
+    report('export Excel (cadre isolé, allow-downloads) : même classeur', await excelScenario(browser, origin, { framed: true }), { violations: 'aucune erreur de console' });
     // `TEST_BROWSER_QUICK=1` : seulement les deux scénarios ci-dessus (page directe, cadre isolé), pour travailler une étape sans rejouer le reste. Jamais pour fusionner.
     if (process.env.TEST_BROWSER_QUICK) { await browser.close(); server.close(); process.exit(failed ? 1 : 0); }
 
@@ -3769,6 +5086,10 @@ async function appearanceHostedScenario(browser, origin) {
     report('table de configuration (page directe) : ni créée ni lue à l\'ouverture, née UNE fois au premier geste', await birthScenario(browser, origin, { framed: false }), { violations: 'aucune erreur de console' });
     report('table de configuration (cadre isolé) : ni créée ni lue à l\'ouverture, née UNE fois au premier geste', await birthScenario(browser, origin, { framed: true }), { violations: 'aucune erreur de console' });
 
+    // Consigne GFS 036 (règle 16) : toujours enregistré — gestes pendant une écriture lente, écriture refusée puis réessayée, fermeture.
+    report('toujours enregistré (page directe) : un rapport vierge reste UNE ligne, une écriture refusée est dite et réessayée, la fermeture écrit d\'abord', await savedScenario(browser, origin, { framed: false }), { violations: 'aucune erreur de console' });
+    report('toujours enregistré (cadre isolé)', await savedScenario(browser, origin, { framed: true }), { violations: 'aucune erreur de console' });
+
     // Les suggestions sur tout le document (lot 3A, 26/11/2026) : « Pour compléter » propose aussi les tuiles des autres tables.
     report('suggestions sur tout le document (page directe) : cartes d\'une autre table, lecture silencieuse, un clic réel', await suggestScenario(browser, origin, { framed: false }), { violations: 'aucune erreur de console' });
     report('suggestions sur tout le document (cadre isolé)', await suggestScenario(browser, origin, { framed: true }), { violations: 'aucune erreur de console' });
@@ -3781,6 +5102,18 @@ async function appearanceHostedScenario(browser, origin) {
     report('une autre table pour « Que faire avec cette colonne ? » (page directe) : boutons de table, colonnes d\'Activite, un clic réel', await columnTableScenario(browser, origin, { framed: false }), { violations: 'aucune erreur de console' });
     report('une autre table pour « Que faire avec cette colonne ? » (cadre isolé)', await columnTableScenario(browser, origin, { framed: true }), { violations: 'aucune erreur de console' });
 
+    // Les résumés des lignes qui visent la table de travail (lot 4a, 10/12/2026) : le sens inverse d'une Référence.
+    report('résumés des lignes liées (page directe) : une jointure résumé, une ligne par client, aucune vente comptée deux fois, un vrai clic', await childSummaryScenario(browser, origin, { framed: false }), { violations: 'aucune erreur de console' });
+    report('résumés des lignes liées (cadre isolé)', await childSummaryScenario(browser, origin, { framed: true }), { violations: 'aucune erreur de console' });
+
+    // Les résumés des listes de références (lot 4b, 10/12/2026) : `Commandes.Produits` désigne plusieurs produits, résumés commande par commande.
+    report('résumés des listes de références (page directe) : une jointure `list`, une ligne par commande, un numéro répété compté une fois, un vrai choix', await listSummaryScenario(browser, origin, { framed: false }), { violations: 'aucune erreur de console' });
+    report('résumés des listes de références (cadre isolé)', await listSummaryScenario(browser, origin, { framed: true }), { violations: 'aucune erreur de console' });
+
+    // « Compter les lignes liées » (lot 4c, 10/12/2026) : le nombre de lignes qui visent chaque ligne de la table de travail, proposé quand il varie.
+    report('compter les lignes liées (page directe) : deux cartes (Référence et liste), un nombre qui ne varie pas jamais proposé, un vrai clic sur chacune', await countCardScenario(browser, origin, { framed: false }), { violations: 'aucune erreur de console' });
+    report('compter les lignes liées (cadre isolé)', await countCardScenario(browser, origin, { framed: true }), { violations: 'aucune erreur de console' });
+
     // La page d'ouverture d'une vue de Grist (30/11/2026) : réglée depuis les Réglages, enregistrée par le widget lui-même, pour tous.
     report('page d\'ouverture d\'une vue (page directe) : un vrai clic enregistre, la page rechargée s\'ouvre dessus, « Retirer »', await openingScenario(browser, origin, { mode: 'direct' }), { violations: 'aucune erreur de console' });
     report('page d\'ouverture d\'une vue (cadre isolé)', await openingScenario(browser, origin, { mode: 'framed' }), { violations: 'aucune erreur de console' });
@@ -3790,6 +5123,9 @@ async function appearanceHostedScenario(browser, origin) {
     // Consigne GFS 031 (01/12/2026) : taguer une personne dans un commentaire (faux GfsLink, vrais gestes).
     report('commentaires : taguer une personne (page directe) : @[Nom](adresse), pastille, annulation, sans adresse, nom hostile', await commentTagScenario(browser, origin), { violations: 'aucune erreur de console' });
     report('commentaires : taguer une personne, vrai kit 0.32.0 face à un faux GFS qui répond : appel, tag, annulation, sans adresse, refus', await gfsPersonScenario(browser, origin), { violations: 'aucune erreur de console' });
+
+    // Consigne GFS 039 (10/12/2026) : jamais d'impasse. Le nuage de mots a son bouton sur la tuile (dans GFS, puis hors de GFS grisé avec sa raison), un document sans table a son bouton d'import, un modèle refusé dit quoi faire.
+    for (const mode of ['hosted', 'standalone', 'noTables', 'noFit']) report('jamais d\'impasse : ' + mode, await deadEndScenario(browser, origin, { mode }), { violations: 'aucune erreur de console' });
 
     // La vérification sait-elle échouer ? Sans 'unsafe-eval', l'API de Grist ne s'exécute pas : elle DOIT le dire.
     const strict = await scenario(browser, origin, { name: 'strict', url: '/__strict.html', framed: false });

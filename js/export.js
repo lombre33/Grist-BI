@@ -466,20 +466,6 @@
     return wb;
   }
 
-  function downloadBlob(blob, filename) {
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = filename;
-    link.style.display = 'none';
-    // Dans le DOM le temps du clic synthétique : certains navigateurs ignorent un clic sur une
-    // ancre détachée. Jamais vérifié en conditions réelles Grist/GFS (voir HYPOTHESES.md) : dans le
-    // cadre isolé de GFS (`sandbox="allow-scripts"`), un téléchargement peut demander `allow-downloads`.
-    document.body.appendChild(link);
-    link.click();
-    setTimeout(() => { link.remove(); URL.revokeObjectURL(url); }, 30000);
-  }
-
   // Calcul réellement injecté dans buildExportPagesAsync pour une tuile Barres en mode mesure
   // (Cumul/YTD/N-1, voir js/data.js) : même appel que js/charts.js:renderMeasureChart, pour que
   // l'export contienne EXACTEMENT les mêmes valeurs que ce qui est affiché à l'écran.
@@ -637,7 +623,7 @@
       }
     });
     const buffer = await wb.xlsx.writeBuffer();
-    downloadBlob(new Blob([buffer], { type: XLSX_MIME }), FILE_NAME);
+    GristBI.snapshot.downloadBlob(new Blob([buffer], { type: XLSX_MIME }), FILE_NAME); // le même téléchargement que le PDF et le PPTX (js/snapshot.js)
     return true;
   }
 

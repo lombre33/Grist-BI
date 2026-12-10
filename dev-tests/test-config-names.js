@@ -13,7 +13,7 @@
 'use strict';
 const assert = require('assert');
 const vm = require('vm');
-const { read, loadApiWithFakeConfigTable } = require('./lib/helpers.js');
+const { read, readApi, loadApiWithFakeConfigTable } = require('./lib/helpers.js');
 const CN = require('../js/config-names.js');
 const data = require('../js/data.js');
 const i18n = require('../js/i18n.js');
@@ -227,7 +227,7 @@ const FR = ['Nom', 'TypeRapport', 'DateModif', 'ModifiePar'];
     sandbox.window = sandbox;
     vm.runInNewContext(read('dev-tests', 'grist-stub.js'), sandbox);
     sandbox.GristBI = { data, i18n, state: { DEFAULT_PAGE_ID: 'page_default' }, configNames: CN };
-    vm.runInNewContext(read('js', 'grist-api.js'), sandbox);
+    vm.runInNewContext(readApi(), sandbox);
     const api = sandbox.GristBI.api;
     await api.saveConfig('Ventes', [{ id: 'p1', name: 'P', tiles: [] }], 'p1', [], null, 'new', null, 'standard', {});
     const table = await sandbox.grist.docApi.fetchTable('BI_Dashboard_Config');
@@ -239,7 +239,7 @@ const FR = ['Nom', 'TypeRapport', 'DateModif', 'ModifiePar'];
   // --- 7. Garde-fou des sources --------------------------------------------------------------------------------------------------------------------------
   {
     const strip = (src) => src.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '').replace(/\s\/\/ .*$/gm, '');
-    const code = strip(read('js', 'grist-api.js'));
+    const code = strip(readApi());
     for (const old of FR) assert.ok(!new RegExp(`['"\`.]${old}\\b|\\b${old}:`).test(code), `js/grist-api.js ne nomme plus ${old} (tout passe par js/config-names.js)`);
     for (const html of ['index.html', 'dev-tests/harness.html']) {
       const text = require('fs').readFileSync(require('path').join(__dirname, '..', html), 'utf8');
@@ -263,7 +263,7 @@ const FR = ['Nom', 'TypeRapport', 'DateModif', 'ModifiePar'];
     assert.ok(at('await offerMergeConfigNames(') > at('await runNamesUpdate('), '« Réunir » vient après la fenêtre');
     const session = strip(read('js', 'main-session.js'));
     assert.ok(/appName: 'Grist-BI'/.test(session) && /plan: GristBI\.configNames\.renamePlan/.test(session), 'la fenêtre reçoit le plan de js/config-names.js et le nom de l\'app');
-    assert.ok(!/rowCount[^\n]*(Comments|UserProbe)/.test(strip(read('js', 'grist-api.js'))), 'rowCount ne compte jamais BI_Dashboard_Comments');
+    assert.ok(!/rowCount[^\n]*(Comments|UserProbe)/.test(strip(readApi())), 'rowCount ne compte jamais BI_Dashboard_Comments');
     const modules = read('js', 'modules.js');
     assert.ok(/'kit-names-update': \(\) => import\('\.\.\/kit\/js\/names-update\/index\.js'\)/.test(modules) && /'kit-i18n': \(\) => import\('\.\.\/kit\/js\/i18n\.js'\)/.test(modules), 'js/modules.js nomme la fenêtre et la langue du kit, en chemins littéraux');
     for (const html of ['index.html', 'dev-tests/harness.html']) {
@@ -298,7 +298,7 @@ const FR = ['Nom', 'TypeRapport', 'DateModif', 'ModifiePar'];
       Object.assign(sandbox, flags);
       vm.runInNewContext(read('dev-tests', 'grist-stub.js'), sandbox);
       sandbox.GristBI = { data, i18n, state: { DEFAULT_PAGE_ID: 'page_default' }, configNames: CN };
-      vm.runInNewContext(read('js', 'grist-api.js'), sandbox);
+      vm.runInNewContext(readApi(), sandbox);
       const originalToken = sandbox.grist.docApi.getAccessToken;
       sandbox.grist.docApi.getAccessToken = async (options) => { calls.tokens++; calls.lastTokenOptions = options; return originalToken(options); };
       return { sandbox, api: sandbox.GristBI.api, calls, columnsOf: async () => Array.from(Object.keys(await sandbox.grist.docApi.fetchTable(CONFIG))).filter((k) => k !== 'id' && k !== 'manualSort') };
@@ -415,7 +415,7 @@ const FR = ['Nom', 'TypeRapport', 'DateModif', 'ModifiePar'];
       sandbox.window = sandbox;
       vm.runInNewContext(read('dev-tests', 'grist-stub.js'), sandbox);
       sandbox.GristBI = { data, i18n, state: { DEFAULT_PAGE_ID: 'page_default' }, configNames: CN };
-      vm.runInNewContext(read('js', 'grist-api.js'), sandbox);
+      vm.runInNewContext(readApi(), sandbox);
       const api = sandbox.GristBI.api;
       const before = await sandbox.grist.docApi.listTables();
       assert.strictEqual((await prepare({ port: api.namesPort({}), plan })).state, 'none');

@@ -2,7 +2,7 @@
  * Objectifs et cibles, lot 1 (10/12/2026, étude du 19/11/2026) : l'agrégation propre de la colonne d'objectifs (`tile.targetAgg`), le sens de
  * l'objectif (`tile.targetDir` : atteindre ou ne pas dépasser) et l'écart en valeur absolue, sur la carte KPI, la tuile Progression et l'export Excel.
  * Lancer : node dev-tests/test-targets.js
- * Pur JS sous Node : le calcul (`js/data.js`), les phrases fr/en, le câblage lu dans les sources (formulaire, rendu, styles). Le geste réel (choisir
+ * Pur JS sous Node : le calcul (`js/data-cards.js`, `js/data-export.js`, par `js/data.js`), les phrases fr/en, le câblage lu dans les sources (formulaire, rendu, styles). Le geste réel (choisir
  * « Max », « Ne pas dépasser », lire la carte et la ligne de Progression, en page directe ET en cadre isolé) est joué dans `dev-tests/test-browser.js`.
  * Les vérifications sont rejouées sur des versions FAUTIVES des fichiers : une version qui passe l'essai est un trou de l'essai.
  */
@@ -19,15 +19,19 @@ const ok = (cond, msg) => { checks += 1; assert.ok(cond, msg); };
 const eq = (a, b, msg) => { checks += 1; assert.deepStrictEqual(JSON.parse(JSON.stringify(a)), JSON.parse(JSON.stringify(b)), msg); };
 const same = (a, b, msg) => { checks += 1; assert.strictEqual(a, b, msg); };
 
-// Charge un module UMD du dépôt avec un texte éventuellement modifié (`require` y reste relatif au fichier : data.js lit data-tiles.js).
-function loadModule(file, transform) {
-  const full = path.join(__dirname, '..', 'js', file);
-  const source = transform ? transform(fs.readFileSync(full, 'utf8')) : fs.readFileSync(full, 'utf8');
-  const m = new Module(full, null);
-  m.filename = full;
-  m.paths = Module._nodeModulePaths(path.dirname(full));
-  m._compile(source, full);
-  return m.exports;
+// Charge l'API de données (`js/data.js` et ses fichiers frères : data-tiles, data-cards, data-export, data-joins) avec le texte de UN de ces fichiers
+// éventuellement modifié. Les fichiers frères sont rechargés à chaque appel (jamais un texte fautif laissé dans le cache de `require`).
+const DATA_FILES = ['data.js', 'data-tiles.js', 'data-cards.js', 'data-export.js', 'data-joins.js'];
+function loadData(file, transform) {
+  const base = path.join(__dirname, '..', 'js');
+  const forget = () => DATA_FILES.forEach((n) => { delete require.cache[path.join(base, n)]; });
+  const original = Module.prototype._compile;
+  forget();
+  Module.prototype._compile = function (content, filename) {
+    if (transform && path.resolve(filename) === path.join(base, file)) content = transform(content);
+    return original.call(this, content, filename);
+  };
+  try { return require(path.join(base, 'data.js')); } finally { Module.prototype._compile = original; forget(); }
 }
 
 // Une table où l'objectif est RECOPIÉ sur chaque ligne (le piège mesuré de l'étude) : 6 régions x 5 ventes de 100, cible de 1 000 par région.
@@ -221,7 +225,7 @@ function configChecks(D) {
 }
 
 // ---- Rejeu ------------------------------------------------------------------------------------------------------------------------------------
-const goodData = loadModule('data.js');
+const goodData = loadData();
 dataChecks(goodData);
 i18nChecks();
 configChecks(goodData);
@@ -231,10 +235,10 @@ wiring(sources);
 // ---- Versions fautives : chacune doit faire ÉCHOUER au moins une vérification -------------------------------------------------------------------------
 let mutants = 0;
 function mutantData(name, from, to) {
-  const probe = fs.readFileSync(path.join(__dirname, '..', 'js', 'data.js'), 'utf8');
-  assert.ok(probe.includes(from), `texte à rendre fautif introuvable (${name}) : l'essai doit suivre le code`);
+  const file = DATA_FILES.find((f) => fs.readFileSync(path.join(__dirname, '..', 'js', f), 'utf8').includes(from));
+  assert.ok(file, `texte à rendre fautif introuvable (${name}) : l'essai doit suivre le code`);
   let D;
-  try { D = loadModule('data.js', (s) => s.replace(from, to)); } catch (e) { mutants += 1; return; }
+  try { D = loadData(file, (s) => s.replace(from, to)); } catch (e) { mutants += 1; return; }
   assert.throws(() => dataChecks(D), `version fautive non vue : ${name}`);
   mutants += 1;
 }

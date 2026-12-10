@@ -44,8 +44,7 @@
 
   const DEFAULT_LIMIT = 3;
 
-  const isObject = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
-  const text = (v) => (typeof v === 'string' && v !== '' ? v : '');
+  const { isObject, text } = advice; // les deux contrôles de forme communs aux modules d'assistance (js/advice.js)
 
   // Le rôle (clé de ROLE_KEYS) d'un profil de js/advice.js:profileColumns.
   function roleOf(p) {

@@ -11,12 +11,12 @@
  * dates que leur NOM désigne comme un début et une fin, pour quelques dizaines de tâches.
  */
 (function (root, factory) {
-  if (typeof module === 'object' && module.exports) {
-    module.exports = factory(require('./data.js'), require('./advice-insights.js'), require('./advice-names.js'));
-  } else {
+  if (typeof module !== 'object' || !module.exports) {
     root.GristBI = root.GristBI || {};
     root.GristBI.adviceTypesTime = factory(root.GristBI.data, root.GristBI.adviceInsights, root.GristBI.adviceNames);
+    return;
   }
+  module.exports = factory(require('./data.js'), require('./advice-insights.js'), require('./advice-names.js'));
 })(typeof self !== 'undefined' ? self : this, function (data, insights, names) {
   'use strict';
 

@@ -21,7 +21,7 @@ const data = require('../js/data.js');
 const advice = require('../js/advice.js');
 const models = require('../js/models.js');
 const corpus = require('./lib/advice-corpus.js');
-const { read } = require('./lib/helpers.js');
+const { read, readI18n } = require('./lib/helpers.js');
 
 const tables = corpus.build();
 const byName = (name) => tables.find((t) => t.name === name);
@@ -172,7 +172,8 @@ const find = (list, id) => list.find((p) => p.id === id);
   // Le nom suffit : « Avancement » de 0 à 100, seul, se moyenne (le nom disait déjà « moyenne » pour taux, note, score…).
   const progress = Array.from({ length: 40 }, (_, i) => ({ id: i + 1, Tache: 'T' + i, Phase: ['A', 'B', 'C', 'D'][i % 4], Avancement: (i * 13) % 101 }));
   assert.strictEqual(find(advice.profileColumns(progress, undefined, {}), 'Avancement').score, true);
-  assert.strictEqual(advice.suggestTiles(progress, undefined, { limit: 8 }).find((s) => s.type === 'kpi').tileData.aggFn, 'avg');
+  // (Cherché PAR SA COLONNE : une liste de tâches qui passent par des phases a aussi son nombre de tâches, première mesure depuis que rien ne s'y additionne.)
+  assert.strictEqual(advice.suggestTiles(progress, undefined, { limit: 8 }).find((s) => s.type === 'kpi' && s.tileData.measure === 'Avancement').tileData.aggFn, 'avg');
   // Un âge de 18 à 77 ans se moyenne (le nom) mais n'est PAS une note sur 100 : jamais un axe de radar avec des notes.
   const ages = byName('enquete');
   assert.ok(!find(profiles(ages), 'Age').score, 'un âge n\'est pas une échelle bornée');
@@ -256,7 +257,7 @@ const find = (list, id) => list.find((p) => p.id === id);
     assert.strictEqual(s.intentKey, advice.INTENT_KEYS[s.intent]);
   });
   assert.strictEqual(new Set(nine.map((s) => s.type + '|' + s.tileData.dimension + '|' + s.tileData.measure)).size, nine.length, 'aucune suggestion en double');
-  const i18n = read('js', 'i18n.js');
+  const i18n = readI18n();
   Object.keys(advice.INTENT_KEYS).forEach((k) => {
     const key = advice.INTENT_KEYS[k];
     assert.ok(i18n.includes(`'${key}'`), `${key} existe dans le dictionnaire`);
@@ -542,4 +543,170 @@ const find = (list, id) => list.find((p) => p.id === id);
   const paidInfo = { Montant: { type: 'Numeric', widgetOptions: '{"numMode":"currency","currency":"EUR"}' } };
   assert.strictEqual(measuresOf(paid, paidInfo)[0], 'Montant', 'un montant qui précède les notes reste la première mesure');
   console.log(`OK enquête — la première mesure est une question (${first[0]}), note moyenne au rang ${kpiRank + 1} (chiffre clé) et ${barRank + 1} (par ville ou recommandation), l'âge reste proposé en répartition ; pourcentage devant une grandeur sans nom ; une colonne seule reste ambiguë`);
+}
+
+// ---- Découpe de js/advice.js en trois fichiers (10/12/2026, audit gwaudit A-TAILLE-01) ----------------------------------------
+// Profil (js/advice-profile.js), tuiles suggérées (js/advice.js) et conseils par tuile (js/advice-tile.js, branché par `extend` comme js/data-tiles.js) :
+// `GristBI.advice` doit rendre EXACTEMENT la même API, dans un navigateur (balises <script>, sans `require`) comme sous Node, et aucun fichier ne
+// repasse le seuil de l'outil. Vu échouer : ordre des balises inversé, `extend` retiré, un nom d'API perdu, un fichier de plus de 600 lignes de code.
+{
+  const fs = require('fs');
+  const path = require('path');
+  const vm = require('vm');
+  const API = ['TILE_TYPES', 'USE_KEYS', 'INTENT_KEYS', 'INTENT_BY_TYPE', 'previewFor', 'setColumnInfo', 'profileColumns', 'analyzeColumns', 'columnKind',
+    'suggestTiles', 'suggestAround', 'defaultsForType', 'adviceForTile', 'adviceForType', 'appearsAscending', 'isUnitPriceName', 'aggFor', 'HIERARCHY_RE'];
+  API.forEach((name) => assert.ok(advice[name] !== undefined, 'GristBI.advice garde son nom : ' + name));
+  assert.strictEqual(typeof advice.extend, 'function', 'advice.extend existe (js/advice-tile.js s\'y branche)');
+
+  // Dans un navigateur : trois balises dans l'ordre, sans `module` ni `require`.
+  const sandbox = { self: { GristBI: { data, adviceInsights: require('../js/advice-insights.js'), adviceTypes: require('../js/advice-types.js'), adviceNames: require('../js/advice-names.js') } } };
+  sandbox.self.self = sandbox.self;
+  vm.createContext(sandbox);
+  ['advice-profile.js', 'advice.js', 'advice-tile.js'].forEach((f) => vm.runInContext(fs.readFileSync(path.join(__dirname, '..', 'js', f), 'utf8'), sandbox, { filename: f }));
+  const browserApi = sandbox.self.GristBI.advice;
+  assert.ok(browserApi, 'GristBI.advice posé par les trois balises');
+  API.forEach((name) => assert.ok(browserApi[name] !== undefined, 'dans un navigateur aussi : ' + name));
+  const demo = byName('rh');
+  const fromNode = JSON.stringify(advice.defaultsForType('bar', demo.rows, undefined));
+  assert.strictEqual(JSON.stringify(browserApi.defaultsForType('bar', demo.rows, undefined)), fromNode, 'defaultsForType identique (Node / balises)');
+  assert.strictEqual(JSON.stringify(browserApi.suggestTiles(demo.rows, undefined, { limit: 5, columnInfo: demo.info || {} }).map((s) => s.type)), JSON.stringify(advice.suggestTiles(demo.rows, undefined, { limit: 5, columnInfo: demo.info || {} }).map((s) => s.type)), 'suggestTiles identique (Node / balises)');
+
+  // Ordre des balises (page et harnais) : profil, suggestions, conseils par tuile, puis ce qui les lit.
+  ['index.html', 'dev-tests/harness.html'].forEach((file) => {
+    const html = read(file);
+    const prefix = file.startsWith('dev-tests') ? '../js/' : 'js/';
+    const at = (f) => html.indexOf('<script src="' + prefix + f + '"></script>');
+    const order = ['advice-types.js', 'advice-profile.js', 'advice.js', 'advice-tile.js', 'advice-complete.js'].map(at);
+    assert.ok(order[0] > 0 && order.every((x, i) => i === 0 || x > order[i - 1]), file + ' : advice-types, advice-profile, advice, advice-tile, advice-complete dans cet ordre : ' + order);
+    ['advice-profile.js', 'advice-tile.js'].forEach((f) => assert.strictEqual(html.split(prefix + f).length - 1, 1, file + ' : ' + f + ' chargé une seule fois'));
+  });
+
+  // Aucun des trois ne repasse le seuil de l'audit (600 lignes de code, hors commentaires et lignes vides), ni ne touche au navigateur.
+  const codeLines = (src) => {
+    let inBlock = false; let n = 0;
+    src.split('\n').forEach((line) => {
+      const t = line.trim();
+      if (inBlock) { if (t.includes('*/')) inBlock = false; return; }
+      if (!t || t.startsWith('//')) return;
+      if (t.startsWith('/*')) { if (!t.includes('*/')) inBlock = true; return; }
+      n++;
+    });
+    return n;
+  };
+  ['advice-profile.js', 'advice.js', 'advice-tile.js'].forEach((f) => {
+    const src = read('js/' + f);
+    assert.ok(codeLines(src) <= 600, f + ' : ' + codeLines(src) + ' lignes de code, au plus 600 (seuil A-TAILLE-01)');
+    ['document', 'window', 'grist.', 'localStorage', 'Date.now', 'new Date', 'Math.random', 'eval(', 'new Function', 'innerHTML', 'fetch('].forEach((bad) => assert.ok(src.indexOf(bad) === -1, f + ' est pur : « ' + bad + ' »'));
+  });
+  console.log('OK découpe — advice-profile.js, advice.js et advice-tile.js : même API (Node et balises <script>), ordre des balises (page et harnais), chacun sous 600 lignes de code, purs');
+}
+
+// ---------------------------------------------------------------------------------------------------------------------------------
+// 11. Des choses qui passent par des états ET dont rien ne s'additionne : leur NOMBRE est la première mesure (candidatures, lot E du suivi, 10/12/2026)
+// ---------------------------------------------------------------------------------------------------------------------------------
+{
+  const FLOWS = ['tickets', 'projet', 'crm', 'boutique', 'candidatures'];
+  const firstKpi = (tbl) => suggest(tbl, 60).find((s) => s.type === 'kpi');
+  const countedFirst = (tbl) => { const k = firstKpi(tbl); return !!k && k.tileData.aggFn === 'count'; };
+  // « Rien ne s'additionne » est recalculé ici sur les suggestions elles-mêmes, jamais lu dans le module.
+  const sums = (tbl) => suggest(tbl, 60).some((s) => s.tileData.aggFn === 'sum');
+  const without = (tbl, column) => Object.assign({}, tbl, { rows: tbl.rows.map((row) => { const out = Object.assign({}, row); delete out[column]; return out; }) });
+
+  // (a) Candidatures : une clé par candidat, un statut, une note d'entretien qu'on MOYENNE. Le nombre de candidatures est la seule quantité de la
+  // table : le chiffre clé, les barres par statut et la courbe par mois le comptent dans les trois premières. Avant ce lot « note d'entretien moyenne »
+  // (chiffre clé, courbe) passait devant le nombre, que la table existe pour compter (étalon : nombre par statut, nombre, évolution).
+  const candidatures = table('candidatures');
+  const top = suggest(candidatures, 9);
+  const isCount = (s) => s.tileData.aggFn === 'count' && s.tileData.measure === 'Candidat';
+  assert.strictEqual(firstKpi(candidatures).tileData.aggFn, 'count', 'le premier chiffre clé compte les candidatures');
+  assert.ok(top.slice(0, 3).some((s) => s.type === 'bar' && s.tileData.dimension === 'Statut' && isCount(s)), 'nombre de candidatures par statut dans les trois premières');
+  assert.ok(top.slice(0, 3).some((s) => s.type === 'kpi' && isCount(s)), 'le nombre de candidatures (chiffre clé) dans les trois premières');
+  assert.ok(top.slice(0, 3).some((s) => s.type === 'line' && /^Date_candidature\./.test(s.tileData.dimension) && isCount(s)), 'l\'évolution du nombre de candidatures dans les trois premières');
+  // La note ne disparaît pas : elle reste proposée, moyennée, jamais additionnée.
+  assert.ok(top.some((s) => s.type === 'kpi' && s.tileData.measure === 'Note_entretien' && s.tileData.aggFn === 'avg'), 'la note d\'entretien moyenne reste proposée');
+  suggest(candidatures, 60).filter((s) => s.tileData.measure === 'Note_entretien').forEach((s) => assert.notStrictEqual(s.tileData.aggFn, 'sum', `${s.type} : une note ne s'additionne pas`));
+
+  // (b) La règle est « rien ne s'additionne » : sur les cinq flux du corpus, le nombre passe en tête SEULEMENT là où aucune suggestion n'additionne rien
+  // (tickets : durée, projet : budget, crm : montant, boutique : montant HT additionnent, donc inchangés) ; les tables sans flux ne bougent pas.
+  FLOWS.forEach((name) => assert.strictEqual(countedFirst(table(name)), !sums(table(name)), `${name} : le nombre est en tête exactement quand rien ne s'additionne`));
+  assert.deepStrictEqual(FLOWS.filter((name) => countedFirst(table(name))), ['candidatures'], 'dans le corpus, seules les candidatures n\'ont rien à additionner');
+  tables.filter((t) => FLOWS.indexOf(t.name) === -1).forEach((t) => {
+    const hasMeasure = advice.analyzeColumns(t.rows, Object.keys(t.rows[0]).filter((k) => k !== 'id'), t.info || {}).measures.length > 0;
+    if (hasMeasure) assert.ok(!countedFirst(t), `${t.name} : des mesures et pas de flux, le premier chiffre clé n'est pas un nombre de lignes`);
+  });
+
+  // (c) Les deux conditions chacune à son tour : retirer ce qui s'additionne d'un flux fait passer le nombre en tête (les tickets sans leur durée) ;
+  // en ajouter un à des candidatures le lui retire (un montant) ; sans axe d'état ou sans clé par ligne, jamais de nombre du tout (bloc 9).
+  const tickets = table('tickets');
+  assert.ok(sums(tickets) && !countedFirst(tickets), 'tickets : une durée à additionner, le nombre ne passe pas devant');
+  const noSum = without(tickets, 'Duree_h');
+  assert.ok(!sums(noSum), 'les tickets sans leur durée n\'additionnent plus rien');
+  assert.ok(countedFirst(noSum), 'tickets sans durée : seule la satisfaction se moyenne, le nombre de tickets passe en tête');
+  assert.ok(suggest(noSum, 60).some((s) => s.type === 'kpi' && s.tileData.measure === 'Satisfaction' && s.tileData.aggFn === 'avg'), '… et la satisfaction moyenne reste proposée');
+  const paid = Object.assign({}, candidatures, {
+    rows: candidatures.rows.map((row, i) => Object.assign({}, row, { Montant: 1000 + (i * 137) % 9000 })),
+    info: Object.assign({}, candidatures.info || {}, { Montant: { type: 'Numeric', widgetOptions: '{"numMode":"currency","currency":"EUR"}' } })
+  });
+  assert.ok(sums(paid), 'les candidatures avec un montant additionnent');
+  assert.ok(!countedFirst(paid), 'candidatures avec un montant : le montant reste devant le nombre');
+  assert.ok(suggest(paid, 60).some((s) => s.type === 'bar' && s.tileData.dimension === 'Statut' && isCount(s)), '… et le nombre par statut reste proposé');
+  // Sans axe d'état (statut, source, poste renommés) ou sans clé : pas de nombre, la note moyenne redevient la première mesure comme avant.
+  const rename = (rows, map) => rows.map((row) => { const out = {}; Object.keys(row).forEach((k) => { out[map[k] || k] = row[k]; }); return out; });
+  const noState = Object.assign({}, candidatures, { rows: rename(candidatures.rows, { Statut: 'Zone' }), info: {} });
+  assert.ok(!suggest(noState, 60).some((s) => s.tileData.aggFn === 'count'), 'sans axe d\'état : aucun dénombrement');
+  assert.strictEqual(firstKpi(noState).tileData.aggFn, 'avg', 'sans axe d\'état : la note moyenne reste le premier chiffre clé');
+  const noKey = without(candidatures, 'Candidat');
+  assert.ok(!suggest(noKey, 60).some((s) => s.tileData.aggFn === 'count'), 'sans clé par ligne : aucun dénombrement');
+
+  // (d) Une liste de tâches à phases dont la seule mesure est un « Avancement » moyenné : même règle, le nombre de tâches passe en tête, la moyenne
+  // de l'avancement reste proposée (avec son agrégat : l'avancement ne s'additionne jamais).
+  const tasks = { name: 'taches', info: {}, rows: Array.from({ length: 40 }, (_, i) => ({ id: i + 1, Tache: 'T' + i, Phase: ['A', 'B', 'C', 'D'][i % 4], Avancement: (i * 13) % 101 })) };
+  assert.ok(countedFirst(tasks), 'tâches par phase, avancement moyenné : le nombre de tâches en tête');
+  assert.ok(suggest(tasks, 8).some((s) => s.type === 'kpi' && s.tileData.measure === 'Avancement' && s.tileData.aggFn === 'avg'), 'l\'avancement moyen reste proposé');
+  console.log('OK nombre en tête sans rien à additionner — candidatures : nombre par statut, chiffre clé et évolution dans les trois premières, note moyenne gardée ; 4 flux qui additionnent inchangés ; sans durée, tickets compte ; avec un montant, candidatures garde le montant devant ; sans état ou sans clé : rien');
+}
+
+// ---------------------------------------------------------------------------------------------------------------------------------
+// 12. Un lien presque parfait passe devant ce qui a la même note (produits, lot F du suivi, 10/12/2026)
+// ---------------------------------------------------------------------------------------------------------------------------------
+{
+  // Sur `produits` (ventes, marge, prix) la marge suit les ventes à r = 1 : « lien entre ventes et marge » (nuage de points ET barres + courbe) a la
+  // note 1, et la boîte à moustaches de la marge aussi (écart de médianes saturé) : à note égale l'ordre des colonnes décidait. Le lien le plus net
+  // reçoit jusqu'à 0,6 point de SCORE (jamais de note) au-dessus de |r| = 0,8.
+  const produits = table('produits');
+  const top = suggest(produits, 9);
+  const relRank = top.findIndex((s) => (s.type === 'scatter' || s.type === 'combo') && s.tileData.measure === 'Ventes' && s.tileData.measureY === 'Marge');
+  assert.ok(relRank >= 0 && relRank < 3, `le lien entre ventes et marge dans les trois premières (rang ${relRank + 1})`);
+  assert.ok(top.some((s) => s.type === 'box' && s.tileData.measure === 'Marge'), 'la boîte à moustaches de la marge reste proposée');
+
+  // Le bonus est exactement 0,6 x (|r| - 0,8) / 0,2, plafonné, nul à 0,8 et en dessous : formule ÉCRITE ICI, jamais lue dans le module. Même table,
+  // même colonnes, seul le bruit change : le score d'un lien ne dépend alors que de sa note (4 x (note - 0,4), écart de 4 comme le module) et de son bonus.
+  // (Le module arrondit le score à 2 décimales, la note à 3 et r à 4 : d'où la marge de 0,012 ; le bonus le plus petit qu'on distingue de 0 dépasse 0,1.)
+  const clamp = (x) => Math.max(0, Math.min(1, x));
+  const bonusOf = (r) => 0.6 * clamp((Math.abs(r) - 0.8) / 0.2);
+  const linked = (noise) => Array.from({ length: 12 }, (_, i) => { const v = 100 * (i + 1); return { id: i + 1, Produit: 'P' + (i + 1), Ventes: v, Marge: Math.round(0.3 * v + noise * (((i * 37) % 11) - 5) * 10), Stock: 50 + ((i * 29) % 17) }; });
+  const relationOf = (rows, type) => suggest({ rows, info: {} }, 60).find((s) => s.type === type && s.facts && s.facts.r !== undefined);
+  const NOISES = [0.2, 1, 1.5, 2, 3, 4]; // r = 0,998 ; 0,956 ; 0,911 ; 0,860 ; 0,759 ; 0,671
+  ['scatter', 'combo'].forEach((type) => {
+    const found = NOISES.map((noise) => relationOf(linked(noise), type));
+    assert.ok(found.every(Boolean), `${type} proposé à tous les niveaux de bruit`);
+    const rs = found.map((s) => Math.abs(s.facts.r));
+    assert.ok(rs.every((r, i) => i === 0 || r < rs[i - 1]), `${type} : le lien s'affaiblit avec le bruit (${rs.map((r) => r.toFixed(3)).join(', ')})`);
+    assert.ok(rs[0] > 0.99 && rs.some((r) => r > 0.8 && r < 0.95) && rs.some((r) => r < 0.8), `${type} : des liens de part et d'autre de 0,8`);
+    // Ce qui reste quand on retire la note et le bonus (l'a priori du type, le nom des colonnes) est le MÊME à tous les niveaux.
+    const offsets = found.map((s, i) => s.score - 4 * (s.interest - 0.4) - bonusOf(s.facts.r));
+    offsets.forEach((o, i) => assert.ok(Math.abs(o - offsets[0]) < 0.012, `${type} r = ${rs[i].toFixed(3)} : score = a priori + 4 x (note - 0,4) + bonus (écart ${o - offsets[0]})`));
+    // La note d'un lien n'est jamais touchée : c'est |r|.
+    found.forEach((s) => assert.ok(Math.abs(s.interest - Math.abs(s.facts.r)) < 0.001, `${type} : la note d'un lien est |r|`));
+    // Et le bonus existe bien (sans lui les écarts de score ne seraient que 4 x l'écart de note).
+    assert.ok(found[0].score - found[4].score > 4 * (found[0].interest - found[4].interest) + 0.3, `${type} : un lien presque parfait gagne plus que sa note`);
+  });
+  // Sur tout le corpus : la note d'un lien (nuage de points, barres + courbe) reste |r|, que le bonus s'applique ou non.
+  let linkNotes = 0;
+  tables.forEach((tbl) => suggest(tbl, 60).filter((s) => (s.type === 'scatter' || s.type === 'combo') && s.facts && s.facts.r !== undefined && s.tileData.comboMode !== 'pareto').forEach((s) => {
+    linkNotes += 1;
+    assert.ok(Math.abs(s.interest - Math.abs(s.facts.r)) < 0.001, `${tbl.name} ${s.type} : la note d'un lien est |r|`);
+  }));
+  assert.ok(linkNotes >= 6, `assez de liens dans le corpus pour comparer (${linkNotes})`);
+  console.log(`OK lien net devant — produits : lien ventes/marge au rang ${relRank + 1}, boîte de la marge gardée ; score = a priori + 4 x (note - 0,4) + 0,6 x (|r| - 0,8)/0,2 sur 6 niveaux de bruit (nuage et barres + courbe), la note reste |r| sur ${linkNotes} liens du corpus`);
 }

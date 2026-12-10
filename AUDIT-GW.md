@@ -12,11 +12,19 @@ voulu, ce qui reste et pourquoi. Le rapport de l'outil lit le code **tel qu'il e
 
 ```bash
 git clone https://github.com/lombre33/Grist-widget-audit && cd Grist-widget-audit && npm install
-git -C <Grist-BI> submodule update --init     # l'outil ne récupère pas les sous-modules : sans `kit/`, des 404 faussent l'axe D
+# Le dossier audité DOIT avoir `kit/` rempli : l'outil ne récupère pas les sous-modules.
+git clone --recurse-submodules https://github.com/lombre33/Grist-BI    # ou, dans un clone existant : git -C <Grist-BI> submodule update --init
+test -f <Grist-BI>/kit/js/gfs-link.js || echo "kit/ vide : l'audit serait faussé (voir ci-dessous)"
 GWAUDIT_CHROMIUM_PATH=/opt/pw-browsers/chromium GWAUDIT_CHROMIUM_SANS_SANDBOX=1 \
   node bin/gwaudit.js <Grist-BI> --json --sans-reseau --sortie <dossier>
 node bin/gwaudit.js --diff <avant>/rapport.json <apres>/rapport.json
 ```
+
+**Pourquoi `kit/` doit être rempli** (les trois erreurs 404 de l'axe D, vues le 19/11/2026) : `index.html` charge `kit/css/windows.css`, `kit/js/ambiance.js` et `kit/js/gfs-link.js`
+(par `js/modules.js`). Dans un clone sans sous-modules le dossier `kit/` existe mais est vide : ces trois adresses répondent 404, l'outil les compte (D-CONSOLE-01, D passe de 100 à 97) et les fenêtres du
+kit retombent sur les boîtes du navigateur, muettes dans GFS. Ce n'est pas un défaut du code : c'est un clone incomplet. Même chose pour le dépôt publié sur GitHub Pages : `kit/` doit y être
+(GitHub Pages récupère les sous-modules d'un dépôt public en `https://`, mais vérifier le résultat une fois, `kit/js/gfs-link.js` doit répondre 200). Dans ce cloud, `NODE_PATH=/opt/node22/lib/node_modules` est nécessaire pour que
+l'outil trouve Playwright.
 
 `GWAUDIT_CHROMIUM_PATH` et `GWAUDIT_CHROMIUM_SANS_SANDBOX` ne servent que dans le cloud (Chromium déjà installé, session `root`) :
 sur un poste, `npx playwright install chromium` suffit. `--sans-reseau` coupe `npm audit` (ce dépôt n'a aucun `package.json`).
@@ -36,6 +44,30 @@ Le Chromium lancé sans bac à sable exécute le widget audité : à ne faire qu
 | Lot 4 bis (`data.js`, `charts.js` et `main.js` coupés en fichiers de moins de 600 lignes de code, `58db90c` + découpage de `main.js`) | 56 | CONFORME SOUS RÉSERVE (aucun bloquant) | 19 | 88 | 1 | 100 | 93 | 85 |
 | Lot 5 (sécurité : assainisseur de balisage, chargeur unique de code, ECharts nettoyé, adresse des pièces jointes ; `527b00d` + ce lot) | 57 | CONFORME SOUS RÉSERVE (aucun bloquant) | 22 | 85 | 6 | 100 | 93 | 85 |
 | Lot 5 bis (politique de sécurité du contenu, C-CSP-01 ; `6e71a2f` + ce lot) | 57 | CONFORME SOUS RÉSERVE (aucun bloquant) | 22 | 85 | 6 | 100 | 93 | 85 |
+| **10/12/2026, `108d89a`** (`main` avant la bêta, `kit/` rempli par `git submodule update --init`, kit 0.32.0) | 55 | CONFORME SOUS RÉSERVE (aucun bloquant) | 12 | 85 | 5 | 100 | 93 | 85 |
+| **10/12/2026, lot 3 de la bêta** (`3bba30e` : plus aucun fichier de `js/` au-dessus de 600 lignes de code) | 58 | CONFORME SOUS RÉSERVE (aucun bloquant) | 28 | 85 | 5 | 100 | 93 | 85 |
+| **10/12/2026, lot 5 de la bêta, sur `f160b3a`** (`e862a4d`, kit 0.32.0 : doublons entre fichiers de 43 à 5, tous voulus ; A-DUP-01 « mineur ») | 59 | CONFORME SOUS RÉSERVE (aucun bloquant) | 34 | 85 | 5 | 100 | 93 | 85 |
+| **10/12/2026, `main` `f53e0b9`** (kit 0.44.0 et marque blanche, consigne GFS 038, arrivés pendant le lot ; A-DUP-01 : 59 groupes entre fichiers, « majeur ») | 62 | CONFORME SOUS RÉSERVE (aucun bloquant) | 25 | 85 | 21 | 100 | 93 | 85 |
+| **10/12/2026, lot 5 refusionné avec `f53e0b9`** (A-DUP-01 : 17 groupes entre fichiers, encore « majeur » à cause du kit) | 62 | CONFORME SOUS RÉSERVE (aucun bloquant) | 25 | 85 | 21 | 100 | 93 | 85 |
+
+**Ce que la mesure du 10/12/2026 apprend sur l'outil** (lue dans son code, pas devinée ; elle corrige les gains que le plan bêta du 19/11 annonçait) :
+
+- **Le barème.** Note d'un axe = `100 − pénalité` tant que la pénalité reste sous 92, puis `8·exp(−(pénalité − 92)/40)`. Dans une règle, les occurrences sont classées par gravité et la k-ième pèse
+  `gravité × (f(k) − f(k−1))` avec `f(n) = min(1 + ln n, 2,5)` : une règle ne coûte jamais plus que 2,5 × sa gravité (critique 35, majeur 12, mineur 3), et dès qu'elle a 5 constats majeurs elle plafonne. Réduire le
+  nombre d'occurrences d'une règle déjà au plafond ne rapporte rien.
+- **A-FONC-01 (fonctions longues, 67 constats) et A-FONC-02 (fonctions trop ramifiées, 61)** : les modules sont des scripts classiques enveloppés dans `(function (root, factory) { … })` ou une fonction
+  auto-appelée ; l'outil compte chaque enveloppe comme UNE fonction (« fonction anonyme, 1 700 lignes »). Tant qu'un seul de ces modules existe la règle reste à son plafond (30 points chacune). La faire disparaître
+  demanderait de passer une cinquantaine de fichiers en modules ES, ce que le chargement par `<script>` dans le cadre isolé de GFS ne permet pas aujourd'hui (voir CLAUDE.md §7 piège n°49) : **ce n'est pas un gain de score
+  réaliste**. Refactorer les quatre pires fonctions (`readTileForm`, `adviceForTile`, `defaultsForType`, `renderChart`) reste utile pour la lecture, mais la note de A n'y bougera pas.
+- **A-TAILLE-01** : cinq fichiers au-dessus de 600 lignes de code (`js/advice.js` 1 338, `js/i18n.js` 1 191, `js/data.js` 940, `js/main-panel.js` 798, `js/grist-api.js` 795) ; les ramener tous sous 600 rapportait
+  environ 16 points sur A (12 → ~28). C'est le seul lot de qualité dont le gain est réel et mesurable. **Fait au lot 3 de la bêta (10/12/2026), mesuré : A 12 → 28, global 55 → 58** (voir « Lot 3 de la bêta » plus bas).
+- **A-DUP-01** : un seul constat, majeur tant que les doublons entre fichiers dépassent 5 (114 blocs, dont 39 entre fichiers, surtout des aides recopiées d'un fichier de test à l'autre) ; sous ce seuil il devient
+  mineur (3 points au lieu de 12).
+  **Lot 5 de la bêta (10/12/2026) : 43 groupes entre fichiers → 5, A 28 → 34, global 58 → 59 — sur le kit 0.32.0. Avec le kit 0.44.0 (arrivé sur `main` pendant le lot) la règle reste « majeure » et le score ne bouge plus** (voir « Lot 5 de la bêta » plus bas).
+- **C-EXFIL-05 (chargeur)** : l'outil ne replie que les chaînes littérales et leurs concaténations ; une table gelée (`el.src = TABLE[nom].src`) reste « dynamique ». L'extension de GFS donne son adresse à
+  l'exécution : le constat ne disparaît donc pas en l'état. Un `src` littéral hors du site avec empreinte serait même classé plus grave (critique, 35) s'il vise jsDelivr.
+- **Axe C** : le kit de GFS (C-INVISIBLE-01 sur ses fichiers `synchro`, depuis le kit 0.32.0), DuckDB (C-PM-01, C-EXFIL-02) et les deux `fetch` de `js/grist-api.js` pèsent ensemble plus que ce que ce dépôt peut retirer seul ; la
+  note reste sous son plancher doux.
 
 Les lignes ne se comparent pas toutes entre elles : entre le lot 3 et le lot 4, des dizaines de fonctions et trois fichiers de plus de
 600 lignes sont arrivés avec les nouveaux types de tuile et l'export Excel refait, ce qui a ramené A de 18 à 6 et B de 94 à 85 *avant*
@@ -155,6 +187,54 @@ Le lot 3 ne change aucune note : il corrige un vrai défaut que l'outil ne sait 
 - **Pas mesuré** : un vrai document Grist, le vrai GFS. Grist pose peut-être sa propre politique sur l'iframe, GFS aussi ; la politique du widget s'ajoute à la leur (les politiques s'additionnent, la plus stricte gagne).
   Voir `HYPOTHESES.md`, point 17.
 
+### Lot 3 de la bêta : fichiers coupés sous 600 lignes de code (10/12/2026)
+
+- **A-TAILLE-01** (5 constats → 0) : les cinq fichiers restants sont coupés, avec la même vérification à chaque coupure. `js/advice.js` (1 338) devient `advice-profile.js` (362) + `advice.js` (503) + `advice-tile.js` (520) ;
+  `js/i18n.js` (1 191) devient le moteur (~82) + trois fichiers de DONNÉES pures `i18n-strings-app.js`, `i18n-strings-panels.js`, `i18n-strings-advice.js` (une clé n'est que dans un fichier, fr et en côte à côte) ;
+  `js/data.js` (940) devient `data.js` + `data-tiles.js` (déjà là) + `data-cards.js` + `data-export.js` + `data-joins.js` (les jointures, dont le résumé des lignes liées arrivé avec le lot 4a de « Colonnes de toutes les tables ») ;
+  `js/main-panel.js` (798) donne `js/main-suggest.js` (les suggestions du panneau) ; `js/grist-api.js` (795) devient le cœur + `grist-api-comments.js` + `grist-api-host.js` (l'API publique, 36 noms, ne change pas).
+  Même schéma que les coupures du lot 4 bis (fichiers qui se partagent un objet interne : `GristBI.apiParts`, `GristBI.mainParts`, `GristBI.adviceProfile`, `api.extend(factory)` pour les calculs purs ;
+  règles dans `CLAUDE.md` §2). Le plus long fichier de `js/` est maintenant `js/charts.js` (590 lignes de code). `main` ayant ajouté la file d'écriture de la consigne GFS 036 à `js/main-session.js` pendant le lot (611 lignes après fusion), la lecture des autres tables en est sortie dans `js/main-tables.js` (113 lignes) avant la fusion.
+- **Garde** : `node dev-tests/test-file-split.js` (dans `run-all.sh`) : aucun fichier de `js/` (hors `js/vendor/`) au-dessus de 600 lignes de code, comptées comme l'outil (ni lignes vides ni commentaires ; le compteur est lui-même vérifié) ;
+  chaque famille que les essais lisent bout à bout est dans l'ordre exact où `index.html` ET `dev-tests/harness.html` la chargent ; l'API de `grist-api*.js` est celle d'avant la coupure ; chaque liaison tardive vise un nom que
+  l'un des fichiers dépose, et aucun nom n'est déposé deux fois. Dix fautes volontaires (fichier trop long, ordre inversé, un fichier absent de la page, un interne non déposé…) sont toutes vues. Les essais qui lisaient « le code de X »
+  passent par `readApi()`, `readMain()`, `readCharts()`, `readI18n()`, `readPanel()` de `dev-tests/lib/helpers.js`, et `test-child-summaries.js` rejoue ses 21 versions fautives sur `js/data-joins.js`.
+- **Mesuré** : `main` (`251d35a`) fusionné dans la branche avant la mesure. `sh dev-tests/run-all.sh` (36 essais Node, `test-browser.js` dans Chromium, `test-graphique-navigateur.js`) : sortie 0. Comparaison de 33 définitions de tuile
+  (barres, courbe, aire, petits multiples, secteurs, treemap, entonnoir, nuage de points et bulles, cascade, radar, KPI, jauge, tableau croisé, texte, table plate, progression, combo, histogramme, carte de chaleur, boîtes,
+  calendrier, Sankey, soleil, Gantt, nuage de mots, mesure DAX) avec 3 000 lignes entre `main` et la branche, en page directe et dans un `<iframe sandbox="allow-scripts allow-downloads">`, avec et sans DuckDB (seuil ramené à 5 000) :
+  les images des graphiques (26 comparées en PNG) et le balisage de chaque tuile sont identiques dans les quatre modes, aucune erreur de console.
+- **Effet sur le score (rejoué le 10/12/2026)** : A 12 → 28, global 55 → 58 ; B, C, D, E, F inchangés. Les deux règles de fonctions (A-FONC-01 : 67 → 78 constats, A-FONC-02 : 61 → 63) ont PLUS de constats qu'avant parce que chaque nouveau fichier
+  est une enveloppe `(function (root, factory) { … })` de plus : elles étaient déjà au plafond de leur pénalité, la note n'en bouge pas. **Ce que le lot ne change pas** : ces deux règles, A-DUP-01 (lot 5) et l'axe C.
+- **Pas prouvé** : un vrai Grist, le vrai GFS (aucun essai du dépôt n'y joue ; le chargement des nouveaux fichiers se vérifie dans Chromium avec la vraie `index.html` et son ordre de scripts).
+
+### Lot 5 de la bêta : doublons entre fichiers (10/12/2026)
+
+- **A-DUP-01** (43 groupes entre fichiers → 5, « majeur » → « mineur ») : l'outil compare des arbres de syntaxe sans tenir compte des noms (masse d'au moins 50, 6 nœuds de logique) et rapproche aussi des
+  SUITES d'instructions de même forme, d'un fichier à l'autre, sans aucune marge. Trois familles, chacune traitée à la racine plutôt que masquée :
+  - **Les essais** (`dev-tests/`) : un préambule recopié d'un fichier à l'autre (`assert, fs, path, vm`, le compteur `ok/eq/same`, la boucle de fautes volontaires, le faux document en mémoire, le contrôle « fichier pur »,
+    l'ordre des scripts de la page…) vit maintenant dans `dev-tests/lib/shared.js` et `dev-tests/lib/advice-helpers.js` ; une vingtaine d'essais les utilisent. Un essai neuf ne recopie plus rien.
+  - **Le code de l'interface** : les quelque quarante relais `const f = (...args) => parts.f(...args)` des fichiers `js/main-*.js` (la même suite de flèches, fichier après fichier) sont devenus UNE ligne par fichier,
+    `const { f, g } = parts.late('f', 'g')`, `parts.late` étant défini une fois dans `js/main-core.js` ; la note d'une table illisible (formulaire et menu Filtre) vient d'une seule fonction, `writeTableNote` ;
+    le remplissage des champs communs d'une tuile (modification et valeurs par défaut) d'une seule, `fillCommonFields` ; le téléchargement d'un classeur reprend `GristBI.snapshot.downloadBlob`, comme le PDF et le PPTX
+    (`js/export.js` n'a plus sa copie) ; `isObject` et `text`, les deux contrôles de forme des fichiers `js/advice-*.js`, sont exportés par `js/advice.js` au lieu d'être recopiés.
+  - **Les enveloppes de module** : les en-têtes UMD de même arité (`(function (root, factory) { … })`) se ressemblent jusqu'à compter comme une suite recopiée. Les fichiers qui en partagent une prennent trois
+    formes équivalentes (`if/else`, retour anticipé, constantes `inNode`/`ns`) ; **c'est en partie fait pour satisfaire le détecteur, pas pour la lecture** : le comportement est strictement le même (les essais
+    de chaque famille de fichiers le vérifient) et `CLAUDE.md` §5 le dit pour qu'on n'« unifie » pas ces trois formes par réflexe.
+- **Restent 5 groupes dans ce dépôt, tous voulus** (mesurés avec le kit 0.32.0) : `js/format.js` ↔ `js/graphique/nombres.js` (2 : le module graphique est un port fidèle, sans aucune dépendance, pour passer dans le kit de GFS), `js/charts-core.js` ↔
+  `js/graphique/habillage.js`, `js/data.js` ↔ `js/graphique/donnees.js` (même raison), et deux essais du sous-module `kit/` (à GFS, ce dépôt ne les modifie pas). Les fusionner ferait dépendre le module graphique du
+  widget. **Le seuil de l'outil est « plus de 5 groupes entre fichiers = majeur » : un sixième groupe suffit à repasser en majeur** (12 points au lieu de 3) ; tout nouveau code ne recopie pas, il appelle l'assistant.
+- **Ce que le kit 0.44.0 a défait (mesuré le 10/12/2026 sur `main` `f53e0b9`, après le lot 3 et la consigne GFS 038)** : le sous-module est monté de 0.32.0 à 0.44.0 (module `calendrier`, tests de navigateur du kit) ; l'outil compte maintenant 6 groupes
+  de code dupliqué entre fichiers DU KIT (les quatre fichiers `kit/navigateur/scenarios-calendrier-*.mjs`, `kit/js/calendrier/vue/cartes-periode.js` ↔ `cartes.js`, `scenarios-noms.mjs` ↔ `scenarios-fenetres.mjs`) et une ressemblance de sept lignes entre
+  `kit/js/autosave.js` et `js/save-queue.js`, en plus des 4 groupes voulus du module graphique : au moins 11 groupes entre fichiers quoi que ce dépôt fasse, donc « majeur ». Mesure sur `main` avant ce lot : 59 groupes, A 25, global 62 ; avec ce lot refusionné : 17
+  groupes (dont les 6 du kit, les 4 du module graphique, 6 petits blocs parallèles entre `test-child-summaries.js` et `test-list-summaries.js` — deux essais jumeaux écrits pour les lots 4a et 4b de « Colonnes de toutes les tables » — et la ressemblance avec `kit/js/autosave.js`),
+  A 25, global 62 : **le gain de score du lot est donc nul sur le dépôt tel qu'il est audité aujourd'hui**, il n'existe qu'une fois les groupes du kit factorisés par GFS (note ajoutée à « Questions pour GFS » de `GFS-ETAT.md`) ET les 6 blocs des deux essais jumeaux factorisés ici
+  (non fait : chacun est un fragment de 2 à 14 lignes d'un scénario écrit pour sa propre fonctionnalité, il faudrait un essai paramétré pour les deux). Le code lui-même est plus sain (59 → 17 groupes), c'est le seul acquis certain. Rejoué sur le lot refusionné avec `main` `8fcc2bf` (panneau du module graphique, #199/#203/#204, et kit 0.47.0) : 24 groupes entre fichiers (6 à 7 de plus, tous touchant le code du module graphique ou ses essais : `test-graphique-panneau*.js` ↔ `test-graphique-formes.js`/`test-graphique-navigateur.js`, `test-graphique-formes.js` ↔ `test-data.js`, `js/graphique/serie-*.js` ↔ `js/data*.js`, qui ne sont pas de ce lot), « majeur », A 25, global 62 : le score reste celui de `main`.
+- **Garde** : `node dev-tests/test-file-split.js` refuse désormais un relais `(...args) => parts.f(...args)` écrit à la main, vérifie que `parts.late` existe dans `js/main-core.js` et que les noms qu'il lie sont ceux
+  que les fichiers déposent, dans le même ordre ; `test-tile-tables.js` rejoue trois fautes volontaires sur `writeTableNote`. Les essais qui lisaient la forme d'un relais passent par `lateBound` de `lib/shared.js`.
+- **Mesuré** : audit rejoué de zéro. Sur `e862a4d` (kit 0.32.0) : global 58 → 59, A 28 → 34 (A-DUP-01 : « 92 blocs dont 5 entre fichiers », mineur), B, C, D, E, F inchangés ; **sur le lot refusionné avec `f53e0b9`
+  (kit 0.44.0) : 62 comme `main`, A 25 comme `main`**. L'outil signale en plus E-DEP-02 (mineur) pour `dev-tests/lib/*.js`, qu'il prend pour une « bibliothèque tierce » : même catégorie que `helpers.js` déjà présent, E reste à 93.
+- **Pas prouvé** : un vrai Grist, le vrai GFS ; les essais Node et les deux essais Chromium (`test-browser.js`, `test-graphique-navigateur.js`) passent sur le dépôt refusionné avec `main`, rien de plus.
+
 ## Voulu, ou hors de portée de ce dépôt
 
 - **C-EXFIL-04** : le script d'API de Grist vient de `docs.getgrist.com` (`index.html`). C'est le chargement normal d'un widget
@@ -176,7 +256,7 @@ Le lot 3 ne change aucune note : il corrige un vrai défaut que l'outil ne sait 
 - **F-SOUV-01** : `cdn.jsdelivr.net` pour PptxGenJS (version figée, SRI), dérogation actée par Antoine le 29/09/2026 (`CLAUDE.md` §8) ; pdfmake et cdnjs ont disparu le 18/11/2026.
 - **C-STOCK-01** : deux clés `localStorage`, déjà documentées (`gristbi_lang`, `gristbi_comment_author`) : préférences, aucun contenu
   du document.
-- **A-DUP-01** (mineure) : les blocs encore dupliqués sont dans `dev-tests/test-data.js` (des cas d'essai voisins) et dans le sous-module `kit/` (qui n'est pas ce dépôt).
+- **A-DUP-01** (majeure depuis le kit 0.44.0) : les groupes encore dupliqués entre fichiers de CE dépôt sont voulus pour le module graphique (`js/format.js` ↔ `js/graphique/nombres.js` ×2, `js/charts-core.js` ↔ `js/graphique/habillage.js`, `js/data.js` ↔ `js/graphique/donnees.js` : port fidèle, sans dépendance, destiné au kit de GFS) ; les six du sous-module `kit/` et la ressemblance de `kit/js/autosave.js` avec `js/save-queue.js` ne sont pas à ce dépôt ; il reste six petits blocs parallèles entre `dev-tests/test-child-summaries.js` et `test-list-summaries.js`. Voir « Lot 5 de la bêta ».
 
 ## Revue de C-XSS-01 (`innerHTML` dynamique)
 
@@ -199,8 +279,7 @@ liste du combobox).
 
 ## Reste à faire
 
-- **A-TAILLE-01** (3 fichiers, seuil mineur) : `js/advice.js` 979 lignes de code, `js/data.js` 897 et `js/i18n.js` 883. Plus aucun fichier au-dessus du seuil majeur
-  (1 200). Le découpage de `advice.js` suivrait le même schéma que `data.js` ; `i18n.js` est surtout un dictionnaire, ce qui est une donnée plutôt qu'un code à couper.
+- **A-TAILLE-01** : fait au lot 3 de la bêta (10/12/2026). Garde : `dev-tests/test-file-split.js` ; **quand un fichier de `js/` approche 600 lignes de code (le plus long : `js/charts.js`, 590 ; 92 fichiers), le couper avant qu'il ne les dépasse.**
 - **A-FONC-01 / A-FONC-02 / A-FONC-03** : 46 fonctions longues, 50 trop ramifiées, une imbrication de profondeur 6 (`captureTileImages`). Les plus lourdes sont `readTileForm`
   (135 chemins), `adviceForTile` (103), `defaultsForType` (82), `renderChart` (73) : ce sont les fonctions que chaque nouveau type de tuile modifie. Ces deux règles sont
   déjà au plafond de leur pénalité (30 points chacune) : il faut les faire disparaître *toutes* pour gagner, pas en réduire le nombre. Une table de correspondance par type

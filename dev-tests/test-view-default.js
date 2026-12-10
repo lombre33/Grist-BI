@@ -13,18 +13,16 @@
  * d'écrire cette table pour une personne qui n'est pas propriétaire) — lu dans les sources de Grist, jamais rejoué : voir HYPOTHESES.md.
  */
 'use strict';
-const assert = require('assert');
-const vm = require('vm');
 const state = require('../js/state.js');
 const sections = require('../js/widget-sections.js');
 const internalPages = require('../js/internal-pages.js');
 const data = require('../js/data.js');
 const i18n = require('../js/i18n.js');
-const { read, readMain } = require('./lib/helpers.js');
+const { read, readApi, readMain, readI18n } = require('./lib/helpers.js');
+const { assert, vm, createChecks } = require('./lib/shared.js');
 
-let checks = 0;
-const ok = (cond, msg) => { checks += 1; assert.ok(cond, msg); };
-const eq = (a, b, msg) => { checks += 1; assert.deepStrictEqual(a, b, msg); };
+const check = createChecks();
+const { ok, eq } = check;
 // Les objets qui sortent du `vm` (le pont) ont d'autres prototypes : comparés par leur contenu.
 const norm = (x) => (x === undefined ? undefined : JSON.parse(JSON.stringify(x)));
 const eqj = (a, b, msg) => eq(norm(a), norm(b), msg);
@@ -108,7 +106,7 @@ const loadModule = (source, deps) => {
 };
 
 stateChecks(state);
-console.log('OK js/state.js : table préférée, lecture et écriture d\'un réglage, page de départ (' + checks + ' vérifications)');
+console.log('OK js/state.js : table préférée, lecture et écriture d\'un réglage, page de départ (' + check.count + ' vérifications)');
 {
   const n = mutantsOf('state.js', 'state.js', (src) => stateChecks(loadModule(src)), [
     ['le réglage ne passe pas avant la mémoire', "if (inList(available, o.preferred)) return o.preferred;\n    if (inList(available, o.remembered))", "if (inList(available, o.remembered)) return o.remembered;\n    if (inList(available, o.preferred)) return o.preferred;\n    if (inList(available, o.remembered))"],
@@ -420,7 +418,7 @@ function loadApi(doc, sandboxExtra, source) {
       }
     };
   }
-  vm.runInNewContext(source || read('js', 'grist-api.js'), sandbox);
+  vm.runInNewContext(source || readApi(), sandbox);
   return { api: sandbox.GristBI.api, sandbox, order };
 }
 
@@ -564,7 +562,7 @@ const watchdog = setTimeout(() => { console.error('ÉCHEC : l\'essai ne se termi
 (async () => {
   pureSectionChecks(sections);
   await sectionFlowChecks(sections);
-  console.log('OK js/widget-sections.js : lecture, écriture, poignée de main sur un faux document (' + checks + ' vérifications au total)');
+  console.log('OK js/widget-sections.js : lecture, écriture, poignée de main sur un faux document (' + check.count + ' vérifications au total)');
   {
     const wsBuild = (src) => loadModule(src);
     const n = await (async () => {
@@ -610,7 +608,7 @@ const watchdog = setTimeout(() => { console.error('ÉCHEC : l\'essai ne se termi
   await apiChecks();
   console.log('OK js/grist-api.js : démarrage, lecture, écriture, file d\'attente, refus de Grist');
   {
-    const source = read('js', 'grist-api.js');
+    const source = readApi();
     const mutations = [
       ['onOptions branché après ready', "    startViewOptionsWatch();\n    try {\n      const settings", "    try {\n      const settings"],
       ['la page d\'ouverture est lue sans attendre', "    await _viewOptionsReady;\n    return viewDefaultOf(_viewOptions);", "    return viewDefaultOf(_viewOptions);"],
@@ -650,9 +648,9 @@ const watchdog = setTimeout(() => { console.error('ÉCHEC : l\'essai ne se termi
     }
     const ws = read('js', 'widget-sections.js');
     ok(!/\b(window|document|grist|console|localStorage)\b/.test(codeOnly(ws)), 'widget-sections.js reste pur (ni page, ni Grist, ni console)');
-    ok(!/setOption/.test(codeOnly(ws) + codeOnly(read('js', 'grist-api.js'))), 'jamais grist.setOption/setOptions : le widget écrit lui-même, sans « Enregistrer » de Grist');
+    ok(!/setOption/.test(codeOnly(ws) + codeOnly(readApi())), 'jamais grist.setOption/setOptions : le widget écrit lui-même, sans « Enregistrer » de Grist');
     ok(!/RemoveRecord|RemoveTable|RemoveView|AddRecord|AddTable|BulkUpdateRecord/.test(codeOnly(ws)), 'le module ne fait que des UpdateRecord sur une ligne existante');
-    const api = codeOnly(read('js', 'grist-api.js'));
+    const api = codeOnly(readApi());
     ok(/startViewOptionsWatch\(\);\s*try \{\s*const settings/.test(api), 'les options sont écoutées avant grist.ready');
 
     const main = codeOnly(readMain());
@@ -668,7 +666,7 @@ const watchdog = setTimeout(() => { console.error('ÉCHEC : l\'essai ne se termi
     ok(/typeof global\.grist !== 'undefined'/.test(main), 'la section est masquée hors de Grist');
     ok(/openingBusy = true;[\s\S]{0,600}finally \{\s*openingBusy = false;/.test(main), 'les boutons sont bloqués pendant la recherche de la vue, et rendus quoi qu\'il arrive');
 
-    const strings = read('js', 'i18n.js');
+    const strings = readI18n();
     const keys = new Set();
     for (const src of [index, read('js', 'main.js'), read('js', 'main-render.js')]) {
       for (const m of src.matchAll(/['"`=](opening\.[a-zA-Z.]+)['"`]/g)) keys.add(m[1]);
@@ -684,7 +682,7 @@ const watchdog = setTimeout(() => { console.error('ÉCHEC : l\'essai ne se termi
     ok(/data-i18n="opening\.title"/.test(index) && /data-i18n="opening\.hint"/.test(index) && /data-i18n="opening\.clear"/.test(index), 'la section est traduite par data-i18n');
     console.log('OK câblage : scripts, Réglages, démarrage, onglet marqué, textes fr/en');
   }
-  console.log('Tout est OK (' + checks + ' vérifications)');
+  console.log('Tout est OK (' + check.count + ' vérifications)');
   clearInterval(keepAlive);
   clearTimeout(watchdog);
 })().catch((e) => { console.error(e); process.exit(1); });

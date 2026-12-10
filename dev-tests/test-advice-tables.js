@@ -24,31 +24,16 @@
  * Chaque bloc a été vu ÉCHOUER sur une version fautive (bloc 7).
  */
 'use strict';
-const assert = require('assert');
-const fs = require('fs');
-const path = require('path');
-const Module = require('module');
 const advice = require('../js/advice.js');
 const complete = require('../js/advice-complete.js');
 const i18n = require('../js/i18n.js');
 const corpus = require('./lib/advice-corpus.js');
-const { read, readMain } = require('./lib/helpers.js');
+const { read, readMain, readPanel, plain } = require('./lib/helpers.js');
+const { lateBound, runMutants, assertNamesTable, assert, fs, path, createChecks, loadModule } = require('./lib/shared.js');
 
-let checks = 0;
-const ok = (cond, msg) => { checks += 1; assert.ok(cond, msg); };
-const eq = (a, b, msg) => { checks += 1; assert.deepStrictEqual(JSON.parse(JSON.stringify(a)), JSON.parse(JSON.stringify(b)), msg); };
-const same = (a, b, msg) => { checks += 1; assert.strictEqual(a, b, msg); };
+const check = createChecks({ normalize: plain });
+const { ok, eq, same } = check;
 
-// Charge un module du dépôt (UMD) avec un texte éventuellement modifié : `require` y reste relatif au fichier.
-function loadModule(file, transform) {
-  const full = path.join(__dirname, '..', 'js', file);
-  const source = transform ? transform(fs.readFileSync(full, 'utf8')) : fs.readFileSync(full, 'utf8');
-  const m = new Module(full, null);
-  m.filename = full;
-  m.paths = Module._nodeModulePaths(path.dirname(full));
-  m._compile(source, full);
-  return m.exports;
-}
 
 const tables = corpus.build();
 const table = (name) => tables.find((t) => t.name === name);
@@ -196,7 +181,7 @@ function tableChecks(tablesApi) {
 }
 
 tableChecks(loadModule('advice-tables.js'));
-console.log(`OK tables — ${checks} vérifications (tables à regarder, une table à la fois, fusion, types Grist propres à chaque table, tuiles propres à chaque table)`);
+console.log(`OK tables — ${check.count} vérifications (tables à regarder, une table à la fois, fusion, types Grist propres à chaque table, tuiles propres à chaque table)`);
 
 const api = loadModule('advice-tables.js');
 
@@ -376,23 +361,15 @@ const ADVICE_TABLES_MUTANTS = [
   ['la table de travail plafonnée comme une autre', "(!q.working && q.taken >= MAX_PER_OTHER_TABLE)", "(q.taken >= MAX_PER_OTHER_TABLE)"],
   ['une table qui lève retire tout', "    } catch (e) {\n      // Une table dont les lignes font échouer le profilage ne retire jamais les propositions des autres.\n      return { id, working, result: empty, items: [], failed: true };\n    }", "    } catch (e) {\n      throw e;\n    }"]
 ];
-const advicetablesSource = fs.readFileSync(path.join(__dirname, '..', 'js', 'advice-tables.js'), 'utf8');
-let seen = 0;
-ADVICE_TABLES_MUTANTS.forEach(([label, from, to]) => {
-  assert.ok(advicetablesSource.includes(from), `version fautive « ${label} » : le texte à remplacer n'est plus dans js/advice-tables.js`);
-  let caught = false;
-  try { tableChecks(loadModule('advice-tables.js', (src) => src.replace(from, to))); } catch (e) { caught = true; }
-  assert.ok(caught, `version fautive non vue : ${label}`);
-  seen += 1;
-});
+const seen = runMutants('advice-tables.js', ADVICE_TABLES_MUTANTS, tableChecks);
 console.log(`OK versions fautives — ${seen} versions de js/advice-tables.js vues par les vérifications`);
 
 // ---------------------------------------------------------------------------------------------------------------------
 // 8. CÂBLAGE lu dans les sources
 // ---------------------------------------------------------------------------------------------------------------------
 {
-  const panel = read('js', 'main-panel.js');
-  const session = read('js', 'main-session.js');
+  const panel = readPanel();
+  const session = read('js', 'main-tables.js') + '\n' + read('js', 'main-session.js'); // la lecture des autres tables est dans main-tables.js
   const index = read('index.html');
   const harness = read('dev-tests', 'harness.html');
   const css = read('css', 'style.css');
@@ -407,7 +384,7 @@ console.log(`OK versions fautives — ${seen} versions de js/advice-tables.js vu
   // Le panneau : une seule liste sur tout le document, les autres tables lues par la lecture silencieuse.
   ok(/async function suggestAcrossDocument\(/.test(panel) && /GristBI\.adviceTables\.pickTables|adviceTables\.pickTables\(/.test(panel), 'le panneau choisit les tables');
   ok(/adviceTables\.merge\(\[workingPart\]\.concat\(others\.parts\), \{ limit: 3 \}\)/.test(panel), 'et fusionne trois propositions au plus');
-  ok(/suggestionTable\(name\)/.test(panel) && /const suggestionTable = \(\.\.\.args\) => parts\.suggestionTable\(\.\.\.args\);/.test(panel), 'la lecture silencieuse est celle de main-session.js');
+  ok(/suggestionTable\(name\)/.test(panel) && lateBound(panel, 'suggestionTable'), 'la lecture silencieuse est celle de main-session.js');
   ok(/SUGGESTION_READ_TIMEOUT_MS = 8000/.test(panel) && /readWithin\(suggestionTable/.test(panel), 'une table qui ne répond pas en 8 s est laissée de côté');
   ok(/await pause\(\)/.test(panel), 'chaque table rend la main avant son profilage');
   ok(/const others = tiles\.length \? await profileOtherTables\(state, tiles, lang, stale\)/.test(panel) && /adviceTables\.pickTables\(names, working, tiles, referencedTables\(working\)\)/.test(panel), 'les autres tables ne sont regardées que si le rapport a déjà des tuiles (sinon l\'accueil s\'en charge, lot 3B)');
@@ -431,15 +408,12 @@ console.log(`OK versions fautives — ${seen} versions de js/advice-tables.js vu
   ok(/store\.getState\(\)\.workingTable !== epoch/.test(suggestionBody), 'une réponse venue après un changement de table de travail n\'écrit rien');
   ok(/readColumnFormats\(table\)/.test(suggestionBody), 'les types Grist de la table lue sont les siens');
   ok(/Array\.isArray\(known\)/.test(suggestionBody), 'une table que le store connaît déjà n\'est pas relue');
-  same((session.match(/suggestionTables\.clear\(\)/g) || []).length, 2, 'vidée au rechargement des données et au changement de table de travail');
+  same((session.match(/(?<!function )forgetTileTables\(\);/g) || []).length, 2, 'vidée au rechargement des données et au changement de table de travail (forgetTileTables)');
+  ok(/function forgetTileTables\(\) \{\s*tileTablesAsked\.clear\(\);\s*suggestionTables\.clear\(\);/.test(session), 'forgetTileTables vide les demandes des tuiles ET les lectures des suggestions');
   ok(/suggestionTables\.has\(table\) \? await suggestionTables\.get\(table\)/.test(session), 'une tuile qui demande ensuite la même table réutilise ces lignes');
   ok(/Object\.assign\(parts, \{[^}]*suggestionTable/.test(session) || /suggestionTable,/.test(session), 'exportée vers le panneau');
   // Textes et styles.
-  const i18nSource = read('js', 'i18n.js');
-  ['tilePanel.complete.table', 'tilePanel.complete.addAriaTable'].forEach((k) => {
-    const entry = new RegExp(`'${k.replace(/\./g, '\\.')}': \\{ fr: '([^']+)', en: '([^']+)' \\}`).exec(i18nSource);
-    ok(entry && entry[1].indexOf('{table}') !== -1 && entry[2].indexOf('{table}') !== -1, `${k} : fr et en nomment la table`);
-  });
+  assertNamesTable(['tilePanel.complete.table', 'tilePanel.complete.addAriaTable'], ok);
   i18n.setLang('fr');
   same(i18n.t('tilePanel.complete.table', { table: 'Clients' }), 'Dans la table « Clients »');
   i18n.setLang('en');

@@ -154,6 +154,18 @@
   // js/pptx-export.js) et mis en cache dans la MÊME Map (`chartInstances`, marquée
   // `isWordCloudCanvas`) : aucun de ces appelants n'a besoin de savoir qu'il ne s'agit pas d'ECharts
   // pour cette tuile précise.
+  // Ce que la tuile dit quand la bibliothèque du nuage de mots manque, selon l'état de l'extension (js/extensions.js:stateOf), et le bouton qui sort de
+  // l'impasse (règle 17 du guide des apps de GFS, consigne 039) : `inactive` (dans GFS, extension pas ajoutée) = « Ajouter l'extension » qui appelle
+  // `GfsLink.install` (via `GristBI.requestExtension`, comme la carte de type) ; `standalone` (hors GFS) = le même bouton GRISÉ (`aria-disabled`, sa
+  // raison en infobulle), dont le clic explique comment passer à GFS ; `active` (l'extension est donnée mais son fichier n'a pas pu se charger) = la
+  // phrase seule, un bouton « Ajouter » y serait faux. Rend [phrase, bouton?] : le tableau se passe tel quel à `showUnavailable`.
+  function unavailableFor(state) {
+    const onClick = () => { if (GristBI.requestExtension) GristBI.requestExtension('nuage-de-mots', 'wordcloud'); };
+    if (state === 'inactive') return [t('chart.wordCloudNeedsExtension'), { label: t('ext.add'), onClick }];
+    if (state === 'active') return [t('chart.wordCloudNeedsGfs')];
+    return [t('chart.wordCloudNeedsGfs'), { label: t('ext.add'), title: t('ext.pending.standalone'), disabled: true, onClick }];
+  }
+
   function getOrCreateWordCloudCanvas(tileId, el) {
     const existing = chartInstances.get(tileId);
     if (existing && existing.isWordCloudCanvas && !existing.isDisposed()) return existing;
@@ -168,6 +180,11 @@
     let disposed = false;
     let placedWords = [];
     let isSplit = false;
+
+    // La phrase d'indisponibilité, seule ou avec son bouton : les deux formes se retirent ensemble.
+    function removeUnavailable() {
+      el.querySelectorAll('.tile-wordcloud-unavailable, .tile-wordcloud-message').forEach((node) => node.remove());
+    }
 
     function hitAt(evt) {
       const rect = canvas.getBoundingClientRect();
@@ -201,21 +218,43 @@
         drawWordCloud(canvas, placedWords, el.clientWidth || 1, el.clientHeight || 1);
       },
       getDataURL() { return canvas.toDataURL('image/png'); }, // voir js/pdf-export.js/js/pptx-export.js
-      showUnavailable(message) {
+      // `action` (facultatif, règle 17 du guide des apps de GFS, « jamais d'impasse », consigne 039) : { label, title?, disabled?, onClick } = le bouton
+      // sous la phrase. `disabled` (hors GFS) le grise sans le retirer : il reste cliquable, le clic explique comment passer à GFS (`aria-disabled`,
+      // jamais `disabled`, qui retirerait le clic ET le focus) ; sa raison est la phrase de la tuile (`aria-describedby`) et l'infobulle.
+      showUnavailable(message, action) {
         placedWords = [];
         // Le <canvas> (300 x 150 par défaut) poussait le message sous le bas de la tuile : tuile vide, sans explication.
         canvas.style.display = 'none';
-        const old = el.querySelector('.tile-wordcloud-message');
-        if (old) old.remove();
+        removeUnavailable();
         const msg = document.createElement('p');
         msg.className = 'tile-wordcloud-message';
         msg.textContent = message;
-        el.appendChild(msg);
+        if (!action) {
+          el.appendChild(msg);
+          return;
+        }
+        const box = document.createElement('div');
+        box.className = 'tile-wordcloud-unavailable';
+        msg.id = 'wc-msg-' + String(tileId).replace(/[^A-Za-z0-9_-]/g, '_');
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.className = 'btn-secondary tile-wordcloud-action';
+        button.setAttribute('data-export-skip', '');
+        button.textContent = action.label;
+        if (action.title) button.title = action.title;
+        if (action.disabled) button.setAttribute('aria-disabled', 'true');
+        button.setAttribute('aria-describedby', msg.id);
+        button.addEventListener('click', (ev) => {
+          ev.stopPropagation();
+          action.onClick();
+        });
+        box.appendChild(msg);
+        box.appendChild(button);
+        el.appendChild(box);
       },
       render(words, cssWidth, cssHeight, split) {
         canvas.style.display = '';
-        const old = el.querySelector('.tile-wordcloud-message');
-        if (old) old.remove();
+        removeUnavailable();
         placedWords = words;
         isSplit = split;
         drawWordCloud(canvas, words, cssWidth, cssHeight);
@@ -241,8 +280,7 @@
     const mod = await loadD3Cloud();
     if (isStale(tile.id, seq) || instance.isDisposed()) return; // périmé pendant le chargement de la lib
     if (!mod) {
-      const hosted = GristBI.extensions && GristBI.extensions.stateOf('nuage-de-mots') === 'inactive';
-      instance.showUnavailable(t(hosted ? 'chart.wordCloudNeedsExtension' : 'chart.wordCloudNeedsGfs'));
+      instance.showUnavailable(...unavailableFor(GristBI.extensions && GristBI.extensions.stateOf('nuage-de-mots')));
       return;
     }
     const CloudLayout = mod.default || mod.CloudLayout;

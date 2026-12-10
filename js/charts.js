@@ -550,7 +550,7 @@
       // série cliquée (y compris la base invisible) : le gestionnaire générique de clic
       // (getOrCreateChartInstance) fonctionne donc ici SANS aucune adaptation, contrairement au
       // radar ci-dessous.
-      const { base, rise, fall } = waterfallSeries(agg);
+      const { base, rise, fall, below } = waterfallSeries(agg);
       option = {
         color: palette,
         grid: { ...numericGrid, top: 40 },
@@ -571,30 +571,27 @@
         },
         xAxis: { type: 'category', data: agg.map((d) => d.dimension) },
         yAxis: { type: 'value', axisLabel: { formatter: tileFormat.axis } },
-        series: [
-          {
-            name: t('chart.waterfall.base'),
+        // Base invisible, hausse, baisse ; quand le cumul passe sous zéro, la même série existe aussi pour le côté
+        // négatif (ECharts empile chaque signe de son côté de zéro, voir `waterfallSeries`), sous le même nom.
+        series: (() => {
+          const step = (name, color, values, extra) => ({
+            name,
             type: 'bar',
             stack: 'waterfall',
-            itemStyle: { color: 'transparent' },
-            tooltip: { show: false },
-            data: base.map((v, i) => ({ value: v, itemStyle: dim(agg[i].dimension) }))
-          },
-          {
-            name: t('chart.waterfall.increase'),
-            type: 'bar',
-            stack: 'waterfall',
-            itemStyle: { color: CATEGORICAL_PALETTE[2] },
-            data: rise.map((v, i) => ({ value: v, itemStyle: dim(agg[i].dimension) }))
-          },
-          {
-            name: t('chart.waterfall.decrease'),
-            type: 'bar',
-            stack: 'waterfall',
-            itemStyle: { color: CATEGORICAL_PALETTE[7] },
-            data: fall.map((v, i) => ({ value: v, itemStyle: dim(agg[i].dimension) }))
-          }
-        ]
+            itemStyle: { color },
+            ...extra,
+            data: values.map((v, i) => ({ value: v, itemStyle: dim(agg[i].dimension) }))
+          });
+          const hidden = { tooltip: { show: false } };
+          const names = { base: t('chart.waterfall.base'), rise: t('chart.waterfall.increase'), fall: t('chart.waterfall.decrease') };
+          const out = [step(names.base, 'transparent', base, hidden)];
+          if (below) out.push(step(names.base, 'transparent', below.base, hidden));
+          out.push(step(names.rise, CATEGORICAL_PALETTE[2], rise));
+          if (below) out.push(step(names.rise, CATEGORICAL_PALETTE[2], below.rise));
+          out.push(step(names.fall, CATEGORICAL_PALETTE[7], fall));
+          if (below) out.push(step(names.fall, CATEGORICAL_PALETTE[7], below.fall));
+          return out;
+        })()
       };
     } else if (tile.type === 'radar') {
       // Radar à une ou DEUX séries (un ou deux "polygones"). Deux façons d'obtenir ses axes

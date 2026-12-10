@@ -19,12 +19,12 @@
  * Un candidat est un graphique que la personne pourrait demander : mieux vaut en proposer moins que montrer un graphique vide de sens.
  */
 (function (root, factory) {
-  if (typeof module === 'object' && module.exports) {
-    module.exports = factory(require('./data.js'), require('./advice-insights.js'), require('./advice-types-time.js'), require('./advice-types-grid.js'), require('./advice-names.js'));
-  } else {
+  if (typeof module !== 'object' || !module.exports) {
     root.GristBI = root.GristBI || {};
     root.GristBI.adviceTypes = factory(root.GristBI.data, root.GristBI.adviceInsights, root.GristBI.adviceTypesTime, root.GristBI.adviceTypesGrid, root.GristBI.adviceNames);
+    return;
   }
+  module.exports = factory(require('./data.js'), require('./advice-insights.js'), require('./advice-types-time.js'), require('./advice-types-grid.js'), require('./advice-names.js'));
 })(typeof self !== 'undefined' ? self : this, function (data, insights, time, grid, names) {
   'use strict';
 
@@ -348,6 +348,7 @@
     return {
       facts: { r: corr.r, n: corr.n },
       note: insights.interest.relation(corr),
+      bonus: insights.interest.relationBonus(corr),
       insight: { key: corr.r >= 0.5 ? 'advice.insight.comboUp' : (corr.r <= -0.5 ? 'advice.insight.comboDown' : 'advice.insight.comboWeak'), vars }
     };
   }

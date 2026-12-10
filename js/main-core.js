@@ -7,13 +7,16 @@
   const GristBI = global.GristBI || (global.GristBI = {});
   const parts = GristBI.mainParts || (GristBI.mainParts = { S: {} });
   const S = parts.S;
+  // Liaison tardive : une fonction que l'un des fichiers SUIVANTS dépose dans `parts` s'appelle par un relais résolu à l'appel.
+  // `const { f, g } = parts.late('f', 'g')` : chaque fichier de l'interface déclare ainsi, en une fois, ce qu'il emprunte aux suivants.
+  parts.late = (...names) => Object.fromEntries(names.map((name) => [name, (...args) => parts[name](...args)]));
   // Définies dans un fichier chargé plus tard : liaison tardive, résolue à l'appel.
-  const flushPendingSave = (...args) => parts.flushPendingSave(...args);
-  const openBlankReport = (...args) => parts.openBlankReport(...args);
-  const openModelById = (...args) => parts.openModelById(...args);
-  const openReportById = (...args) => parts.openReportById(...args);
-  const refreshTilePanelTexts = (...args) => parts.refreshTilePanelTexts(...args);
-  const render = (...args) => parts.render(...args);
+  const {
+    flushPendingSave, closeAfterFlush, openBlankReport, openModelById, openReportById, refreshTilePanelTexts, render
+  } = parts.late(
+    'flushPendingSave', 'closeAfterFlush', 'openBlankReport', 'openModelById', 'openReportById',
+    'refreshTilePanelTexts', 'render'
+  );
   Object.assign(parts, {
     icon
   });
@@ -44,6 +47,20 @@
   S.gfsLinkReady = Promise.resolve(null);
 
   if (typeof document !== 'undefined' && GristBI.loader) {
+    // Marque blanche (consigne GFS 038) : `Marque.start()` lit `marque=0` dans l'adresse de CE widget, pose `data-marque="blanche"` sur <html>
+    // et RETIRE de la page tout élément `data-sans-marque` (le logo, trois lignes des Crédits). js/marque-blanche.js (chargé dans l'en-tête) a déjà posé
+    // l'attribut et la feuille cache ces éléments : le kit ne fait que les retirer pour de bon, et ne change rien sans le paramètre. Les noms de la suite
+    // (`{nom.gfs}`…) sont ceux du kit une fois `noms.js` chargé : js/marque-blanche.js les remplace par les siens, puis les textes déjà posés sont refaits.
+    // Un échec de chargement (kit/ absent, `file://`) est dit une fois et ne change rien d'autre : la règle de la feuille garde la marque cachée.
+    GristBI.loader.module('kit-marque').then(({ Marque }) => Marque.start()).catch((e) => {
+      console.warn('[GristBI] marque blanche du kit indisponible (kit/ absent ou erreur de chargement)', e);
+    });
+    GristBI.loader.module('kit-noms').then((noms) => {
+      if (GristBI.marque && GristBI.marque.adopt(noms) && GristBI.i18n) GristBI.i18n.applyTranslations();
+    }).catch((e) => {
+      console.warn('[GristBI] noms de la suite du kit indisponibles (kit/ absent ou erreur de chargement)', e);
+    });
+
     GristBI.loader.module('kit-ambiance').then(({ Ambiance }) => Ambiance.start()).catch((e) => {
       console.warn('[GristBI] ambiance de GFS indisponible (kit/ absent ou erreur de chargement)', e);
     });
@@ -52,11 +69,12 @@
     // importe ci-dessus - un module ES est mis en cache par URL, donc les deux `import()` rendent le
     // MÊME singleton `GfsLink` : Grist-BI n'a pas son propre lien avec GFS, contrairement à
     // Publipostage+, jamais un second lien démarré ici), qui câble :
-    //  - `onClose` (006/008) : répond à l'appel « fermer » de GFS. L'autosave de ce widget
+    //  - `onClose` (006/008, 036) : répond à l'appel « fermer » de GFS. L'autosave de ce widget
     //    (scheduleSave/flushPendingSave, plus bas) est TOUJOURS allumée, jamais de brouillon
-    //    distinct - la règle de la 006 se réduit donc systématiquement à son cas du milieu
-    //    (« enregistrement automatique allumé ») : `flushPendingSave()` jusqu'au bout puis `true`,
-    //    sans jamais poser de question.
+    //    distinct - la règle de la 006 se réduit donc à son cas du milieu (« enregistrement
+    //    automatique allumé ») : `closeAfterFlush()` écrit jusqu'au bout puis rend `true`, sans
+    //    poser de question ; seule une écriture que Grist REFUSE encore pose la question
+    //    (Rester / Abandonner, règle 16 point d, consigne 036).
     //  - `onOpen` (007, point 3) : GFS demande d'ouvrir un autre rapport pendant que l'app est déjà
     //    ouverte (double-clic sur un autre fichier, ou « Nouveau ») - `openReportById`/le départ
     //    vierge sont définis plus bas dans ce fichier, mais déjà en portée ici (fonctions
@@ -78,10 +96,7 @@
           if (typeof parts.refreshAppearanceOptions === 'function') parts.refreshAppearanceOptions();
         });
       }
-      GfsLink.onClose(async () => {
-        await flushPendingSave();
-        return true;
-      });
+      GfsLink.onClose(() => closeAfterFlush());
       GfsLink.onOpen(async ({ fichier, type, modele }) => {
         // openReportById/openBlankReport/openModelById (plus bas) appellent déjà flushPendingSave()
         // en premier - pas la peine de le refaire ici.
@@ -183,6 +198,7 @@
   const emptyStateStatusEl = document.getElementById('empty-state-status');
 
   const retryConnectBtn = document.getElementById('retry-connect');
+  const importFileConnectBtn = document.getElementById('import-file-connect');
 
   const addTileForm = document.getElementById('add-tile-form');
 
@@ -452,6 +468,9 @@
   const tileJoinEl = document.getElementById('tile-join');
   const tileJoinListEl = document.getElementById('tile-join-list');
   const tileJoinDoneEl = document.getElementById('tile-join-done');
+  const tileCountEl = document.getElementById('tile-count');
+  const tileCountListEl = document.getElementById('tile-count-list');
+  const tileCountDoneEl = document.getElementById('tile-count-done');
   const tilePagesEl = document.getElementById('tile-pages');
   const tilePagesListEl = document.getElementById('tile-pages-list');
   const tilePagesLiveEl = document.getElementById('tile-pages-live');
@@ -604,6 +623,8 @@
 
   const sharedReadOnlyWarning = document.getElementById('shared-readonly-warning');
 
+  const saveErrorWarning = document.getElementById('save-error-warning');
+
   const settingsBtn = document.getElementById('open-settings');
 
   const settingsModal = document.getElementById('settings-modal');
@@ -730,14 +751,15 @@
     pbixImportStatusEl, pivotHeatCheckbox, pivotHeatField, radarAxesContainer, radarAxesField,
     radarCompareAverageCheckbox, radarCompareAverageField, radarEntityColumnField, radarEntityColumnSelect,
     radarEntityValueField, radarEntityValueSelect, radarModeField, radarModeSelect, refLineField, refLineSelect,
-    refValueField, refValueInput, renderTimeEl, retryConnectBtn, rowCountEl, saveBookmarkBtn, seriesField,
-    seriesLabel, seriesSelect, settingsBtn, settingsCloseBtn, settingsModal, sharedReadOnlyWarning, showPctCheckbox,
+    refValueField, refValueInput, renderTimeEl, retryConnectBtn, importFileConnectBtn, rowCountEl, saveBookmarkBtn, seriesField,
+    seriesLabel, seriesSelect, settingsBtn, settingsCloseBtn, settingsModal, saveErrorWarning, sharedReadOnlyWarning, showPctCheckbox,
     showPctField, smallMultiplesCheckbox, smallMultiplesField, sortField, sortSelect, sparklineCheckbox,
     sparklineField, stackField, stackPercentCheckbox, stackPercentField, stackedCheckbox, startColumnField,
     startColumnSelect, store, styleOptionsEl, submitTileBtn, suggestDateHierarchyBtn, tableSelectInput,
     targetAggField, targetAggSelect, targetColumnField, targetColumnSelect, targetDirField, targetDirSelect, targetField, targetInput, goodPctLabel, warnPctLabel, thresholdsField, tileAdviceEl, tileColumnsField, tileCompleteEl, tileCompleteListEl, tileCompleteLiveEl,
     tileColumnEl, columnPickEl, columnTableField, columnTablesEl, columnTableNoteEl, columnProfileEl, columnUsedEl, columnEmptyEl, columnListEl, columnLiveEl,
     tileJoinEl, tileJoinListEl, tileJoinDoneEl,
+    tileCountEl, tileCountListEl, tileCountDoneEl,
     tilePagesEl, tilePagesListEl, tilePagesLiveEl,
     tileColumnsList, tilePanel, tilePanelCloseBtn, tilePanelTitle, tilePreviewEl, tilePreviewEmptyEl, tileTextField,
     tileTextInput, tileTitleInput, tileTypeSelect, tilesContainer, trendDimensionSelect, trendField, typeGridEl,

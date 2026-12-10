@@ -12,12 +12,10 @@
  * colonne que son nom désigne comme une cible existe à côté d'une vraie mesure du même ordre de grandeur.
  */
 (function (root, factory) {
-  if (typeof module === 'object' && module.exports) {
-    module.exports = factory(require('./data.js'), require('./advice-insights.js'), require('./advice-names.js'));
-  } else {
-    root.GristBI = root.GristBI || {};
-    root.GristBI.adviceTypesGrid = factory(root.GristBI.data, root.GristBI.adviceInsights, root.GristBI.adviceNames);
-  }
+  const inNode = typeof module === 'object' && module.exports;
+  const ns = inNode ? null : (root.GristBI = root.GristBI || {});
+  const api = inNode ? factory(require('./data.js'), require('./advice-insights.js'), require('./advice-names.js')) : factory(root.GristBI.data, root.GristBI.adviceInsights, root.GristBI.adviceNames);
+  if (inNode) module.exports = api; else ns.adviceTypesGrid = api;
 })(typeof self !== 'undefined' ? self : this, function (data, insights, names) {
   'use strict';
 
@@ -221,7 +219,9 @@
           : { key: 'tileTitle.sunburst', vars: { measure: m.column, levels }, fallback: `${m.column} : ${levels}` };
         return [core.candidate({
           type: 'sunburst',
-          score: 6,
+          // Une vraie hiérarchie (chaque sous-valeur sous UN seul parent) est la structure de la table : au niveau du camembert et du Pareto, un cran
+          // sous la progression (qui a un objectif). 6 la laissait au rang 5 derrière un anneau de ses propres parts, qu'elle contient déjà.
+          score: 7.5,
           dims: [parent.id, child.id],
           measures: [m.column],
           tileData: { type: 'sunburst', dimension: parent.id, drillDimensions: [child.id], measure: m.column, aggFn: m.aggFn,

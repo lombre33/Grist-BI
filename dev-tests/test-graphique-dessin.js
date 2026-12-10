@@ -18,38 +18,7 @@ const { pathToFileURL } = require('url');
 const DOSSIER = path.join(__dirname, '..', 'js', 'graphique');
 const charger = (nom) => import(pathToFileURL(path.join(DOSSIER, nom)).href);
 
-// --- Un faux ECharts : il note, il ne dessine pas ----------------------------------------------------------------------------------
-function fauxElement() {
-  return { canvases: [{ width: 640, height: 400 }, { width: 640, height: 400 }], querySelectorAll(sel) { return sel === 'canvas' ? this.canvases : []; } };
-}
-function fauxEcharts(options = {}) {
-  const journal = { inits: [], instances: [], rendus: [] };
-  const echarts = {
-    journal,
-    init(element, theme, opts) {
-      if (options.initEchoue) throw new Error('init refusé');
-      if (element.instance) throw new Error('instance déjà initialisée sur cet élément');
-      const i = {
-        element, opts, option: null, options: [], disposes: 0, clears: 0, resizes: 0, handlers: {}, largeur: (opts && opts.width) || 500, hauteur: (opts && opts.height) || 300,
-        setOption(o, sans) { if (options.setOptionEchoue) throw new Error('setOption refusé'); this.option = o; this.options.push([o, sans]); },
-        clear() { this.clears += 1; this.option = null; },
-        dispose() { this.disposes += 1; element.instance = null; },
-        on(nom, f) { this.handlers[nom] = f; },
-        off(nom) { delete this.handlers[nom]; },
-        resize() { this.resizes += 1; },
-        getWidth() { return this.largeur; },
-        getHeight() { return this.hauteur; },
-        getDataURL(o) { this.dernierGetDataURL = o; return 'data:image/png;base64,ECRAN'; },
-        renderToCanvas(o) { const toile = { width: 100, height: 100, options: o, toDataURL: (type) => `data:${type};base64,TOILE` }; journal.rendus.push(toile); return toile; },
-      };
-      element.instance = i;
-      journal.inits.push(i);
-      journal.instances.push(i);
-      return i;
-    },
-  };
-  return echarts;
-}
+const { fauxElement, fauxEcharts } = require('./lib/graphique-faux');
 
 const LIGNES = [
   { Region: 'Nord', Mois: 'Jan', Annee: 2023, Produit: 'A', Montant: 100, Date: '2023-01-15' },
@@ -100,6 +69,8 @@ const barres = (extra = {}) => ({ type: 'bar', dimension: 'Region', measure: 'Mo
       null, {}, { decimals: 2 }, { decimals: 1, maxDecimals: 3 }, { maxDecimals: 4 }, { numMode: 'currency', currency: 'USD' }, { numMode: 'currency' }, { numMode: 'currency', currency: 'EUR', decimals: 0 },
       { numMode: 'percent' }, { numMode: 'percent', decimals: 1 }, { numMode: 'scientific' }, { numMode: 'scientific', decimals: 2 }, { decimals: 2, numSign: 'parens' }, { numMode: 'decimal' },
     ];
+    // Des échelles d'entiers (années, 0-100, bornes à quatre chiffres, négatives), tout juste au seuil, à décimales, trop larges, avec des bornes absentes ou en texte.
+    const ECHELLES = [[1990, 2010], [0, 100], [-50, 50], [0, 9999], [0, 10000], [0.5, 12], [0, 1234.5], [100000, 200000], [null, 5], ['3', '40'], [2010, 2010]];
     let compares = 0;
     for (const langue of ['fr', 'en']) {
       for (const reglage of reglages) {
@@ -113,6 +84,17 @@ const barres = (extra = {}) => ({ type: 'bar', dimension: 'Region', measure: 'Mo
             for (const nom of ['format', 'axis', 'percent']) {
               assert.strictEqual(obtenu[nom](v), nom === 'format' && v === 12n ? attendu[nom](v) : attendu[nom](v), `${nom}(${String(v)}) ${langue} ${JSON.stringify(reglage)} ${JSON.stringify(f)}`);
               compares += 1;
+            }
+          }
+          // Les libellés d'une échelle de classes (histogramme) : mêmes règles que `forScale` de js/format.js (entiers de moins de 5 chiffres en toutes lettres, jamais « 2 010 »).
+          for (const [bas, haut] of ECHELLES) {
+            const a = attendu.forScale(bas, haut);
+            const o = obtenu.forScale(bas, haut);
+            for (const v of valeurs) {
+              for (const nom of ['format', 'axis']) {
+                assert.strictEqual(o[nom](v), a[nom](v), `forScale(${bas}, ${haut}).${nom}(${String(v)}) ${langue} ${JSON.stringify(reglage)} ${JSON.stringify(f)}`);
+                compares += 1;
+              }
             }
           }
         }
@@ -271,7 +253,7 @@ const barres = (extra = {}) => ({ type: 'bar', dimension: 'Region', measure: 'Mo
     assert.strictEqual(refus({ v: 3, type: 'bar' }).raison, 'invalide');
     assert.strictEqual(refus({ v: 3, type: 'bar' }).detail, 'version');
     assert.strictEqual(refus(barres({ aggFn: 'median' })).raison, 'invalide', 'agrégat inconnu : jamais lu comme une somme');
-    assert.deepStrictEqual(refus({ type: 'waterfall', dimension: 'Region', measure: 'Montant', aggFn: 'sum' }), { ok: false, raison: 'dessin', detail: 'forme', forme: 'waterfall' }, 'forme pas encore dessinée');
+    assert.deepStrictEqual(refus({ type: 'treemap', dimension: 'Region', measure: 'Montant', aggFn: 'sum' }), { ok: false, raison: 'dessin', detail: 'forme', forme: 'treemap' }, 'forme pas encore dessinée');
     assert.strictEqual(refus({ type: 'hologramme' }).raison, 'dessin', 'forme inconnue');
     assert.deepStrictEqual(refus(barres({ measureMode: 'ytd' })), { ok: false, raison: 'dessin', detail: 'reglage', champ: 'measureMode' }, 'ce qui change le sens n\'est pas dessiné de travers');
     assert.strictEqual(refus(barres({ stacked: true, stackPercent: true })).champ, 'stackPercent');
@@ -322,7 +304,7 @@ const barres = (extra = {}) => ({ type: 'bar', dimension: 'Region', measure: 'Mo
   {
     const echarts = fauxEcharts();
     const g = m.creerGraphique({ echarts, langue: 'fr', theme: { texte: '#ffffff', texteDiscret: '#aaaaaa', fond: '#000000', grille: '#333333' } });
-    assert.deepStrictEqual(g.formes, ['bar', 'line', 'pie']);
+    assert.deepStrictEqual(g.formes, ['bar', 'line', 'pie', 'scatter', 'combo', 'funnel', 'waterfall', 'histogram', 'radar']);
     const element = fauxElement();
     const toiles = element.canvases.slice();
     const r = g.image(barres(), source(), { largeur: 480, hauteur: 300, ratio: 3, element });
@@ -410,12 +392,12 @@ const barres = (extra = {}) => ({ type: 'bar', dimension: 'Region', measure: 'Mo
     vue.mettre({ langue: 'en' });
     assert.strictEqual(instance.options.length, apres + 3);
     // Un refus efface le dessin.
-    const cascade = { type: 'waterfall' };
-    const refuse = vue.mettre({ definition: cascade });
+    const nonDessinee = { type: 'treemap' };
+    const refuse = vue.mettre({ definition: nonDessinee });
     assert.strictEqual(refuse.raison, 'dessin');
     assert.strictEqual(instance.clears, 1);
     assert.strictEqual(instance.option, null, 'jamais un ancien dessin sous un refus');
-    assert.strictEqual(vue.mettre({ definition: cascade }).raison, 'dessin', 'le même refus se répète sans effacer de nouveau');
+    assert.strictEqual(vue.mettre({ definition: nonDessinee }).raison, 'dessin', 'le même refus se répète sans effacer de nouveau');
     assert.strictEqual(instance.clears, 1);
     assert.strictEqual(vue.mettre({ definition: barres() }).ok, true);
     assert.ok(instance.option, 'redessiné après un refus');
@@ -504,7 +486,8 @@ const barres = (extra = {}) => ({ type: 'bar', dimension: 'Region', measure: 'Mo
     assert.strictEqual(office(barres(), { lignes: beaucoup }).modele.categories.length, 3000);
     // Sans équivalent Office : image seule ; pas encore dessiné : dessin ; refus du plan sinon.
     for (const forme of ['treemap', 'sunburst', 'sankey', 'calendar', 'gantt', 'wordcloud', 'kpi', 'gauge', 'progress', 'pivot', 'heatmap', 'table', 'text', 'box']) assert.deepStrictEqual(office({ type: forme }), { ok: false, raison: 'image-seule' }, forme);
-    for (const forme of ['waterfall', 'funnel', 'scatter', 'radar', 'combo', 'histogram']) assert.strictEqual(office({ type: forme }).raison, 'dessin', forme);
+    // Une forme inconnue n'est pas une forme sans équivalent : le refus reste « dessin » ; toutes les formes de Grist BI sont désormais soit dessinées, soit sans équivalent Office.
+    assert.strictEqual(office({ type: 'hologramme' }).raison, 'dessin');
     assert.strictEqual(office(barres(), source([])).raison, 'vide');
     assert.strictEqual(office(barres({ dimension: 'Zzz' })).raison, 'colonne');
     assert.strictEqual(office({ v: 1, type: 'bar' }).raison, 'v1');

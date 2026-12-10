@@ -13,30 +13,19 @@
  *  - des fautes volontaires dans `js/grist-api.js` : chacune doit être vue par au moins un des scénarios ci-dessus.
  */
 'use strict';
-const assert = require('assert');
-const vm = require('vm');
-const { read, readMain } = require('./lib/helpers.js');
+const { read, readApi, readMain } = require('./lib/helpers.js');
+const { lateBound, assert, vm, memoryTables, loadApiInVm, COLUMN_DEFAULTS: defaults } = require('./lib/shared.js');
 const data = require('../js/data.js');
 const i18n = require('../js/i18n.js');
 
 const NOW = '2026-12-01T09:00:00.000Z';
-const defaults = { Int: 0, Text: '' };
 
 // Un faux `grist.docApi` : des tables en mémoire, qui refusent une colonne inconnue (AddRecord/UpdateRecord) et dont AddColumn remplit les lignes qui existent avec la valeur
 // par défaut du type (0 pour un entier, comme Grist). `refuseAddColumn` : l'AddColumn est refusé (pas le droit de modifier la structure du document).
 function makeDoc({ comments, config, refuseAddColumn } = {}) {
-  const tables = {};
   const types = {};
+  const { tables, addTable } = memoryTables(types);
   const actions = [];
-  const addTable = (name, cols, rows) => {
-    tables[name] = { id: [] };
-    types[name] = {};
-    cols.forEach((c) => { tables[name][c.id] = []; types[name][c.id] = c.type; });
-    (rows || []).forEach((row) => {
-      tables[name].id.push(tables[name].id.length + 1);
-      cols.forEach((c) => tables[name][c.id].push(row[c.id] !== undefined ? row[c.id] : defaults[c.type]));
-    });
-  };
   if (comments) addTable('BI_Dashboard_Comments', comments.cols, comments.rows);
   if (config) addTable('BI_Dashboard_Config', [{ id: 'TableId', type: 'Text' }, { id: 'ConfigJSON', type: 'Text' }, { id: 'Name', type: 'Text' }, { id: 'ReportType', type: 'Text' }, { id: 'ModifiedAt', type: 'Int' }, { id: 'ModifiedBy', type: 'Text' }], config.rows);
   const grist = { docApi: {
@@ -82,15 +71,7 @@ function makeDoc({ comments, config, refuseAddColumn } = {}) {
 }
 
 // Le vrai `js/grist-api.js` (ou une version fautive de son texte) dans un contexte vm branché sur ce faux document.
-function loadApi(doc, source) {
-  const sandbox = { console: { error() {}, log() {}, warn() {} }, setTimeout: (fn) => { fn(); return 0; } };
-  sandbox.window = sandbox;
-  sandbox.GristBI = { data, i18n, state: require('../js/state.js') };
-  vm.runInNewContext(read('js', 'config-names.js'), sandbox);
-  sandbox.grist = doc.grist;
-  vm.runInNewContext(source || read('js', 'grist-api.js'), sandbox);
-  return sandbox.GristBI.api;
-}
+const loadApi = (doc, source) => loadApiInVm({ grist: doc.grist, source });
 
 const COMMENT_COLS_BEFORE = [
   { id: 'TableId', type: 'Text' }, { id: 'TileId', type: 'Text' }, { id: 'Author', type: 'Text' }, { id: 'Text', type: 'Text' }, { id: 'CreatedAt', type: 'Text' }
@@ -246,12 +227,12 @@ function loadCommentReportId(source, state) {
     const main = readMain();
     const dialogs = read('js', 'main-dialogs.js');
     const session = read('js', 'main-session.js');
-    const api = read('js', 'grist-api.js');
+    const api = readApi();
     assert.ok(/const reportId = await commentReportId\(\);\s*const comment = await GristBI\.api\.addComment\([^)]*reportId\)/.test(dialogs), 'le formulaire attend le numéro du rapport AVANT d\'écrire le commentaire, et le passe');
     assert.ok(/if \(!reportId && GristBI\.api\.commentsCarryReportId\(\)\) showNotice\(t\('comments\.noReport'\)\)/.test(dialogs), 'un rapport sans ligne est dit à la personne (seulement si la colonne existe : sinon il n\'y a rien à dire)');
     assert.ok(/async function commentReportId\(\) \{\s*await flushPendingSave\(\);/.test(session), 'commentReportId écrit la sauvegarde en attente avant de lire le numéro');
-    assert.ok(/commentReportId, switchTable/.test(session) && /parts\.commentReportId/.test(dialogs), 'commentReportId est partagée par parts, résolue à l\'appel');
-    assert.ok(/reportRowId, commentsCarryReportId/.test(api), 'reportRowId et commentsCarryReportId sont exposées');
+    assert.ok(/commentReportId, switchTable/.test(session) && lateBound(dialogs, 'commentReportId'), 'commentReportId est partagée par parts, résolue à l\'appel');
+    assert.ok(/GristBI\.api = \{[^}]*\breportRowId\b/.test(api) && /Object\.assign\(GristBI\.api, \{[^}]*\bcommentsCarryReportId\b/.test(api), 'reportRowId (cœur) et commentsCarryReportId (commentaires) sont exposées');
     // ReportId n'est écrite qu'à un seul endroit, gardée par l'existence de la colonne.
     const writes = api.replace(/\/\/[^\n]*/g, '').match(/ReportId/g) || [];
     assert.ok(/if \(_commentsHaveReportId && Number\.isInteger\(reportId\) && reportId > 0\) fields\.ReportId = reportId;/.test(api), 'l\'écriture de ReportId est gardée par l\'existence de la colonne et par un numéro valide');
@@ -269,7 +250,7 @@ function loadCommentReportId(source, state) {
 
   // --- 4. fautes volontaires ----------------------------------------------------------------------------------------------------------------------------
   {
-    const source = read('js', 'grist-api.js');
+    const source = readApi();
     const mutate = (from, to) => { assert.ok(source.includes(from), `à remplacer : ${from}`); return source.split(from).join(to); };
     const faults = {
       'ReportId absente des colonnes': mutate("{ id: 'ReportId', type: 'Int' }", "{ id: 'Unused', type: 'Int' }"),

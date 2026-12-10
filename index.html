@@ -13,6 +13,9 @@
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-eval' 'wasm-unsafe-eval' 'sha256-32b09qgfkzdc6GLAfiouEFY+XmfAMUxoerF0iSh3O/w=' https:; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https: blob: data:; object-src 'none'; base-uri 'none'; form-action 'none'" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
 <title>Grist BI Dashboard (POC)</title>
+<!-- Marque blanche (js/marque-blanche.js, consigne GFS 038) : quand l'adresse du widget porte `marque=0`, pose `data-marque="blanche"` sur <html> AVANT le premier dessin (la feuille cache
+     alors tout élément `data-sans-marque`) et donne à js/i18n.js les noms de la suite. Sans le paramètre, il ne fait rien de visible. Aucune dépendance. -->
+<script src="js/marque-blanche.js"></script>
 <!-- Apparence (js/appearance.js) : le thème et les couleurs CHOISIS par la personne (Réglages > Apparence de l'interface) sont posés sur <html> (`data-theme`, `data-palette`) AVANT le premier dessin, sinon la
      page s'afficherait dans l'autre apparence puis basculerait. Aucune dépendance : seul fichier chargé ici. -->
 <script src="js/appearance.js"></script>
@@ -101,7 +104,7 @@
       <!-- Logo Grist Factory : avatar fourni par Antoine (2026-09-29), redimensionné/compressé en local
            (img/grist-factory-logo.jpg, 60×60, ~1,3 Ko) — repère de marque discret, jamais un asset à
            recréer ou deviner (cadrage identité §1). Placé en bout de barre, comme sur Publipostage+. -->
-      <img src="img/grist-factory-logo.jpg" alt="Grist Factory" width="18" height="18" class="brand-logo" />
+      <img src="img/grist-factory-logo.jpg" alt="Grist Factory" width="18" height="18" class="brand-logo" data-sans-marque />
     </header>
 
     <!-- Filtres actifs : croisés (clic sur une tuile) et avancés (menu Filtre), une pastille chacun,
@@ -255,12 +258,9 @@
   </div>
 
   <div id="export-popover" class="popover popover-menu" role="menu" data-i18n-aria="export.menu.aria" aria-label="Exporter" hidden>
-    <!-- Les trois exports sont ouverts (18/11/2026) : Excel (js/export.js, une feuille par page), PDF et PPTX (js/snapshot.js : la page est photographiée
-         telle qu'elle est dessinée). -->
-    <!-- Export Excel grisé pour l'alpha (19/11/2026, demande d'Antoine : « on garde export Excel pour la bêta »). Le bouton est grisé, jamais retiré : la mention
-         « bientôt disponible » dit pourquoi. Tout le code de l'export est conservé (js/export.js) ; js/main-render.js:EXCEL_EXPORT_AVAILABLE le rouvre (et ne le
-         laisse jamais se rouvrir à la connexion d'une table). PDF et PPTX restent ouverts. -->
-    <button id="export-excel" type="button" class="menu-item" role="menuitem" data-close-popover disabled aria-disabled="true"><span data-i18n="bookmarks.exportExcel">Exporter en Excel</span> <span class="menu-item-soon" data-i18n="export.soon">bientôt disponible</span></button>
+    <!-- Les trois exports sont ouverts : Excel (js/export.js, par onglet un tableau de bord en images posées comme à l'écran + une feuille de données en tableaux Excel
+         nommés ; grisé pendant l'alpha, rouvert pour la bêta le 10/12/2026), PDF et PPTX (js/snapshot.js : la page est photographiée telle qu'elle est dessinée). -->
+    <button id="export-excel" type="button" class="menu-item" role="menuitem" data-close-popover data-i18n="bookmarks.exportExcel">Exporter en Excel</button>
     <button id="export-pdf" type="button" class="menu-item" role="menuitem" data-close-popover data-i18n="bookmarks.exportPdf">Exporter en PDF</button>
     <button id="export-pptx" type="button" class="menu-item" role="menuitem" data-close-popover data-i18n="bookmarks.exportPptx">Exporter en PPTX</button>
   </div>
@@ -345,10 +345,10 @@
           <div class="settings-subsection">
             <p class="style-extra-title" id="settings-palette-title" data-i18n="appearance.palette.title">Couleurs</p>
             <div class="settings-radio-row" role="radiogroup" aria-labelledby="settings-palette-title">
-              <label><input type="radio" name="settings-palette" value="factory"><span data-i18n="appearance.palette.factory">Grist Factory</span></label>
+              <label><input type="radio" name="settings-palette" value="factory"><span data-i18n="appearance.palette.factory">{nom.marque}</span></label>
               <label><input type="radio" name="settings-palette" value="grist"><span data-i18n="appearance.palette.grist">Grist</span></label>
             </div>
-            <p class="settings-hint" data-i18n="appearance.palette.hint">« Grist Factory » garde nos couleurs. « Grist » suit votre instance de Grist au plus près : ses gris, son vert, l’angle de ses boutons et sa police.</p>
+            <p class="settings-hint" data-i18n="appearance.palette.hint">« {nom.marque} » garde nos couleurs. « Grist » suit votre instance de Grist au plus près : ses gris, son vert, l’angle de ses boutons et sa police.</p>
             <p class="settings-hint" id="settings-palette-lock" role="status" hidden></p>
           </div>
         </div>
@@ -367,14 +367,14 @@
         <div class="settings-subsection">
           <h4 data-i18n="settings.credits.title">Crédits</h4>
           <dl class="settings-credits-list">
-            <dt data-i18n="settings.credits.author">Auteur</dt>
-            <dd>Grist Factory</dd>
-            <dt data-i18n="settings.credits.website">Site</dt>
-            <dd><a href="https://grist-factory.fr" target="_blank" rel="noopener noreferrer">grist-factory.fr</a></dd>
+            <dt data-i18n="settings.credits.author" data-sans-marque>Auteur</dt>
+            <dd data-sans-marque>Grist Factory</dd>
+            <dt data-i18n="settings.credits.website" data-sans-marque>Site</dt>
+            <dd data-sans-marque><a href="https://grist-factory.fr" target="_blank" rel="noopener noreferrer">grist-factory.fr</a></dd>
             <dt data-i18n="settings.credits.license">Licence</dt>
             <dd><a href="https://github.com/lombre33/Grist-BI/blob/main/LICENSE" target="_blank" rel="noopener noreferrer">GNU GPL v3.0</a></dd>
-            <dt data-i18n="settings.credits.bio">Bio</dt>
-            <dd data-i18n="settings.credits.bioText">Grist Factory conçoit des widgets libres pour Grist. Dashboard BI en est un : croiser vos
+            <dt data-i18n="settings.credits.bio" data-sans-marque>Bio</dt>
+            <dd data-i18n="settings.credits.bioText" data-sans-marque>{nom.marque} conçoit des widgets libres pour Grist. Dashboard BI en est un : croiser vos
               données Grist dans des tableaux de bord multi-tuiles avec cross-filtering et drill-down,
               directement dans Grist.</dd>
           </dl>
@@ -406,7 +406,7 @@
             <span data-i18n="keywords.source.pdf">Le PDF joint à la ligne</span>
           </label>
           <p id="keywords-pdf-needs" class="keywords-needs" hidden>
-            <span data-i18n="keywords.needsGfs.note">Demande l’extension « Mots-clés des PDF » de Grist Factory Suite.</span>
+            <span data-i18n="keywords.needsGfs.note">Demande l’extension « Mots-clés des PDF » de {nom.suite}.</span>
             <button id="keywords-pdf-add" type="button" class="link-btn" data-i18n="keywords.needsGfs.add">Ajouter l’extension</button>
           </p>
           <label class="keywords-radio" for="keywords-kind-text">
@@ -567,6 +567,12 @@
     modifications. Demandez l'accès en écriture à son propriétaire, ou travaillez sur une copie.</span>
   </p>
 
+  <!-- Consigne GFS 036 (règle 16, toujours enregistré) : affiché tant que Grist refuse une écriture que l'app réessaie — voir js/main-session.js (saveQueue.onState). -->
+  <p id="save-error-warning" class="warning-banner" role="status" hidden>
+    <svg class="icon icon-warning" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M8 2.2l6.5 11.6H1.5L8 2.2Z"/><path d="M8 6.6v3.2"/><path d="M8 11.9v.01"/></svg>
+    <span data-i18n="save.error.banner">Non enregistré : Grist n'a pas accepté vos dernières modifications. L'application réessaie ; tant que cette page reste ouverte, rien n'est perdu.</span>
+  </p>
+
   <div class="workspace" id="workspace">
   <main class="workspace-main" id="workspace-main">
   <!-- Zone d'agrandissement (retours d'Antoine du 18/11/2026, point 8) : les tuiles agrandies (bouton
@@ -609,6 +615,7 @@
     l'évolution par rapport à la période précédente.</span>
     <span id="empty-state-status" role="status" hidden></span>
     <button id="retry-connect" type="button" class="btn-secondary" data-i18n="status.retry" hidden>Réessayer</button>
+    <button id="import-file-connect" type="button" class="btn-secondary" data-i18n="status.importFile" hidden>Importer un fichier…</button>
     <span id="empty-state-readhint" class="read-only" data-i18n="emptyState.readHint">Ce tableau de bord est vide. Cliquez sur « Modifier » pour ajouter une visualisation.</span>
   </p>
   <button id="welcome-add" type="button" class="btn-primary edit-only" data-i18n="tilePanel.welcomeAdd" hidden>Ajouter une visualisation</button>
@@ -636,6 +643,14 @@
         <p id="tile-join-lead" class="tile-complete-lead" data-i18n="tilePanel.join.lead">Des colonnes de cette table ne contiennent que des numéros de ligne d'une autre table. La relier donne accès à son contenu.</p>
         <ul id="tile-join-list" class="tile-complete-list"></ul>
         <p id="tile-join-done" class="tile-join-done" role="status" aria-live="polite"></p>
+      </section>
+      <!-- « Compter les lignes liées » : d'autres lignes visent celles de cette table (une Référence ou une liste) ; leur nombre peut devenir une colonne
+           (js/advice-join.js, rempli par js/main-suggest.js:renderJoin avec « Analyser par nom plutôt que par numéro » ; masqué tant qu'il n'y a rien à proposer). -->
+      <section id="tile-count" class="tile-complete tile-join tile-count" aria-labelledby="tile-count-title" hidden>
+        <h3 id="tile-count-title" class="tile-complete-title" data-i18n="tilePanel.count.title">Compter les lignes liées</h3>
+        <p id="tile-count-lead" class="tile-complete-lead" data-i18n="tilePanel.count.lead">D'autres lignes renvoient à celles de cette table, ou leur liste les désigne : leur nombre peut devenir une colonne.</p>
+        <ul id="tile-count-list" class="tile-complete-list"></ul>
+        <p id="tile-count-done" class="tile-join-done" role="status" aria-live="polite"></p>
       </section>
       <!-- « Pour compléter ce tableau de bord » : les suggestions que les tuiles posées ne couvrent pas encore (js/advice-complete.js, rempli par
            js/main-panel.js:renderCompletion ; masqué tant qu'il n'y a ni tuile ni suggestion). -->
@@ -1105,9 +1120,15 @@
 
   <script src="js/safe-html.js"></script>
   <script src="js/loader.js"></script>
+  <script src="js/i18n-strings-app.js"></script>
+  <script src="js/i18n-strings-panels.js"></script>
+  <script src="js/i18n-strings-advice.js"></script>
   <script src="js/i18n.js"></script>
   <script src="js/data.js"></script>
   <script src="js/data-tiles.js"></script>
+  <script src="js/data-cards.js"></script>
+  <script src="js/data-export.js"></script>
+  <script src="js/data-joins.js"></script>
   <script src="js/extensions.js"></script>
   <script src="js/format.js"></script>
   <script src="js/styles.js"></script>
@@ -1119,7 +1140,9 @@
   <script src="js/advice-types-time.js"></script>
   <script src="js/advice-types-grid.js"></script>
   <script src="js/advice-types.js"></script>
+  <script src="js/advice-profile.js"></script>
   <script src="js/advice.js"></script>
+  <script src="js/advice-tile.js"></script>
   <script src="js/advice-complete.js"></script>
   <script src="js/advice-tables.js"></script>
   <script src="js/advice-column.js"></script>
@@ -1155,16 +1178,21 @@
   <script src="js/widget-sections.js"></script>
   <script src="js/config-names.js"></script>
   <script src="js/grist-api.js"></script>
+  <script src="js/grist-api-comments.js"></script>
+  <script src="js/grist-api-host.js"></script>
   <script src="js/duckdb-engine.js"></script>
   <script src="js/appbar.js"></script>
   <script src="js/dialogs.js"></script>
-  <script src="js/main-core.js"></script>
+  <script src="js/save-queue.js"></script>
+<script src="js/main-core.js"></script>
   <script src="js/main-fields.js"></script>
   <script src="js/main-form.js"></script>
   <script src="js/main-panel.js"></script>
+  <script src="js/main-suggest.js"></script>
   <script src="js/main-filters.js"></script>
   <script src="js/main-dialogs.js"></script>
   <script src="js/main-render.js"></script>
+  <script src="js/main-tables.js"></script>
   <script src="js/main-session.js"></script>
   <script src="js/main.js"></script>
   <script type="module" src="js/relais-securite.js"></script>

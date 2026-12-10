@@ -1882,6 +1882,42 @@ const SAMPLE_TIME_SERIES = [
   assert.deepStrictEqual(fall, [0, 4, 0, 0]);
   console.log('OK data.waterfallSeries (cumul correct, hausse/baisse/zéro décomposés, ordre préservé)');
 }
+// Un cumul qui passe SOUS zéro (bug réel n°70) : ECharts empile les valeurs positives au-dessus de zéro et les
+// négatives en dessous, chacune de son côté ; une baisse sous zéro se dessinait donc AU-DESSUS (base négative +
+// baisse positive : deux piles opposées). Chaque marche est répartie des deux côtés ; tant que le cumul reste
+// positif `below` vaut null et les trois séries du dessus sont celles d'avant.
+{
+  const etapes = (valeurs) => valeurs.map((value, i) => ({ dimension: `e${i}`, value }));
+  assert.strictEqual(data.waterfallSeries(etapes([100, -30, -20, 5])).below, null, 'cumul toujours positif : aucun côté bas');
+  const a = data.waterfallSeries(etapes([10, -25, -5, 30])); // cumul 10, -15, -20, 10
+  assert.deepStrictEqual([a.base, a.rise, a.fall], [[0, 0, 0, 0], [10, 0, 0, 10], [0, 10, 0, 0]]);
+  assert.deepStrictEqual([a.below.base, a.below.rise, a.below.fall], [[0, 0, -15, 0], [0, 0, 0, -20], [0, -15, -5, 0]]);
+  // Pour chaque marche, ce qui est visible couvre exactement [cumul avant ; cumul après], des deux côtés de zéro.
+  for (const valeurs of [[10, -25, -5, 30], [-5, -5, 20], [0, 0, 7], [3, -3, -3, 3, 8], [1.5, 2.25, -0.75], [-10], [4, -9, 5]]) {
+    const r = data.waterfallSeries(etapes(valeurs));
+    let cumul = 0;
+    valeurs.forEach((v, i) => {
+      const bas = Math.min(cumul, cumul + v);
+      const haut = Math.max(cumul, cumul + v);
+      const visibleHaut = r.rise[i] + r.fall[i];
+      const visibleBas = r.below ? r.below.rise[i] + r.below.fall[i] : 0;
+      const ou = `marche ${i} de ${JSON.stringify(valeurs)}`;
+      if (visibleHaut > 0) {
+        assert.ok(Math.abs(r.base[i] - Math.max(0, bas)) < 1e-9, `${ou} : bas du côté positif`);
+        assert.ok(Math.abs(r.base[i] + visibleHaut - Math.max(0, haut)) < 1e-9, `${ou} : haut du côté positif`);
+      } else assert.ok(haut <= 1e-9, `${ou} : rien au-dessus de zéro alors que la marche y monte`);
+      if (visibleBas < 0) {
+        assert.ok(Math.abs(r.below.base[i] - Math.min(0, haut)) < 1e-9, `${ou} : haut du côté négatif`);
+        assert.ok(Math.abs(r.below.base[i] + visibleBas - Math.min(0, bas)) < 1e-9, `${ou} : bas du côté négatif`);
+      } else assert.ok(bas >= -1e-9, `${ou} : rien sous zéro alors que la marche y descend`);
+      // une hausse ne remplit jamais la série « baisse » et inversement, des deux côtés
+      if (v >= 0) assert.ok(r.fall[i] === 0 && (!r.below || r.below.fall[i] === 0), `${ou} : hausse dans la série baisse`);
+      else assert.ok(r.rise[i] === 0 && (!r.below || r.below.rise[i] === 0), `${ou} : baisse dans la série hausse`);
+      cumul += v;
+    });
+  }
+  console.log('OK data.waterfallSeries — cumul sous zéro réparti de part et d\'autre de zéro (7 jeux, intervalle exact), côté bas absent tant que le cumul reste positif');
+}
 {
   const { base, rise, fall } = data.waterfallSeries([]);
   assert.deepStrictEqual(base, []);
@@ -2109,6 +2145,120 @@ const SAMPLE_TIME_SERIES = [
   delete global.localStorage;
   delete require.cache[require.resolve('../js/i18n.js')];
   console.log('OK i18n.js — démarre et fonctionne quand localStorage lève (cadre isolé GFS, consigne 007 point 1)');
+}
+
+// js/data.js est coupé en cinq fichiers (10/12/2026, audit `gwaudit` A-TAILLE-01 : un fichier ne doit pas dépasser 600 lignes de code) :
+// le cœur, js/data-tiles.js (types de tuile récents), js/data-cards.js (note, objectif et progression, table plate), js/data-export.js
+// (feuilles et classeurs d'export) et js/data-joins.js (jointures : `blendRows`, `aggregateChildren`, `applyJoins`). L'API `GristBI.data` n'a pas changé de nom (un seul nom de plus : `finiteNumber`, que l'export lit dans
+// js/data-cards.js) et le même jeu de fichiers fonctionne sous Node (`require`) et dans un navigateur (scripts classiques, sans `require`).
+{
+  const fs = require('fs');
+  const path = require('path');
+  const vm = require('vm');
+  const jsDir = path.join(__dirname, '..', 'js');
+  const files = ['data.js', 'data-tiles.js', 'data-cards.js', 'data-export.js', 'data-joins.js'];
+  const codeLines = (src) => {
+    let n = 0; let inBlock = false;
+    src.split('\n').forEach((raw) => {
+      let line = raw.trim();
+      if (inBlock) { const e = line.indexOf('*/'); if (e < 0) return; line = line.slice(e + 2).trim(); inBlock = false; }
+      while (line.startsWith('/*')) { const e = line.indexOf('*/'); if (e < 0) { inBlock = true; line = ''; break; } line = line.slice(e + 2).trim(); }
+      if (line && !line.startsWith('//')) n += 1;
+    });
+    return n;
+  };
+  files.forEach((f) => assert.ok(codeLines(fs.readFileSync(path.join(jsDir, f), 'utf8')) <= 600, `js/${f} : 600 lignes de code au plus (audit A-TAILLE-01)`));
+  const nodeApi = require('../js/data.js');
+  const ctx = vm.createContext({ self: {}, console });
+  ctx.self = ctx;
+  files.forEach((f) => vm.runInContext(fs.readFileSync(path.join(jsDir, f), 'utf8'), ctx, { filename: f }));
+  const browserApi = ctx.GristBI.data;
+  assert.deepStrictEqual(Object.keys(browserApi).sort(), Object.keys(nodeApi).sort(), 'dans un navigateur (sans require), GristBI.data a les mêmes noms que sous Node');
+  ['tileExportSheet', 'tileExportKind', 'sanitizeSheetName', 'buildWorkbookSheets', 'buildWorkbookSheetsAsync', 'buildExportPagesAsync', 'measureExportSheet',
+    'renderTextHtml', 'plainTextOf', 'targetProgress', 'progressRows', 'tableSheet', 'sortRowsBy', 'histogramBins', 'sunburstTree', 'groupByAggregate', 'rowsForTile', 'extend',
+    'blendRows', 'aggregateChildren', 'applyJoins']
+    .forEach((k) => assert.strictEqual(typeof browserApi[k], 'function', `GristBI.data.${k} existe dans un navigateur`));
+  // Les trois familles se rappellent entre elles À L'APPEL (l'export lit la table plate, la progression et les calculs de types récents).
+  const exportState = { pages: [], tiles: [], rows: [{ R: 'a', V: 1 }, { R: 'a', V: 2 }, { R: 'b', V: 5 }], activeFilters: [], advancedFilters: [], drillIns: {} };
+  const browserSheet = browserApi.tileExportSheet({ id: 't', type: 'bar', dimension: 'R', measure: 'V', aggFn: 'sum', title: 'T' }, exportState);
+  const nodeSheet = nodeApi.tileExportSheet({ id: 't', type: 'bar', dimension: 'R', measure: 'V', aggFn: 'sum', title: 'T' }, exportState);
+  assert.deepStrictEqual(JSON.parse(JSON.stringify(browserSheet)), JSON.parse(JSON.stringify(nodeSheet)), 'la même feuille d\'export dans un navigateur et sous Node');
+  assert.deepStrictEqual(JSON.parse(JSON.stringify(browserSheet.rows)), [['a', 3], ['b', 5]], 'la feuille d\'une barre : Somme par catégorie');
+  const kpiSheet = browserApi.tileExportSheet({ id: 'k', type: 'kpi', measure: 'V', aggFn: 'sum', title: 'K', target: 20 }, exportState);
+  assert.strictEqual(kpiSheet.rows[0][2], 20, 'l\'export d\'une carte KPI avec objectif lit js/data-cards.js (targetProgress)');
+  const calSheet = browserApi.tileExportSheet({ id: 'h', type: 'histogram', measure: 'V', title: 'H' }, exportState);
+  assert.ok(calSheet && calSheet.header && calSheet.header.length, 'l\'export d\'un histogramme lit js/data-tiles.js (histogramBins)');
+  // Les jointures (js/data-joins.js) : le même résultat dans un navigateur et sous Node, résumé des lignes liées compris.
+  const joinPrimary = [{ id: 1, K: 'a' }, { id: 2, K: 'b' }, { id: 3, K: 'c' }];
+  const joinChildren = [{ id: 1, P: 1, M: 10 }, { id: 2, P: 1, M: 5 }, { id: 3, P: 2, M: 7 }];
+  const joinSpec = [{ alias: 'Cmd', table: 'Commandes', kind: 'children', primaryColumn: 'id', secondaryColumn: 'P', measures: [{ fn: 'COUNT', column: '*' }, { fn: 'SUM', column: 'M' }] }];
+  const joinedBrowser = browserApi.applyJoins(joinPrimary, joinSpec, { Commandes: joinChildren });
+  const joinedNode = nodeApi.applyJoins(joinPrimary, joinSpec, { Commandes: joinChildren });
+  assert.deepStrictEqual(JSON.parse(JSON.stringify(joinedBrowser)), JSON.parse(JSON.stringify(joinedNode)), 'les mêmes jointures dans un navigateur et sous Node');
+  assert.deepStrictEqual(joinedBrowser.rows.map((r) => [r['Cmd.COUNT(*)'], r['Cmd.SUM(M)']]), [[2, 15], [1, 7], [0, 0]], 'résumé des lignes liées : nombre et somme, 0 sans ligne liée');
+  // L'ordre de chargement : les cinq, dans cet ordre, avant tout script qui lit GristBI.data.
+  ['index.html', 'dev-tests/harness.html'].forEach((rel) => {
+    const html = fs.readFileSync(path.join(__dirname, '..', rel), 'utf8');
+    const at = (name) => html.search(new RegExp('<script src="(\\.\\./)?js/' + name.replace('.', '\\.') + '"></script>'));
+    files.forEach((f, i) => { assert.ok(at(f) >= 0, `${rel} : js/${f} est chargé`); if (i) assert.ok(at(f) > at(files[i - 1]), `${rel} : js/${f} après js/${files[i - 1]}`); });
+    ['extensions.js', 'format.js', 'advice-insights.js', 'state.js', 'charts-core.js', 'export.js'].forEach((later) => assert.ok(at(later) > at('data-joins.js'), `${rel} : js/${later} après js/data-joins.js`));
+  });
+  console.log('OK data — js/data.js coupé en cinq fichiers : moins de 600 lignes de code chacun, mêmes noms sous Node et dans un navigateur, mêmes feuilles d\'export, chargés dans l\'ordre');
+}
+
+// js/i18n.js est coupé en un moteur et trois fichiers de chaînes (10/12/2026, audit `gwaudit` A-TAILLE-01 : un fichier ne doit pas dépasser
+// 600 lignes de code). Ce qui ne doit jamais revenir : une clé définie dans deux fichiers (la seconde écraserait la première sans
+// rien dire), un fichier de chaînes qui n'est pas chargé AVANT le moteur, un fichier trop long, un moteur qui lit un dictionnaire
+// vide, une langue manquante (fr ET en côte à côte).
+{
+  const fs = require('fs');
+  const path = require('path');
+  const vm = require('vm');
+  const jsDir = path.join(__dirname, '..', 'js');
+  const files = ['i18n-strings-app.js', 'i18n-strings-panels.js', 'i18n-strings-advice.js'];
+  const codeLines = (src) => {
+    let n = 0; let inBlock = false;
+    src.split('\n').forEach((raw) => {
+      let line = raw.trim();
+      if (inBlock) { const e = line.indexOf('*/'); if (e < 0) return; line = line.slice(e + 2).trim(); inBlock = false; }
+      while (line.startsWith('/*')) { const e = line.indexOf('*/'); if (e < 0) { inBlock = true; line = ''; break; } line = line.slice(e + 2).trim(); }
+      if (line && !line.startsWith('//')) n += 1;
+    });
+    return n;
+  };
+  const seen = new Map();
+  let total = 0;
+  files.forEach((f) => {
+    const src = fs.readFileSync(path.join(jsDir, f), 'utf8');
+    assert.ok(codeLines(src) <= 600, `${f} : 600 lignes de code au plus (audit A-TAILLE-01) — ${codeLines(src)}`);
+    assert.ok(!/\b(?:document|window|localStorage|grist)\.[a-zA-Z]|\brequire\(|\beval\(|new Function/.test(src.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '')), `${f} : un fichier de chaînes est pur (ni DOM, ni Grist, ni require, ni eval)`);
+    const part = require(path.join(jsDir, f));
+    Object.keys(part).forEach((k) => {
+      assert.ok(!seen.has(k), `la clé « ${k} » est définie dans ${seen.get(k)} ET dans ${f}`);
+      seen.set(k, f);
+      assert.ok(part[k] && typeof part[k].fr === 'string' && typeof part[k].en === 'string' && part[k].fr && part[k].en, `${f} : « ${k} » porte fr ET en`);
+      total += 1;
+    });
+  });
+  assert.ok(total > 800, `le dictionnaire réuni garde ses clés (${total})`);
+  assert.strictEqual(Object.keys(i18n.STRINGS).length, total, 'le moteur réunit toutes les clés des trois fichiers, ni plus ni moins');
+  assert.ok(codeLines(fs.readFileSync(path.join(jsDir, 'i18n.js'), 'utf8')) <= 600, 'js/i18n.js : 600 lignes de code au plus');
+  // Dans un navigateur (classique, sans `require`) : les trois fichiers s'ajoutent à GristBI.i18nStrings, puis le moteur les lit.
+  const ctx = vm.createContext({ self: {}, console });
+  ctx.self = ctx;
+  files.concat(['i18n.js']).forEach((f) => vm.runInContext(fs.readFileSync(path.join(jsDir, f), 'utf8'), ctx, { filename: f }));
+  assert.strictEqual(Object.keys(ctx.GristBI.i18n.STRINGS).length, total, 'dans le navigateur aussi, le moteur lit les trois fichiers');
+  assert.strictEqual(ctx.GristBI.i18n.t('topbar.title'), 'Dashboard BI', 'dans le navigateur, une chaîne du 1er fichier se traduit');
+  assert.strictEqual(ctx.GristBI.i18n.t('welcome.more'), i18n.t('welcome.more'), 'dans le navigateur, une chaîne du dernier fichier se traduit comme sous Node');
+  // L'ordre de chargement : les chaînes AVANT le moteur, dans index.html et le harnais.
+  ['index.html', 'dev-tests/harness.html'].forEach((rel) => {
+    const html = fs.readFileSync(path.join(__dirname, '..', rel), 'utf8');
+    const at = (name) => html.search(new RegExp('<script src="(\\.\\./)?js/' + name.replace('.', '\\.') + '"></script>'));
+    const engine = at('i18n.js');
+    assert.ok(engine >= 0, `${rel} : js/i18n.js est chargé`);
+    files.forEach((f) => assert.ok(at(f) >= 0 && at(f) < engine, `${rel} : ${f} est chargé AVANT js/i18n.js`));
+  });
+  console.log(`OK i18n — moteur + 3 fichiers de chaînes : ${total} clés, aucune en double, fr ET en, moins de 600 lignes de code chacun, lus aussi dans un navigateur, chargés avant le moteur`);
 }
 
 // js/format.js : format des nombres des tuiles (audit de lisibilité du 18/11/2026). Les `Intl` insèrent des
@@ -2626,7 +2776,7 @@ const SAMPLE_TIME_SERIES = [
       hosted: o.hosted, ready: o.ready,
       library: (id) => o.libs[id] || null,
       onExtensions: (fn) => { o.onExt = fn; },
-      install: async (id) => { o.installs.push(id); if (o.reject) throw new Error('annulé'); return []; },
+      install: async (id) => { o.installs.push(id); if (o.reject) throw (o.reject instanceof Error ? o.reject : new Error('refusé')); return []; },
       _o: o
     };
   };
@@ -2685,7 +2835,12 @@ const SAMPLE_TIME_SERIES = [
       assert.strictEqual(await ext.requestInstall('nuage-de-mots'), 'inactive');
       assert.deepStrictEqual(hosted._o.installs, ['nuage-de-mots'], 'un clic ouvre « Apps et extensions » sur la ligne de l\'extension');
       hosted._o.reject = true;
-      assert.strictEqual(await ext.requestInstall('nuage-de-mots'), 'inactive', 'installation annulée : pas d\'exception');
+      // Règle 17 du guide des apps de GFS (consigne 039) : un refus ou un échec de GFS ne reste pas muet (l'appelant le dit : `'refused'`), jamais une exception ;
+      // seule une annulation de la personne (`GFS_ANNULE`) ne se dit pas.
+      assert.strictEqual(await ext.requestInstall('nuage-de-mots'), 'refused', 'installation refusée ou en échec : pas d\'exception, mais dite à l\'appelant');
+      hosted._o.reject = Object.assign(new Error('annulé'), { code: 'GFS_ANNULE' });
+      assert.strictEqual(await ext.requestInstall('nuage-de-mots'), 'inactive', 'annulée par la personne : rien à dire');
+      hosted._o.reject = false;
 
       // l'extension est ajoutée pendant que l'app est ouverte : l'événement réveille l'abonné, la bibliothèque se charge
       hosted._o.libs['d3-cloud'] = SRC;
@@ -3433,7 +3588,7 @@ Résultats. Le risque cardiovasculaire augmente de façon continue avec le temps
   // grist-api.js : pièces jointes (jeton en lecture seule), colonne ajoutée, écriture — contre un faux `grist` et un faux `fetch`.
   {
     const vm = require('vm');
-    const source = require('fs').readFileSync(require('path').join(__dirname, '..', 'js', 'grist-api.js'), 'utf8');
+    const source = require('./lib/helpers.js').readApi();
     assert.ok(!/\[\s*'(RemoveTable|RemoveColumn|BulkRemoveRecord|ApplyUndoActions)'/.test(source), 'aucune action destructrice de table ou de colonne dans le pont Grist');
     const calls = { actions: [], tokens: [], urls: [], inits: [] };
     let tokenCount = 0;
@@ -4193,7 +4348,7 @@ Résultats. Le risque cardiovasculaire augmente de façon continue avec le temps
     // Aucun texte en dur + clés i18n complètes fr/en : toute clé citée par advice.js existe, toute
     // clé `advice.*` du dictionnaire est utilisée, et chaque phrase se résout sans `{variable}` orpheline.
     {
-      const source = ['advice.js', 'advice-insights.js', 'advice-types.js', 'advice-types-time.js', 'advice-types-grid.js', 'advice-complete.js', 'advice-column.js', 'advice-join.js', 'advice-pages.js'].map((f) => fs.readFileSync(path.join(__dirname, '..', 'js', f), 'utf8')).join('\n');
+      const source = ['advice.js', 'advice-profile.js', 'advice-tile.js', 'advice-insights.js', 'advice-types.js', 'advice-types-time.js', 'advice-types-grid.js', 'advice-complete.js', 'advice-column.js', 'advice-join.js', 'advice-pages.js'].map((f) => fs.readFileSync(path.join(__dirname, '..', 'js', f), 'utf8')).join('\n');
       const used = new Set((source.match(/'advice(?:\.[A-Za-z]+){2,3}'/g) || []).map((k) => k.slice(1, -1)));
       const defined = Object.keys(i18n.STRINGS).filter((k) => k.startsWith('advice.'));
       used.forEach((k) => assert.ok(i18n.STRINGS[k], 'clé i18n manquante : ' + k));
@@ -4242,7 +4397,7 @@ Résultats. Le risque cardiovasculaire augmente de façon continue avec le temps
     const vm = require('vm');
     const fsG = require('fs');
     const pathG = require('path');
-    const source = fsG.readFileSync(pathG.join(__dirname, '..', 'js', 'grist-api.js'), 'utf8');
+    const source = require('./lib/helpers.js').readApi();
     async function runProbe({ reads, failModify, exists = true }) {
       const calls = [];
       const sandbox = { console: { error() {}, log() {}, warn() {} }, setTimeout: (fn) => { fn(); return 0; } };
@@ -4321,7 +4476,7 @@ Résultats. Le risque cardiovasculaire augmente de façon continue avec le temps
     const fsG = require('fs');
     const pathG = require('path');
     const format = require('../js/format.js');
-    const source = fsG.readFileSync(pathG.join(__dirname, '..', 'js', 'grist-api.js'), 'utf8');
+    const source = require('./lib/helpers.js').readApi();
     async function runRead(fetchTable, tableId) {
       const warns = [];
       const sandbox = { console: { error() {}, log() {}, warn: (...a) => warns.push(a.join(' ')) }, setTimeout: (fn) => { fn(); return 0; } };
@@ -4894,6 +5049,32 @@ Résultats. Le risque cardiovasculaire augmente de façon continue avec le temps
             });
             assert.strictEqual(hh.bins.reduce((a, b) => a + b.count, 0), 400);
           }
+          // Bug réel n°71 : le maximum d'une colonne à décimales porte un bruit de flottant (0,0001 + 39 x 0,00002 = 0,0008800000000000001)
+          // que la dernière borne arrondie (0,00088) laissait au-delà : la classe comptait la ligne, son filtre non.
+          const bruit = Array.from({ length: 40 }, (_, i) => ({ v: 0.0001 + i * 0.00002 }));
+          assert.ok(bruit[39].v > 0.00088, 'le jeu a bien un maximum au-delà de sa borne arrondie');
+          const hb = data.histogramBins(bruit, bruit, 'v', 60);
+          hb.bins.forEach((b) => {
+            const kept = data.applyFilters(bruit, [Object.assign({ column: 'v' }, data.histogramFilter(b))]).length;
+            assert.strictEqual(kept, b.count, 'classe [' + b.lo + ' ; ' + b.hi + '] : le filtre retient autant de lignes que le compte');
+          });
+          assert.strictEqual(hb.bins[hb.bins.length - 1].hi, bruit[39].v, 'la dernière classe englobe le maximum');
+          assert.strictEqual(hb.bins.reduce((a, b) => a + b.count, 0), 40);
+          // Les bruits de flottant de plusieurs jeux décimaux : toujours autant de lignes que de compte.
+          for (const [debut, pas, n] of [[0.1, 0.1, 37], [0.0001, 0.00002, 61], [1.1, 0.7, 23], [0.07, 0.013, 90]]) {
+            const rs = Array.from({ length: n }, (_, i) => ({ v: debut + i * pas }));
+            data.histogramBins(rs, rs, 'v', 60).bins.forEach((b) => {
+              assert.strictEqual(data.applyFilters(rs, [Object.assign({ column: 'v' }, data.histogramFilter(b))]).length, b.count, `${debut} + i x ${pas} : classe [${b.lo} ; ${b.hi}]`);
+            });
+          }
+          // Un booléen n'est pas une valeur d'une plage (l'histogramme l'ignore : `ignored`), pas plus que 0 ou 1.
+          assert.strictEqual(data.matchesFilter(true, { type: 'range', min: 0, max: 5 }), false);
+          assert.strictEqual(data.matchesFilter(false, { type: 'range', min: -1, max: 1 }), false);
+          assert.strictEqual(data.matchesFilter(1, { type: 'range', min: 0, max: 5 }), true);
+          const avecBool = [{ v: true }, { v: false }, { v: 3 }, { v: 4 }];
+          const hbool = data.histogramBins(avecBool, avecBool, 'v');
+          assert.strictEqual(hbool.ignored, 2);
+          hbool.bins.forEach((b) => assert.strictEqual(data.applyFilters(avecBool, [Object.assign({ column: 'v' }, data.histogramFilter(b))]).length, b.count, 'un booléen ne passe pas le filtre d\'une classe'));
           // matchesFilter : cellule vide jamais prise pour 0 ; borne haute exclue seulement avec maxExclusive.
           assert.strictEqual(data.matchesFilter(null, { type: 'range', min: -1, max: 1 }), false);
           assert.strictEqual(data.matchesFilter('', { type: 'range', min: -1, max: 1 }), false);
@@ -6432,44 +6613,41 @@ Résultats. Le risque cardiovasculaire augmente de façon continue avec le temps
       const excelListener = mainSrcX.slice(mainSrcX.indexOf("exportExcelBtn.addEventListener('click'"), mainSrcX.indexOf("exportPdfBtn.addEventListener('click'"));
       assert.ok(/dataset\.busy/.test(excelListener) && /finally \{/.test(excelListener), 'pas de second export pendant le premier ; le bouton est rendu même après un échec');
       assert.ok(!/EXPORTS_AVAILABLE/.test(excelListener), 'l\'export Excel ne dépend pas du drapeau (disparu) des trois exports');
-      assert.ok(/!EXCEL_EXPORT_AVAILABLE \|\| exportExcelBtn\.dataset\.busy/.test(excelListener), 'alpha : le clic est coupé tant que l\'export Excel est grisé (le code reste en place)');
-      assert.ok(/GristBI\.exportExcel\.exportDashboardToExcel\(store\.getState\(\)\)/.test(excelListener), 'le code de l\'export Excel est conservé pour la bêta');
+      assert.ok(!/EXCEL_EXPORT_AVAILABLE/.test(excelListener), 'bêta : plus aucun drapeau ne coupe le clic de l\'export Excel');
+      assert.ok(/GristBI\.exportExcel\.exportDashboardToExcel\(store\.getState\(\)\)/.test(excelListener), 'le clic appelle l\'export Excel');
       assert.ok(/page\.slots = GristBI\.layouts\.slots\(page\.layout, page\.blocks\.map\(\(b\) => b\.tile\), DASH_WIDTH, \{ minGap: DASH_MIN_GAP \}\)/.test(xl), 'la mise en page de chaque page vient de la disposition de la page, sur une largeur fixe (le même fichier quelle que soit la fenêtre)');
       assert.ok(/dataMode: 'perPage'/.test(xl), 'rangement des données par défaut : une feuille par page');
     }
     console.log('OK export Excel — par page : tableau de bord (images ancrées à leur place, 5 dispositions, sans recouvrement) + feuille de données (tableaux Excel nommés), 3 rangements, liens HYPERLINK échappés, cellules (types, NaN, grands entiers, objets, formats), texte = formule jamais, noms uniques, bout en bout, photographie lue dans les sources');
   }
 
-  // Exports (19/11/2026, demande d'Antoine : « pdf et power point actifs dans l'alpha, on garde export Excel pour la bêta ») : PDF et PPTX ouverts
-  // (refaits le 18/11 : la page est photographiée), Excel GRISÉ avec « bientôt disponible » mais tout son code conservé. Aucun drapeau `EXPORTS_AVAILABLE` :
-  // seul `EXCEL_EXPORT_AVAILABLE` (js/main-render.js) garde le bouton Excel fermé quand une table se connecte.
+  // Exports : les trois sont ouverts. Excel avait été GRISÉ avec « bientôt disponible » pour l'alpha (19/11/2026, demande d'Antoine : « on garde export Excel pour la
+  // bêta ») ; il est rouvert pour la bêta (10/12/2026) : plus de drapeau, plus de mention, la connexion d'une table ouvre les trois boutons de la même façon.
   {
     const fsE = require('fs');
     const pathE = require('path');
     const indexE = fsE.readFileSync(pathE.join(__dirname, '..', 'index.html'), 'utf8');
+    const harnessE = fsE.readFileSync(pathE.join(__dirname, 'harness.html'), 'utf8');
     const mainE = readMain();
-    for (const [id, label, open] of [['export-excel', 'bookmarks.exportExcel', false], ['export-pdf', 'bookmarks.exportPdf', true], ['export-pptx', 'bookmarks.exportPptx', true]]) {
-      const m = indexE.match(new RegExp('<button id="' + id + '"[^>]*>(.*?)</button>'));
-      assert.ok(m, id + ' : bouton présent');
-      const tag = m[0].slice(0, m[0].indexOf('>') + 1);
-      assert.ok(m[0].indexOf('data-i18n="' + label + '"') > 0, id + ' : son libellé');
-      if (open) {
-        assert.ok(!/\sdisabled\b/.test(tag) && !/aria-disabled/.test(tag), id + ' : ouvert (alpha)');
-        assert.ok(!/export\.soon/.test(m[0]), id + ' : sans mention « bientôt disponible »');
-      } else {
-        assert.ok(/\sdisabled\b/.test(tag) && /aria-disabled="true"/.test(tag), id + ' : grisé pour l\'alpha (disabled + aria-disabled)');
-        assert.ok(/<span class="menu-item-soon" data-i18n="export\.soon">/.test(m[0]), id + ' : la mention « bientôt disponible » est dans le bouton');
+    for (const [id, label] of [['export-excel', 'bookmarks.exportExcel'], ['export-pdf', 'bookmarks.exportPdf'], ['export-pptx', 'bookmarks.exportPptx']]) {
+      for (const [nom, source] of [['index.html', indexE], ['harness.html', harnessE]]) {
+        const m = source.match(new RegExp('<button id="' + id + '"[^>]*>(.*?)</button>'));
+        assert.ok(m, nom + ' : ' + id + ' : bouton présent');
+        const tag = m[0].slice(0, m[0].indexOf('>') + 1);
+        assert.ok(m[0].indexOf('data-i18n="' + label + '"') > 0, nom + ' : ' + id + ' : son libellé');
+        assert.ok(!/\sdisabled\b/.test(tag) && !/aria-disabled/.test(tag), nom + ' : ' + id + ' : ouvert (bêta)');
+        assert.ok(!/export\.soon|menu-item-soon/.test(m[0]), nom + ' : ' + id + ' : sans mention « bientôt disponible »');
+        assert.ok(/data-close-popover/.test(tag), nom + ' : ' + id + ' : le menu se referme après le clic');
       }
     }
     assert.ok(!/EXPORTS_AVAILABLE/.test(mainE) && !/EXPORTS_AVAILABLE/.test(indexE), 'plus aucun drapeau de désactivation des TROIS exports');
-    assert.ok(/const EXCEL_EXPORT_AVAILABLE = false;/.test(mainE), 'alpha : l\'export Excel est fermé par un drapeau (à remettre à true pour la bêta)');
+    assert.ok(!/EXCEL_EXPORT_AVAILABLE/.test(mainE) && !/EXCEL_EXPORT_AVAILABLE/.test(indexE), 'plus aucun drapeau qui ferme l\'export Excel (rouvert pour la bêta)');
     const setEnabled = mainE.slice(mainE.indexOf('function setTableDependentControlsEnabled'), mainE.indexOf('// Mode Lecture / Édition'));
-    assert.ok(/if \(!EXCEL_EXPORT_AVAILABLE\) exportExcelBtn\.disabled = true;/.test(setEnabled), 'la connexion d\'une table ne rouvre pas l\'export Excel');
-    assert.ok(/exportPdfBtn, exportPptxBtn/.test(setEnabled) && !/if \(!EXCEL_EXPORT_AVAILABLE\)[^\n]*exportPdfBtn/.test(setEnabled), 'PDF et PPTX suivent la connexion d\'une table, rien d\'autre');
-    assert.ok(/data-close-popover/.test(indexE.match(/<button id="export-excel"[^>]*>/)[0]), 'le menu se referme comme pour les autres exports');
-    // La mention : fr ET en, et le libellé du bouton ne change pas.
-    assert.ok(i18n.STRINGS['export.soon'] && i18n.STRINGS['export.soon'].fr === 'bientôt disponible' && i18n.STRINGS['export.soon'].en === 'coming soon', 'mention « bientôt disponible » / « coming soon »');
-    assert.ok(/\.menu-item-soon/.test(fsE.readFileSync(pathE.join(__dirname, '..', 'css', 'style.css'), 'utf8')), 'la mention a son style');
+    assert.ok(/exportExcelBtn, exportPdfBtn, exportPptxBtn/.test(setEnabled), 'la connexion d\'une table ouvre les trois exports de la même façon');
+    assert.ok(!/exportExcelBtn\.disabled = true/.test(setEnabled), 'rien ne referme Excel à part les autres boutons');
+    // La mention d'alpha est partie avec son style et sa phrase.
+    assert.ok(!i18n.STRINGS['export.soon'], 'la phrase « bientôt disponible » n\'existe plus');
+    assert.ok(!/\.menu-item-soon/.test(fsE.readFileSync(pathE.join(__dirname, '..', 'css', 'style.css'), 'utf8')), 'son style non plus');
     // Textes du classeur Excel : fr ET en, variables identiques.
     for (const key of ['export.xlsx.subtitle', 'export.xlsx.filters', 'export.xlsx.noImage', 'export.xlsx.noRows', 'export.xlsx.truncated', 'export.xlsx.cut', 'export.xlsx.dataSuffix', 'export.xlsx.dataSheet', 'export.xlsx.toData', 'export.xlsx.toDashboard', 'export.xlsx.preparing']) {
       const entry = i18n.STRINGS[key];

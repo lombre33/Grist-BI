@@ -20,6 +20,7 @@ const fs = require('fs');
 const path = require('path');
 const { read, parseCssRules } = require('./lib/helpers.js');
 const i18n = require('../js/i18n.js');
+const { collectDefects } = require('./lib/shared.js');
 
 const ROOT = path.join(__dirname, '..');
 const APPEARANCE_SOURCE = fs.readFileSync(path.join(ROOT, 'js/appearance.js'), 'utf8');
@@ -65,9 +66,7 @@ function fakePort(initial, mode) {
 
 // Les contrôles du contrôleur : rend la liste des défauts (vide = tout va bien).
 function checkController(appearance) {
-  const bad = [];
-  const eq = (label, got, want) => { if (J(got) !== J(want)) bad.push(label + ' : ' + J(got) + ', attendu ' + J(want)); };
-  const ok = (label, cond) => { if (!cond) bad.push(label); };
+  const { bad, eq, ok } = collectDefects(J);
   const make = (rootAttrs, portData, portMode, hosted) => {
     const root = fakeRoot(rootAttrs);
     const port = fakePort(portData, portMode);
@@ -342,7 +341,7 @@ function checkSources(src, strings) {
   const afterStyle = render.indexOf('refreshStyleOptions(state.dashStyle, state.dashStyleOptions);');
   const call = render.indexOf('refreshAppearanceOptions();');
   ok('main-render.js : render() rappelle refreshAppearanceOptions APRÈS le style (le verrou suit le style posé)', afterStyle !== -1 && call !== -1 && call > afterStyle);
-  ok('main-render.js : le raccourci résolu à l\'appel', src.mainRender.includes('const refreshAppearanceOptions = (...args) => parts.refreshAppearanceOptions(...args);'));
+  ok('main-render.js : le raccourci résolu à l\'appel', /const \{[^}]*\brefreshAppearanceOptions\b[^}]*\} = parts\.late\([^)]*'refreshAppearanceOptions'/.test(src.mainRender));
   // main-core.js : le port du kit, après `ready`.
   ok('main-core.js : le port du kit sert après GfsLink.ready', /GfsLink\.ready\.then\(\(\) => \{\s*GristBI\.appearance\.ctl\.usePort\(/.test(src.mainCore));
   ok('main-core.js : le port lit et écrit par GfsLink.storageGet / storageSet', src.mainCore.includes('GfsLink.storageGet(key)') && src.mainCore.includes('GfsLink.storageSet(key, value)'));
@@ -358,7 +357,9 @@ function checkSources(src, strings) {
   });
   ok('i18n : le verrou par un style cite le style ({style}) dans les deux langues', strings['appearance.palette.lockStyle'] && /\{style\}/.test(strings['appearance.palette.lockStyle'].fr) && /\{style\}/.test(strings['appearance.palette.lockStyle'].en));
   ok('i18n : « Automatique » (fr) / « Automatic » (en), jamais « Système » (c\'est Grist qui passe avant)', strings['appearance.theme.system'] && strings['appearance.theme.system'].fr === 'Automatique' && strings['appearance.theme.system'].en === 'Automatic');
-  ok('i18n : « Grist Factory » n\'est pas traduit', strings['appearance.palette.factory'] && strings['appearance.palette.factory'].fr === 'Grist Factory' && strings['appearance.palette.factory'].en === 'Grist Factory');
+  // Depuis la marque blanche (consigne GFS 038) le nom n'est plus écrit en dur : `{nom.marque}` (« Grist Factory » sans le paramètre `marque=0`, voir js/marque-blanche.js et
+  // dev-tests/test-marque-blanche.js), et le même nom dans les deux langues (un nom propre n'est pas traduit).
+  ok('i18n : « Grist Factory » n\'est pas traduit', strings['appearance.palette.factory'] && strings['appearance.palette.factory'].fr === '{nom.marque}' && strings['appearance.palette.factory'].en === '{nom.marque}' && i18n.t('appearance.palette.factory') === 'Grist Factory');
 
   // La feuille de style : les règles du thème « Grist ».
   const rules = parseCssRules(src.css).filter((r) => r.selector.includes('[data-palette="grist"]'));

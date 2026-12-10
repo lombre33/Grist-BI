@@ -21,17 +21,10 @@
   // la simulait pas, donc aucun test ne l'exerçait avant.
   const GRIST_TECHNICAL_COLUMNS = new Set(['manualSort']);
 
-  // Fonctions de js/data-tiles.js (voir `api.extend`, tout en bas) : posées ici à son chargement. Les huit raccourcis
-  // qui suivent sont celles que le reste de ce fichier (l'export) appelle par leur nom.
+  // Fonctions de js/data-tiles.js, js/data-cards.js et js/data-export.js (voir `api.extend`, tout en bas) : posées ici à leur chargement. Les
+  // raccourcis qui suivent sont celles que le reste de ce fichier appelle par leur nom, résolues À L'APPEL.
   const tileFunctions = {};
-  const boxStatsByGroup = (...args) => tileFunctions.boxStatsByGroup(...args);
-  const calendarDays = (...args) => tileFunctions.calendarDays(...args);
-  const ganttTasks = (...args) => tileFunctions.ganttTasks(...args);
-  const histogramBins = (...args) => tileFunctions.histogramBins(...args);
   const isSmallMultiplesTile = (...args) => tileFunctions.isSmallMultiplesTile(...args);
-  const sankeyFlows = (...args) => tileFunctions.sankeyFlows(...args);
-  const sunburstLevels = (...args) => tileFunctions.sunburstLevels(...args);
-  const sunburstTree = (...args) => tileFunctions.sunburstTree(...args);
 
   // Une colonne Grist réellement typée `Date`/`DateTime` renvoie sa valeur, via `fetchTable()`, en
   // nombre de secondes depuis l'epoch UTC (minuit pour `Date`) — PAS la chaîne ISO 'AAAA-MM-JJ' que
@@ -136,7 +129,8 @@
     switch (filter.type) {
       case 'range': {
         // Une cellule vide n'est pas 0 (`Number(null)` et `Number('')` valent 0) : elle ne passe jamais une plage.
-        if (rowValue == null || rowValue === '') return false;
+        // Un booléen n'est pas 1 ou 0 non plus (`Number(true)` vaut 1) : l'histogramme l'ignore, son filtre aussi (bug réel n°71).
+        if (rowValue == null || rowValue === '' || typeof rowValue === 'boolean') return false;
         const num = Number(rowValue);
         if (!Number.isFinite(num)) return false;
         if (filter.min != null && num < filter.min) return false;
@@ -430,15 +424,34 @@
     const base = [];
     const rise = [];
     const fall = [];
+    const belowBase = [];
+    const belowRise = [];
+    const belowFall = [];
+    let crossesZero = false;
     agg.forEach((d) => {
       const start = running;
       const end = running + d.value;
-      base.push(Math.min(start, end));
-      rise.push(d.value >= 0 ? d.value : 0);
-      fall.push(d.value < 0 ? -d.value : 0);
+      const low = Math.min(start, end);
+      const high = Math.max(start, end);
+      const goesUp = d.value >= 0;
+      // ECharts empile les valeurs positives au-dessus de zéro et les négatives en dessous, CHACUNE de son
+      // côté : une marche qui touche la zone négative doit donc être répartie des deux côtés de zéro (côté haut :
+      // de max(0, bas) jusqu'à max(0, haut) ; côté bas : de min(0, haut) jusqu'à min(0, bas)), sinon une baisse
+      // sous zéro se dessinait au-dessus (bug réel n°70). Tant que le cumul reste positif, le côté bas est vide
+      // et les trois séries du dessus sont exactement celles d'avant.
+      const upVisible = low >= 0 ? d.value : Math.max(0, high);
+      const downVisible = (high <= 0 ? -Math.abs(d.value) : Math.min(0, low)) || 0;
+      if (start < 0 || end < 0) crossesZero = true;
+      base.push(Math.max(0, low));
+      rise.push(goesUp ? (low >= 0 ? d.value : upVisible) : 0);
+      fall.push(goesUp ? 0 : (low >= 0 ? -d.value : upVisible));
+      belowBase.push(Math.min(0, high));
+      belowRise.push(goesUp ? downVisible : 0);
+      belowFall.push(goesUp ? 0 : downVisible);
       running = end;
     });
-    return { base, rise, fall };
+    // `below` : les mêmes trois séries pour le côté négatif, seulement quand le cumul passe sous zéro (sinon null).
+    return { base, rise, fall, below: crossesZero ? { base: belowBase, rise: belowRise, fall: belowFall } : null };
   }
 
   // Tri d'AFFICHAGE optionnel d'un agrégat (`tile.sortMode`, voir js/main.js:updateFormFieldsForType),
@@ -809,644 +822,6 @@
     });
   }
 
-  // ---- Tuile Texte (type 'text') ----------------------------------------------------------------
-  // Texte libre d'un tableau de bord : titre de section, consigne de lecture, source, date de mise à jour.
-  // Aucune donnée, aucune mesure. SÉCURITÉ : ce widget a l'accès `full` au document, et le texte saisi par
-  // une personne est relu et affiché chez chaque lecteur du tableau de bord — jamais d'HTML brut. Tout est
-  // ÉCHAPPÉ d'abord (escapeHtml), puis seuls quatre repères simples deviennent des balises FIXES :
-  // `# titre`, `## sous-titre`, `- élément de liste`, `**gras**`. Pas de lien (à vérifier d'abord dans le cadre
-  // isolé de GFS, qui n'autorise que les scripts). Plafond de longueur : TEXT_TILE_MAX caractères.
-  const TEXT_TILE_MAX = 2000;
-  function textLines(text) {
-    return String(text == null ? '' : text).slice(0, TEXT_TILE_MAX).replace(/\r\n?/g, '\n').split('\n');
-  }
-  function renderTextHtml(text) {
-    const inline = (s) => escapeHtml(s).replace(/\*\*([^*]+?)\*\*/g, '<strong>$1</strong>');
-    const out = [];
-    let para = [];
-    let list = [];
-    const flushPara = () => { if (para.length) { out.push('<p>' + para.join('<br>') + '</p>'); para = []; } };
-    const flushList = () => { if (list.length) { out.push('<ul>' + list.map((li) => '<li>' + li + '</li>').join('') + '</ul>'); list = []; } };
-    textLines(text).forEach((raw) => {
-      const line = raw.replace(/\s+$/, '');
-      let m;
-      if (!line.trim()) { flushPara(); flushList(); }
-      else if ((m = /^(#{1,2})\s+(.*)$/.exec(line))) { flushPara(); flushList(); const h = m[1].length + 2; out.push('<h' + h + '>' + inline(m[2]) + '</h' + h + '>'); }
-      else if ((m = /^\s*[-*]\s+(.*)$/.exec(line))) { flushPara(); list.push(inline(m[1])); }
-      else { flushList(); para.push(inline(line)); }
-    });
-    flushPara();
-    flushList();
-    return out.join('');
-  }
-  // Le même texte sans repères, pour les exports (PDF, PowerPoint, Excel).
-  function plainTextOf(text) {
-    return textLines(text)
-      .map((l) => l.replace(/^\s*#{1,2}\s+/, '').replace(/^\s*[-*]\s+/, '• ').replace(/\*\*([^*]+?)\*\*/g, '$1'))
-      .join('\n').trim();
-  }
-
-  // ---- Objectif et progression (carte KPI avec objectif, tuile « Progression ») ---------------------------------
-  // Un objectif (valeur saisie `tile.target`, ou colonne `tile.targetColumn` agrégée par `tile.targetAgg`, comme la mesure s'il est
-  // absent) donne un pourcentage atteint et un NIVEAU. Deux sens (`tile.targetDir`, absent = « atteindre ou dépasser ») :
-  //   - `atLeast` : `good` à partir de `goodPct`, `warn` à partir de `warnPct`, sinon `bad` (90 % et 60 % par défaut) ;
-  //   - `atMost` (« ne pas dépasser » : un coût, un délai, un taux d'absence) : le pourcentage reste la part de la limite
-  //     consommée, mais le niveau s'inverse — `good` jusqu'à `goodPct`, `warn` jusqu'à `warnPct`, sinon `bad` (100 % et 110 %).
-  // Pur JS : les couleurs sont dans css/style.css.
-  const DEFAULT_GOOD_PCT = 90;
-  const DEFAULT_WARN_PCT = 60;
-  const DEFAULT_GOOD_PCT_MAX = 100;
-  const DEFAULT_WARN_PCT_MAX = 110;
-  // Agrégation de la colonne d'objectifs (jamais `count` : un nombre de lignes n'est pas une cible). Absente = celle de la mesure.
-  const TARGET_AGGS = ['sum', 'avg', 'max', 'min'];
-  const TARGET_DIRS = ['atLeast', 'atMost'];
-  function targetAggOf(tile) {
-    if (tile && TARGET_AGGS.includes(tile.targetAgg)) return tile.targetAgg;
-    return tile ? tile.aggFn : undefined;
-  }
-  function targetDirOf(tile) {
-    return tile && tile.targetDir === 'atMost' ? 'atMost' : 'atLeast';
-  }
-  // Seuils par défaut du sens donné : `{ good, warn }`.
-  function defaultThresholds(dir) {
-    return dir === 'atMost' ? { good: DEFAULT_GOOD_PCT_MAX, warn: DEFAULT_WARN_PCT_MAX } : { good: DEFAULT_GOOD_PCT, warn: DEFAULT_WARN_PCT };
-  }
-  function finiteNumber(v) {
-    if (v == null || v === '') return null;
-    const n = typeof v === 'bigint' ? Number(v) : Number(v);
-    return Number.isFinite(n) ? n : null;
-  }
-  // `pct` n'est pas plafonné (104 % se dit), `fill` l'est (la barre ne dépasse pas la piste). Un objectif nul,
-  // négatif ou absent n'a pas de sens (division par zéro, « % atteint » inversé) : null.
-  function targetProgress(value, target, goodPct, warnPct, dir) {
-    const v = finiteNumber(value);
-    const g = finiteNumber(target);
-    if (v == null || g == null || g <= 0) return null;
-    const atMost = dir === 'atMost';
-    const defaults = defaultThresholds(atMost ? 'atMost' : 'atLeast');
-    const good = finiteNumber(goodPct) != null ? Number(goodPct) : defaults.good;
-    const warn = finiteNumber(warnPct) != null ? Number(warnPct) : defaults.warn;
-    const pct = (v * 100) / g; // v*100 d'abord : 58/100*100 vaut 57,99999999999999
-    const level = atMost ? (pct <= good ? 'good' : (pct <= warn ? 'warn' : 'bad')) : (pct >= good ? 'good' : (pct >= warn ? 'warn' : 'bad'));
-    return { pct, fill: Math.min(1, Math.max(0, pct / 100)), level };
-  }
-  // L'écart à l'objectif en valeur ABSOLUE : `{ side, gap }`, `side` = `under` (la valeur est sous l'objectif), `equal` ou `over`, `gap` =
-  // |objectif − valeur| sans bruit de flottant (6 décimales). Un objectif ou une valeur absents, un objectif nul ou négatif : null (comme
-  // `targetProgress`). La phrase (« il reste 4 500 », « dépassé de 600 ») dépend du sens : `chart.gap.<sens>.<côté>`.
-  function targetGap(value, target) {
-    const v = finiteNumber(value);
-    const g = finiteNumber(target);
-    if (v == null || g == null || g <= 0) return null;
-    const gap = Math.round(Math.abs(g - v) * 1e6) / 1e6;
-    return { side: gap === 0 ? 'equal' : (v < g ? 'under' : 'over'), gap };
-  }
-  // Écart SIGNÉ pour un export (valeur − objectif : négatif = il reste, positif = dépassé) ; cellule vide sans valeur ou sans objectif exploitable.
-  function signedGap(value, target) {
-    const v = finiteNumber(value);
-    const g = finiteNumber(target);
-    if (v == null || g == null || g <= 0) return '';
-    return Math.round((v - g) * 1e6) / 1e6;
-  }
-  // Une ligne par catégorie : valeur, objectif (de la colonne d'objectifs agrégée par catégorie, sinon la valeur
-  // saisie, la même pour toutes), progression et écart. `targetGroups` : mêmes catégories, agrégées sur la colonne d'objectifs.
-  function progressRows(valueGroups, targetGroups, fixedTarget, goodPct, warnPct, dir) {
-    const byKey = new Map();
-    (targetGroups || []).forEach((g) => byKey.set(String(g.dimension), g.value));
-    return valueGroups.map((g) => {
-      const target = targetGroups ? (byKey.has(String(g.dimension)) ? byKey.get(String(g.dimension)) : null) : fixedTarget;
-      const prog = targetProgress(g.value, target, goodPct, warnPct, dir);
-      const gap = targetGap(g.value, target);
-      return { key: g.dimension, value: g.value, target: finiteNumber(target), pct: prog ? prog.pct : null, fill: prog ? prog.fill : 0, level: prog ? prog.level : null, side: gap ? gap.side : null, gap: gap ? gap.gap : null };
-    });
-  }
-
-  // Courbe de tendance d'une carte KPI : valeurs des groupes de `trendDimension`, dans l'ordre croissant quand
-  // TOUTES les clés sont numériques (années), sinon dans l'ordre d'apparition des données (mois, dates).
-  function sparklineValues(groups) {
-    const list = (groups || []).filter((g) => finiteNumber(g.value) != null);
-    const numeric = list.length > 0 && list.every((g) => finiteNumber(g.dimension) != null);
-    const ordered = numeric ? list.slice().sort((a, b) => Number(a.dimension) - Number(b.dimension)) : list;
-    return ordered.map((g) => Number(g.value));
-  }
-  // Tracé SVG (viewBox 0 0 100 30) d'une série : `line`, `area` (fermée vers le bas), dernier point en % de la
-  // largeur/hauteur (`last`, pour un point HTML qui ne se déforme pas avec `preserveAspectRatio="none"`).
-  // Moins de deux valeurs : null. Série plate : trait au milieu.
-  function sparklineGeometry(values, width, height, pad) {
-    const w = width || 100;
-    const h = height || 30;
-    const p = pad == null ? 3 : pad;
-    const vs = (values || []).filter((v) => Number.isFinite(v));
-    if (vs.length < 2) return null;
-    const min = Math.min(...vs);
-    const max = Math.max(...vs);
-    const span = max - min;
-    const pts = vs.map((v, i) => [
-      (i / (vs.length - 1)) * w,
-      span === 0 ? h / 2 : h - p - ((v - min) / span) * (h - 2 * p)
-    ]);
-    const r = (n) => Math.round(n * 100) / 100;
-    const line = pts.map((pt, i) => `${i ? 'L' : 'M'}${r(pt[0])} ${r(pt[1])}`).join(' ');
-    const last = pts[pts.length - 1];
-    return { line, area: `${line} L${w} ${h} L0 ${h} Z`, last: { x: r((last[0] / w) * 100), y: r((last[1] / h) * 100) } };
-  }
-
-  // ---- Table plate (type 'table') -----------------------------------------------------------------
-  // Une liste de colonnes choisies (`tile.columns`, dans l'ordre voulu), une ligne par ligne de la table de
-  // travail, après les filtres (mêmes lignes que le bouton « Détail », `rowsForTile`). Aucune agrégation : c'est
-  // la donnée telle quelle. Pur JS ici ; le DOM (en-têtes triables, plafond d'affichage) est dans js/charts.js.
-  const TABLE_TILE_MAX_ROWS = 500;        // lignes AFFICHÉES (un tableau HTML sans pagination au-delà ne se lit plus)
-  const TABLE_EXPORT_MAX_ROWS = 100000;   // lignes d'une feuille Excel (la limite d'Excel est à 1 048 576)
-
-  // Colonnes à afficher : celles de `tile.columns` qui existent encore dans les lignes (une colonne supprimée ou
-  // renommée dans Grist ne casse pas la tuile, elle disparaît). Sans ligne, on ne peut rien vérifier : la liste
-  // choisie est rendue telle quelle pour garder les en-têtes d'une table filtrée à vide.
-  function tableColumnsOf(tile, rows) {
-    const wanted = (tile && Array.isArray(tile.columns)) ? tile.columns.filter((c) => typeof c === 'string' && c) : [];
-    if (!rows || !rows.length) return wanted;
-    return wanted.filter((c) => Object.prototype.hasOwnProperty.call(rows[0], c));
-  }
-
-  function isEmptyCell(v) { return v == null || v === ''; }
-
-  // Texte d'une cellule NON numérique : vide pour null, liste de choix Grist (['L', 'a', 'b']) lue comme
-  // « a, b », jamais « [object Object] ». Les nombres passent par GristBI.format (js/charts.js).
-  function cellText(v) {
-    if (v == null) return '';
-    if (Array.isArray(v)) return (v[0] === 'L' ? v.slice(1) : v).map(cellText).join(', ');
-    if (typeof v === 'object') { try { return JSON.stringify(v); } catch (e) { return ''; } }
-    return String(v);
-  }
-
-  // Ordre de deux cellules : nombres comme des nombres, le reste comme du texte avec les nombres « naturels »
-  // (« Lot 2 » avant « Lot 10 »), sans tenir compte de la casse. Les dates `AAAA-MM-JJ` se trient telles quelles.
-  function compareCells(a, b) {
-    if (typeof a === 'number' && typeof b === 'number') return a - b;
-    if (typeof a === 'bigint' && typeof b === 'bigint') return a < b ? -1 : (a > b ? 1 : 0);
-    return cellText(a).localeCompare(cellText(b), undefined, { numeric: true, sensitivity: 'base' });
-  }
-
-  // Copie triée (le tableau d'origine, partagé avec toutes les tuiles, n'est jamais modifié). Les cellules vides
-  // vont TOUJOURS à la fin, dans les deux sens. Tri stable. `dir` autre que 'asc'/'desc' : ordre d'origine.
-  function sortRowsBy(rows, column, dir) {
-    if (!column || (dir !== 'asc' && dir !== 'desc')) return rows;
-    const sign = dir === 'desc' ? -1 : 1;
-    return rows.slice().sort((r1, r2) => {
-      const leftValue = r1[column];
-      const rightValue = r2[column];
-      const ae = isEmptyCell(leftValue);
-      const be = isEmptyCell(rightValue);
-      if (ae || be) return ae === be ? 0 : (ae ? 1 : -1);
-      return sign * compareCells(leftValue, rightValue);
-    });
-  }
-
-  // Déplace `id` de `delta` rangs (-1 = vers le haut) dans la liste ordonnée `order`, sans sortir de ses bornes.
-  // Renvoie une copie ; une valeur absente ou un déplacement impossible rendent la même liste.
-  function moveInOrder(order, id, delta) {
-    const list = order.slice();
-    const i = list.indexOf(id);
-    const j = i + delta;
-    if (i === -1 || j < 0 || j >= list.length) return list;
-    list.splice(j, 0, list.splice(i, 1)[0]);
-    return list;
-  }
-
-  // Cycle du clic sur un en-tête : croissant -> décroissant -> ordre d'origine.
-  function nextSortDir(current) { return current === 'asc' ? 'desc' : (current === 'desc' ? null : 'asc'); }
-
-  // Feuille d'export : mêmes colonnes et même ordre que la tuile, valeurs brutes (un nombre reste un nombre dans
-  // Excel). `maxRows` borne la feuille (PDF et PowerPoint n'ont pas la place d'un classeur) ; `truncated` dit combien
-  // de lignes ont été laissées de côté.
-  function tableSheet(tile, rows, maxRows) {
-    const columns = tableColumnsOf(tile, rows);
-    const limit = Number.isFinite(maxRows) ? maxRows : TABLE_EXPORT_MAX_ROWS;
-    const shown = rows.slice(0, limit);
-    return {
-      name: tile.title || 'Table',
-      header: columns,
-      rows: shown.map((r) => columns.map((c) => (typeof r[c] === 'number' || typeof r[c] === 'boolean' ? r[c] : cellText(r[c])))),
-      truncated: Math.max(0, rows.length - shown.length)
-    };
-  }
-
-  // Comment une tuile doit être représentée dans un export visuel (PDF/PPT, voir js/pdf-export.js) :
-  // 'image' pour toute tuile rendue par une instance ECharts déjà en cache (bar y compris en mode
-  // mesure DAX, pie, treemap, scatter, gauge — voir GristBI.charts.getInstance), capturée telle
-  // qu'affichée à l'écran plutôt que recalculée (contourne le calcul ASYNCHRONE des mesures DAX,
-  // contrairement à tileExportSheet qui doit s'en excuser explicitement pour rester synchrone) ;
-  // 'table' pour le pivot (déjà une table HTML, pas de graphique) et le KPI (texte simple, pas de
-  // graphique) — ces deux réutilisent directement tileExportSheet, déjà correct pour eux.
-  function tileExportKind(tile) {
-    if (tile.type === 'text') return 'text'; // ni graphique ni tableau : le texte lui-même
-    return (tile.type === 'kpi' || tile.type === 'pivot' || tile.type === 'table' || tile.type === 'progress' || tile.type === 'gantt') ? 'table' : 'image';
-  }
-
-  // Représentation tabulaire d'une tuile pour l'export Excel : mêmes agrégats que le rendu
-  // (aggregateSingle pour kpi/gauge, groupByAggregate pour bar/pie/treemap, les deux mesures pour
-  // scatter), mais en lignes de tableau plutôt qu'en graphique. `header`/`rows` plutôt qu'un tableau
-  // d'objets : contrôle explicite des en-têtes même quand `rows` est vide (aucune ligne visible
-  // après filtrage), ce qu'un export à partir d'objets (`json_to_sheet([])` de SheetJS, par exemple) ne permettrait pas (pas d'en-tête sans
-  // au moins un objet pour les déduire).
-  function tileExportSheet(tile, state, maxRows) {
-    // Tuile Texte : aucune donnée. Les classeurs Excel l'ignorent (voir buildWorkbookSheets), mais un appel
-    // direct reste sûr plutôt que de produire « undefined(undefined) ».
-    if (tile.type === 'text') return { name: tile.title || 'Texte', header: ['Texte'], rows: [[plainTextOf(tile.text)]] };
-    const rows = rowsForTile(tile, state);
-    if (tile.type === 'table') return tableSheet(tile, rows, maxRows);
-    const title = tile.title || `${tile.aggFn}(${tile.measure})`;
-    if (tile.type === 'progress') {
-      const valueGroups = groupByAggregate(rows, tile.dimension, tile.measure, tile.aggFn);
-      const targetGroups = tile.targetColumn ? groupByAggregate(rows, tile.dimension, tile.targetColumn, targetAggOf(tile)) : null;
-      return {
-        name: title,
-        header: [tile.dimension, 'Valeur', 'Objectif', '% de l’objectif', 'Écart à l’objectif'],
-        rows: progressRows(valueGroups, targetGroups, tile.target, tile.goodPct, tile.warnPct)
-          .map((r) => [r.key, r.value, r.target == null ? '' : r.target, r.pct == null ? '' : Math.round(r.pct * 10) / 10, signedGap(r.value, r.target)])
-      };
-    }
-    if (tile.type === 'kpi' || tile.type === 'gauge') {
-      const value = aggregateSingle(rows, tile.measure, tile.aggFn);
-      const row = [`${tile.aggFn}(${tile.measure})`, value];
-      // Carte KPI avec objectif : l'objectif et le % atteint suivent la valeur (rien de plus sans objectif).
-      if (tile.type === 'kpi' && (tile.targetColumn || tile.target != null)) {
-        const target = tile.targetColumn ? aggregateSingle(rows, tile.targetColumn, targetAggOf(tile)) : tile.target;
-        const prog = targetProgress(value, target, tile.goodPct, tile.warnPct);
-        return { name: title, header: ['Mesure', 'Valeur', 'Objectif', '% de l’objectif', 'Écart à l’objectif'], rows: [row.concat([finiteNumber(target) == null ? '' : finiteNumber(target), prog ? Math.round(prog.pct * 10) / 10 : '', signedGap(value, target)])] };
-      }
-      return { name: title, header: ['Mesure', 'Valeur'], rows: [row] };
-    }
-    if (tile.type === 'pivot' || tile.type === 'heatmap') {
-      // Même grille que le rendu (js/charts.js:renderPivot) : une ligne "Total" et une colonne
-      // "Total" ajoutées à la fin, cellule vide (pas 0) quand pivotTable renvoie `null` (aucune
-      // ligne à cette intersection) — cohérent avec l'affichage "–" du rendu.
-      const pivot = pivotTable(rows, tile.dimension, tile.columnDimension, tile.measure, tile.aggFn);
-      const header = [tile.dimension].concat(pivot.colKeys.map(String), ['Total']);
-      const bodyRows = pivot.rowKeys.map((rk, i) => [rk]
-        .concat(pivot.cells[i].map((v) => (v == null ? '' : v)))
-        .concat([pivot.rowTotals[i]]));
-      bodyRows.push(['Total'].concat(pivot.colTotals, [pivot.grandTotal]));
-      return { name: title, header, rows: bodyRows };
-    }
-    // Mode de calcul temporel (voir GristBI.duckdbEngine.timeSeriesMeasures) : ce calcul est
-    // ASYNCHRONE (une vraie requête SQL DuckDB-WASM), alors que cette fonction est volontairement
-    // PURE/synchrone (testable sous Node, voir plus haut) — impossible de produire les vraies
-    // valeurs Cumul/YTD/N-1 ici. Un appel direct et synchrone sur une tuile en mode mesure (plus
-    // aucun dans ce dépôt depuis que `buildWorkbookSheetsAsync` ci-dessous gère ce cas à part, mais
-    // gardé pour tout futur appelant direct) retombe donc sur ce texte explicite plutôt qu'un export
-    // silencieusement incohérent (sans cette branche, `dimension` serait vide et produirait une
-    // seule ligne "undefined" trompeuse au lieu des vraies valeurs affichées à l'écran).
-    if (tile.type === 'bar' && tile.measureMode && tile.measureMode !== 'brut') {
-      return { name: title, header: ['Info'], rows: [['Export non disponible pour les tuiles avec un mode de calcul temporel (Cumul/YTD/N-1) — voir GristBI.data.buildWorkbookSheetsAsync.']] };
-    }
-    // Comparaison élève/moyenne du groupe filtré (tile.radarEntityColumn/radarEntityValue/
-    // radarCompareAverage, voir js/charts.js) : lignes de l'entité choisie, calculées une seule fois
-    // ici puisque les deux modes d'axes du radar ci-dessous en ont besoin. `null` (pas juste un
-    // tableau vide) distingue "aucune comparaison choisie" de "comparaison choisie mais aucune ligne
-    // ne correspond" (valeur orpheline après un changement de table) — dans les deux cas, pas de
-    // 2e ligne, mais le sens diffère pour un futur lecteur de ce code.
-    const radarEntityRows = (tile.type === 'radar' && tile.radarEntityColumn && tile.radarEntityValue)
-      ? rows.filter((r) => sameValue(r[tile.radarEntityColumn], tile.radarEntityValue))
-      : null;
-    const hasRadarEntity = !!(radarEntityRows && radarEntityRows.length);
-    // Radar "compétences en colonnes" (tile.radarAxisMode === 'columns', voir js/charts.js) : les
-    // axes sont des colonnes choisies, pas une dimension catégorielle groupée — une colonne par axe.
-    // AVANT `currentDimension` ci-dessous : un radar n'a jamais de drill-down (voir
-    // supportsDrillDown côté js/main.js), donc `tile.dimension` resterait `undefined` dans ce mode.
-    if (tile.type === 'radar' && tile.radarAxisMode === 'columns') {
-      const axesColumns = (tile.radarAxes || []).filter(Boolean);
-      // Sans comparaison : une seule ligne (la moyenne de chaque colonne sur `rows`), EXACTEMENT le
-      // format du premier jet de ce mode (pas de colonne "Série" en plus) — comportement inchangé.
-      if (!hasRadarEntity) {
-        return { name: title, header: axesColumns, rows: [axesColumns.map((col) => aggregateSingle(rows, col, 'avg'))] };
-      }
-      const exportRows = [[String(tile.radarEntityValue)].concat(axesColumns.map((col) => aggregateSingle(radarEntityRows, col, 'avg')))];
-      if (tile.radarCompareAverage) {
-        exportRows.push(['Moyenne'].concat(axesColumns.map((col) => aggregateSingle(rows, col, 'avg'))));
-      }
-      return { name: title, header: ['Série'].concat(axesColumns), rows: exportRows };
-    }
-    const drillPath = (state.drillIns && state.drillIns[tile.id]) || [];
-    const dimension = currentDimension(tile, drillPath);
-    if (tile.type === 'scatter') {
-      // Bulles : une colonne de plus pour la taille ; couleur = une colonne « série » et un jeu de points par valeur (mêmes agrégats que l'écran).
-      const sizeAgg = tile.aggFnSize || tile.aggFn;
-      const header = [dimension].concat(isColorSplitTile(tile) ? [tile.seriesColumn] : [], [tile.measure, tile.measureY], isBubbleTile(tile) ? [tile.measureSize] : []);
-      const pointsOf = (list) => {
-        const x = groupByAggregate(list, dimension, tile.measure, tile.aggFn);
-        const y = groupByAggregate(list, dimension, tile.measureY, tile.aggFn);
-        const size = isBubbleTile(tile) ? groupByAggregate(list, dimension, tile.measureSize, sizeAgg) : null;
-        const yBy = new Map(y.map((d) => [String(d.dimension), d.value]));
-        const sizeBy = size ? new Map(size.map((d) => [String(d.dimension), d.value])) : null;
-        return x.map((d) => ({ d, y: yBy.get(String(d.dimension)), size: sizeBy ? sizeBy.get(String(d.dimension)) : undefined }));
-      };
-      const exportRows = [];
-      if (isColorSplitTile(tile)) {
-        splitBySeries(rows, tile.seriesColumn, '').forEach((sr) => pointsOf(sr.rows).forEach((p) => {
-          exportRows.push([p.d.dimension, sr.name, p.d.value, p.y].concat(isBubbleTile(tile) ? [p.size] : []));
-        }));
-      } else {
-        pointsOf(rows).forEach((p) => exportRows.push([p.d.dimension, p.d.value, p.y].concat(isBubbleTile(tile) ? [p.size] : [])));
-      }
-      return { name: title, header, rows: exportRows };
-    }
-    // Radar "dimension" (classique) + comparaison active : même principe que ci-dessus, mais les
-    // axes viennent du groupement par dimension plutôt que de colonnes choisies. `groupAgg` sert
-    // deux fois (liste des axes ET valeurs de la série "Moyenne"), son ordre définissant celui des
-    // deux — jamais recalculé séparément. Sans comparaison (`!hasRadarEntity`), tombe directement
-    // dans la branche générique ci-dessous, comportement inchangé pour toute tuile radar classique.
-    if (tile.type === 'radar' && hasRadarEntity) {
-      const groupAgg = groupByAggregate(rows, dimension, tile.measure, tile.aggFn);
-      const axisNames = groupAgg.map((d) => String(d.dimension));
-      const entityByName = new Map(groupByAggregate(radarEntityRows, dimension, tile.measure, tile.aggFn).map((d) => [String(d.dimension), d.value]));
-      const exportRows = [[String(tile.radarEntityValue)].concat(axisNames.map((name) => (entityByName.has(name) ? entityByName.get(name) : 0)))];
-      if (tile.radarCompareAverage) {
-        exportRows.push(['Moyenne'].concat(groupAgg.map((d) => d.value)));
-      }
-      return { name: title, header: ['Série'].concat(axisNames), rows: exportRows };
-    }
-    // Nuage de mots en mode "découpage de cellule" (tile.wordCloudSplit, voir js/charts.js) :
-    // fréquence de mots, pas un groupement par dimension — `groupByAggregate` ci-dessous ne
-    // conviendrait pas (il grouperait des cellules entières, jamais découpées). Trié par fréquence
-    // décroissante pour l'export, comme le nuage de mots affiché à l'écran met en avant les mots les
-    // plus fréquents en premier (pas un ordre de première apparition, qui n'aurait aucun sens ici).
-    // En-tête 'Occurrences' en dur (pas de clé i18n) : même convention que 'Mesure'/'Valeur'/'Total'
-    // plus haut dans cette fonction — contenu généré, hors périmètre i18n (voir js/i18n.js).
-    if (tile.type === 'wordcloud' && tile.wordCloudSplit) {
-      const freq = wordFrequency(rows, dimension, true).slice().sort((a, b) => b.value - a.value);
-      return { name: title, header: [dimension, 'Occurrences'], rows: freq.map((d) => [d.dimension, d.value]) };
-    }
-    // Combo barres + courbe : le même alignement que le rendu (`comboSeries`), pour que le fichier montre ce qui
-    // est affiché — barres, puis la 2e mesure OU la part cumulée en % (Pareto, en nombre de 0 à 100).
-    if (tile.type === 'combo') {
-      const barsAgg = groupByAggregate(rows, dimension, tile.measure, tile.aggFn);
-      const lineAgg = comboModeOf(tile) === 'pareto' ? null : groupByAggregate(rows, dimension, tile.measureY, tile.aggFnY || tile.aggFn);
-      const combo = comboSeries(tile, isSortableTile(tile) ? sortGroups(barsAgg, tile.sortMode) : barsAgg, lineAgg);
-      const lineHeader = combo.mode === 'pareto' ? '% cumulé' : tile.measureY;
-      return {
-        name: title,
-        header: [dimension, tile.measure, lineHeader],
-        rows: combo.categories.map((c, i) => [c, combo.bars[i], combo.line[i] == null ? '' : combo.line[i]])
-      };
-    }
-    // Histogramme : une ligne par classe (mêmes classes et mêmes comptes que l'écran). En-têtes en dur, comme les autres
-    // exports (contenu généré, hors i18n) ; la borne haute est exclue sauf pour la dernière classe.
-    if (tile.type === 'histogram') {
-      const hist = histogramBins(stateForTile(tile, state).rows, rows, tile.measure, tile.bins);
-      return { name: title, header: [tile.measure + ' : borne basse', 'borne haute', 'Lignes'], rows: hist.bins.map((b) => [b.lo, b.hi, b.count]) };
-    }
-    // Boîte à moustaches : une ligne par groupe, les statistiques tracées (effectif, moustaches, quartiles, médiane) et le nombre de
-    // valeurs aberrantes (leurs valeurs ne sont pas exportées une à une : le tableau de la table plate le fait). En-têtes en dur.
-    if (tile.type === 'box') {
-      const box = boxStatsByGroup(rows, tile.dimension, tile.measure);
-      return {
-        name: title,
-        header: [tile.dimension, 'Effectif', 'Moustache basse', '1er quartile', 'Médiane', '3e quartile', 'Moustache haute', 'Valeurs aberrantes'],
-        rows: box.groups.map((g) => [g.name, g.n, g.low, g.q1, g.median, g.q3, g.high, g.outlierCount])
-      };
-    }
-    // Gantt : une ligne par tâche DESSINABLE (début et fin valides), triées par début, TOUTES (au-delà du plafond d'affichage aussi) ;
-    // la colonne de couleur n'existe que si elle est choisie. Les filtres des autres tuiles s'appliquent.
-    if (tile.type === 'gantt') {
-      const gt = ganttTasks(rows, tile.dimension, tile.startColumn, tile.endColumn, tile.seriesColumn, Infinity);
-      return {
-        name: title,
-        header: [tile.dimension, tile.startColumn, tile.endColumn].concat(tile.seriesColumn ? [tile.seriesColumn] : []),
-        rows: gt.tasks.map((task) => [task.label, task.start, task.end].concat(tile.seriesColumn ? [task.status] : []))
-      };
-    }
-    // Calendrier : une ligne par jour AVEC une valeur (les jours que le dessin n'affiche plus, au-delà de l'année, restent dans le
-    // fichier ; les filtres des autres tuiles s'appliquent). `calendarDays` plafonne l'affichage : l'export prend toute la plage.
-    if (tile.type === 'calendar') {
-      const all = calendarDays(rows, tile.dimension, tile.measure, tile.aggFn, Infinity);
-      return { name: title, header: [tile.dimension, tile.measure], rows: all.days.map((d) => [d.date, d.value]) };
-    }
-    // Flux (Sankey) : une ligne par paire source -> cible, TOUTES les paires (y compris nulles ou négatives, que le dessin écarte) ;
-    // les filtres des autres tuiles s'appliquent. En-têtes = les noms de colonnes.
-    if (tile.type === 'sankey') {
-      const sk = sankeyFlows(rows, tile.dimension, tile.columnDimension, tile.measure, tile.aggFn);
-      return { name: title, header: [tile.dimension, tile.columnDimension, tile.measure], rows: sk.pairs.map((f) => [f.source, f.target, f.value]) };
-    }
-    // Soleil : une ligne par part où des lignes s'arrêtent, les colonnes des anneaux (vides au-delà de l'anneau atteint) puis la valeur PROPRE
-    // de la part — leur somme est le total, rien n'est compté deux fois (un parent et ses enfants ne figurent pas tous avec leur total) ;
-    // toutes les parts, y compris celles que le dessin écarte (plafond par parent, tailles nulles).
-    if (tile.type === 'sunburst') {
-      const levels = sunburstLevels(tile);
-      const tree = sunburstTree(rows, levels, tile.measure, tile.aggFn);
-      return {
-        name: title,
-        header: levels.concat([tile.measure]),
-        rows: tree.paths.map((e) => levels.map((_, i) => (i < e.path.length ? e.path[i] : '')).concat([e.value]))
-      };
-    }
-    // Séries multiples (barres/courbe/aire avec `seriesColumn`) : une colonne par série, dans le même
-    // ordre de catégories que le rendu ; une cellule vide (pas 0) là où la série n'a aucune ligne.
-    if (isSeriesTile(tile)) {
-      const categories = groupByAggregate(rows, dimension, tile.measure, tile.aggFn).map((d) => d.dimension);
-      const perSeries = splitBySeries(rows, tile.seriesColumn).map((sr) => ({
-        name: sr.name, groups: groupByAggregate(sr.rows, dimension, tile.measure, tile.aggFn)
-      }));
-      const assembled = assembleSeries(categories, perSeries, tile.sortMode);
-      return {
-        name: title,
-        header: [dimension].concat(assembled.series.map((sr) => sr.name)),
-        rows: assembled.categories.map((c, i) => [c].concat(assembled.series.map((sr) => (sr.values[i] == null ? '' : sr.values[i]))))
-      };
-    }
-    // Même tri que le rendu (js/charts.js:renderChart) : jamais appliqué à un type non triable.
-    const agg = sortGroups(groupByAggregate(rows, dimension, tile.measure, tile.aggFn), isSortableTile(tile) ? tile.sortMode : undefined);
-    return { name: title, header: [dimension, tile.measure], rows: agg.map((d) => [d.dimension, d.value]) };
-  }
-
-  // Un nom de feuille Excel ne peut pas dépasser 31 caractères, ne peut pas contenir
-  // `: \ / ? * [ ]`, ne peut ni commencer ni finir par une apostrophe, ne peut pas être « History »
-  // (réservé) et doit être unique dans le classeur SANS tenir compte des majuscules (« Ventes » et
-  // « ventes » sont le même nom pour Excel ; ExcelJS lève une erreur sinon, et SheetJS le faisait
-  // déjà). Deux tuiles peuvent avoir le même titre. `usedNames` est un Set mutable rempli au fil des
-  // appels (un par tuile exportée) pour garantir l'unicité sur tout le classeur, pas seulement dans
-  // une page.
-  const INVALID_SHEET_CHARS = /[:\\/?*[\]]/g;
-  function sheetNameBase(name) {
-    const cleaned = String(name || 'Feuille').replace(INVALID_SHEET_CHARS, ' ').trim().replace(/^'+/, '').trim();
-    // Couper à 31 peut laisser une apostrophe ou une espace en bout : nettoyer APRÈS la coupe.
-    return (cleaned.slice(0, 31).replace(/'+$/, '').trim()) || 'Feuille';
-  }
-  function sanitizeSheetName(name, usedNames) {
-    const base = sheetNameBase(name);
-    const taken = (candidate) => {
-      const key = candidate.toLowerCase();
-      if (key === 'history') return true;
-      for (const used of usedNames) if (used.toLowerCase() === key) return true;
-      return false;
-    };
-    let candidate = base;
-    let n = 2;
-    while (taken(candidate)) {
-      const suffix = ` (${n})`;
-      candidate = base.slice(0, 31 - suffix.length) + suffix;
-      n++;
-    }
-    usedNames.add(candidate);
-    return candidate;
-  }
-
-  // Une feuille par tuile, toutes pages confondues (pas seulement la page courante : exporter le
-  // dashboard entier, pas juste ce qui est affiché à l'écran à cet instant précis). Le nom de page
-  // préfixe le titre de la tuile seulement s'il y a plusieurs pages (sinon inutile, voir
-  // sanitizeSheetName pour la troncature/l'unicité qui s'appliquent après ce préfixage).
-  function buildWorkbookSheets(state) {
-    const usedNames = new Set();
-    const sheets = [];
-    const multiPage = state.pages.length > 1;
-    for (const page of state.pages) {
-      for (const tile of page.tiles) {
-        if (tile.type === 'text') continue; // une note n'est pas une donnée : pas de feuille Excel
-        const sheet = tileExportSheet(tile, state);
-        const label = multiPage ? `${page.name} - ${sheet.name}` : sheet.name;
-        sheets.push({ name: sanitizeSheetName(label, usedNames), header: sheet.header, rows: sheet.rows });
-      }
-    }
-    return sheets;
-  }
-
-  // Variante async de tileExportSheet, pour UNE tuile Barres en mode de calcul temporel
-  // (Cumul/YTD/N-1) : contrairement au reste de ce fichier (volontairement pur/synchrone), ce cas
-  // a besoin d'une vraie requête SQL DuckDB-WASM (voir GristBI.duckdbEngine.timeSeriesMeasures) —
-  // c'était la limite assumée documentée plus haut (tileExportSheet renvoyait un texte explicite à
-  // la place des valeurs). `computeMeasureSeries(tile, rows)` est INJECTÉ par l'appelant (voir
-  // buildWorkbookSheetsAsync ci-dessous) plutôt qu'importé directement ici : ce module reste sans
-  // dépendance à un autre module GristBI (voir l'en-tête de ce fichier), donc testable sous Node
-  // avec une fonction de calcul factice (voir dev-tests/test-data.js), au lieu d'exiger un vrai
-  // navigateur pour tester la composition header/rows elle-même. Même mise en forme que
-  // measureSeriesForTile/renderMeasureChart (js/charts.js) : une colonne "Période" puis une colonne
-  // par série (Cumul, ou Valeur+N-1 pour 'yoy'), valeur manquante (N-1 sans donnée) en chaîne vide
-  // plutôt que `null` dans la cellule Excel — même convention que pivotTable/tileExportSheet
-  // ci-dessus pour "aucune donnée". Un échec du calcul (DuckDB indisponible, erreur SQL) retombe
-  // sur un message explicite PAR TUILE plutôt que de faire échouer tout le classeur — les autres
-  // feuilles du classeur restent exportées normalement.
-  async function measureExportSheet(tile, state, computeMeasureSeries) {
-    const rows = rowsForTile(tile, state);
-    const title = tile.title || `${tile.aggFn}(${tile.measure})`;
-    try {
-      const timeSeries = await computeMeasureSeries(tile, rows);
-      const { categories, series } = measureSeriesForTile(tile.measureMode, timeSeries);
-      const header = ['Période'].concat(series.map((s) => s.label));
-      const bodyRows = categories.map((cat, i) => [cat].concat(series.map((s) => (s.data[i] == null ? '' : s.data[i]))));
-      return { name: title, header, rows: bodyRows };
-    } catch (e) {
-      return { name: title, header: ['Info'], rows: [['Échec du calcul de la mesure temporelle (Cumul/YTD/N-1) — voir la console du navigateur.']] };
-    }
-  }
-
-  // Variante async de buildWorkbookSheets : même composition (une feuille par tuile, toutes pages
-  // confondues, même préfixage/troncature de nom via sanitizeSheetName), mais route une tuile
-  // Barres en mode de calcul temporel vers measureExportSheet (ci-dessus) au lieu du texte
-  // explicite de tileExportSheet — c'est la fonction que js/export.js doit appeler pour que
-  // l'export Excel contienne les vraies valeurs Cumul/YTD/N-1, pas seulement un message.
-  // `computeMeasureSeries` (même contrat que pour measureExportSheet) n'est appelé QUE pour les
-  // tuiles qui en ont réellement besoin — toutes les autres tuiles restent calculées de façon pure
-  // et synchrone via tileExportSheet, aucun changement de comportement pour elles.
-  // Données d'UNE tuile pour l'export : la même composition que l'écran, y compris le mode de calcul temporel
-  // (calcul injecté, voir plus haut). Partagée par buildWorkbookSheetsAsync (une feuille par tuile) et
-  // buildExportPagesAsync (une feuille par page).
-  function exportSheetFor(tile, state, computeMeasureSeries) {
-    const isTemporalMeasure = tile.type === 'bar' && tile.measureMode && tile.measureMode !== 'brut';
-    return isTemporalMeasure ? measureExportSheet(tile, state, computeMeasureSeries) : tileExportSheet(tile, state);
-  }
-
-  async function buildWorkbookSheetsAsync(state, computeMeasureSeries) {
-    const usedNames = new Set();
-    const sheets = [];
-    const multiPage = state.pages.length > 1;
-    for (const page of state.pages) {
-      for (const tile of page.tiles) {
-        if (tile.type === 'text') continue; // idem buildWorkbookSheets
-        const sheet = await exportSheetFor(tile, state, computeMeasureSeries);
-        const label = multiPage ? `${page.name} - ${sheet.name}` : sheet.name;
-        sheets.push({ name: sanitizeSheetName(label, usedNames), header: sheet.header, rows: sheet.rows });
-      }
-    }
-    return sheets;
-  }
-
-  // Le classeur de l'export Excel (js/export.js) : UNE FEUILLE PAR PAGE du tableau de bord, dans l'ordre des pages,
-  // et dans chaque page UN BLOC PAR TUILE dans l'ordre enregistré — le graphique en image (que js/export.js ajoute
-  // pour les blocs `kind === 'image'`) puis les données qui le dessinent. Remplace les « 33 feuilles de chiffres
-  // bruts, aucun graphique » du premier export (retour d'Antoine, 18/11/2026). Une note (tuile Texte) est un bloc
-  // `kind === 'text'` (le texte lui-même) : elle fait partie de la page, comme à l'écran. Une page sans tuile n'a
-  // pas de feuille. `name` = nom de feuille Excel (31 signes, jamais deux pareils sans tenir compte de la casse) ;
-  // `title` = nom de la page tel qu'on le lit. `tile` est la tuile elle-même : js/export.js en a besoin pour la dessiner
-  // (titre affiché, graphique), pas pour les données, déjà dans `header`/`rows` (`truncated` = lignes laissées de côté).
-  async function buildExportPagesAsync(state, computeMeasureSeries) {
-    const usedNames = new Set();
-    const pages = [];
-    for (const page of state.pages) {
-      if (!page.tiles.length) continue;
-      const blocks = [];
-      for (const tile of page.tiles) {
-        const sheet = await exportSheetFor(tile, state, computeMeasureSeries);
-        blocks.push({ tileId: tile.id, tile, kind: tileExportKind(tile), name: sheet.name, header: sheet.header, rows: sheet.rows, truncated: sheet.truncated || 0 });
-      }
-      pages.push({ id: page.id, title: page.name, layout: page.layout, name: sanitizeSheetName(page.name, usedNames), blocks });
-    }
-    return pages;
-  }
-
-  // Data blending multi-tables (ROADMAP.md Tier 2) : LEFT JOIN en JS pur entre `primaryRows` (table
-  // de travail courante) et `secondaryRows` (table secondaire choisie via le sélecteur, voir
-  // js/main.js), sur `primaryJoinCol`/`secondaryJoinCol`. Chaque colonne de la table secondaire est
-  // reportée préfixée `${secondaryTableId}.` pour ne jamais entrer en collision avec une colonne de
-  // la table principale (même homonyme). En JS pur plutôt que via DuckDB-WASM
-  // (js/duckdb-engine.js) : un enrichissement de lignes avant tout calcul n'est pas une agrégation —
-  // pas de coût de chargement WASM à payer pour ça, et ça reste testable sous Node comme le reste de
-  // ce fichier (voir dev-tests/test-data.js).
-  //
-  // Comparaison de clé via `sameValue` (String(a) === String(b), voir plus haut) : même
-  // justification que pour un clic ECharts — une clé de jointure numérique côté Grist (ex. un
-  // identifiant) peut arriver en nombre d'un côté et en chaîne de l'autre.
-  //
-  // Toute ligne principale garde EXACTEMENT le même jeu de colonnes secondaires que les autres,
-  // qu'une correspondance ait été trouvée ou non (valeurs à `null` sinon) : `availableColumns()`
-  // (js/main.js) ne lit que `rows[0]` pour peupler les sélecteurs de colonne, donc une forme de
-  // ligne qui varierait selon le résultat du match rendrait les colonnes secondaires invisibles dès
-  // que la toute première ligne ne matche pas.
-  // `secondaryColumns` (facultatif, chantier « colonnes de toutes les tables », 26/11/2026) : les colonnes de la table secondaire quand ELLE n'a aucune
-  // ligne (ses lignes seules ne les disent pas) ; sans lui, les colonnes de sa 1re ligne, comme avant. `secondaryTableId` sert de préfixe : c'est
-  // l'alias de la jointure (`Clients`, ou `Personnes (Livreur)` quand deux Références visent la même table).
-  function blendRows(primaryRows, secondaryRows, primaryJoinCol, secondaryJoinCol, secondaryTableId, secondaryColumns) {
-    const secondaryCols = (secondaryRows && secondaryRows.length)
-      ? Object.keys(secondaryRows[0]).filter((k) => k !== 'id')
-      : (Array.isArray(secondaryColumns) ? secondaryColumns.filter((k) => typeof k === 'string' && k !== 'id') : []);
-    const bySecondaryKey = new Map();
-    // Dernière ligne gagne en cas de clé dupliquée côté secondaire (LEFT JOIN 1-n non géré ici :
-    // limite connue documentée dans HYPOTHESES.md — un vrai blending 1-n demanderait d'agréger la
-    // table secondaire au préalable, hors périmètre de ce premier jet).
-    (secondaryRows || []).forEach((row) => { bySecondaryKey.set(String(row[secondaryJoinCol]), row); });
-    return (primaryRows || []).map((row) => {
-      const match = bySecondaryKey.get(String(row[primaryJoinCol]));
-      const merged = Object.assign({}, row);
-      secondaryCols.forEach((col) => { merged[`${secondaryTableId}.${col}`] = match ? match[col] : null; });
-      return merged;
-    });
-  }
-
-  // Plusieurs jointures de suite (js/table-graph.js) : `joins` = `[{ alias, table, primaryColumn, secondaryColumn }]` dans l'ordre où elles se
-  // jouent, `tableRows` = `{ [table]: lignes }` (une table illisible est absente ou `null`), `columnsByTable` = `{ [table]: [colonnes] }` pour une
-  // table sans ligne. Chaque jointure part des lignes DÉJÀ jointes : le 2e saut d'une route (`Clients.Pays -> Pays`) lit la colonne que le 1er a
-  // ajoutée. Une jointure dont la table est illisible, ou dont la colonne de départ manque (sa propre route a échoué), est sautée et rendue dans
-  // `failed` (par alias) : le reste s'applique, jamais un tableau de bord vide à cause d'une table. Chaque jointure est un LEFT JOIN sur `id`
-  // (`blendRows`) : une ligne de départ pour une ligne d'arrivée, donc jamais un comptage multiplié.
-  function applyJoins(primaryRows, joins, tableRows, columnsByTable) {
-    let rows = primaryRows || [];
-    const failed = [];
-    (joins || []).forEach((join) => {
-      const secondary = tableRows ? tableRows[join.table] : null;
-      const first = rows[0];
-      const missingKey = first && !Object.prototype.hasOwnProperty.call(first, join.primaryColumn);
-      if (!Array.isArray(secondary) || missingKey) { failed.push(join.alias); return; }
-      rows = blendRows(rows, secondary, join.primaryColumn, join.secondaryColumn, join.alias, columnsByTable ? columnsByTable[join.table] : null);
-    });
-    return { rows, failed };
-  }
 
   // Drill-down hiérarchique automatique (ROADMAP.md Tier 2) : dérive Année/Trimestre/Mois à partir
   // d'UNE colonne Date déjà présente dans les lignes (`dateColumn`, format AAAA-MM-JJ, voir
@@ -1519,30 +894,33 @@
   // fonctions : elles rejoignent ici l'API publique (`GristBI.data.histogramBins`, etc., inchangée). Sous Node, ce fichier
   // charge l'autre tout de suite ; dans un navigateur, index.html charge js/data-tiles.js juste après celui-ci.
   const tileCore = {
-    AGGREGATORS, MS_PER_DAY, PALETTES, aggregateSingle, filterSelects, finiteOrNull, isSeriesTile, parseDateValue, sameValue, sortGroups, tileDrillLevels
+    AGGREGATORS, MS_PER_DAY, PALETTES, aggregateSingle, assembleSeries, comboModeOf, comboSeries, currentDimension,
+    escapeHtml, filterSelects, finiteOrNull, groupByAggregate, isBubbleTile, isColorSplitTile, isSeriesTile,
+    isSortableTile, measureSeriesForTile, parseDateValue, pivotTable, rowsForTile, sameValue, sortGroups, splitBySeries,
+    stateForTile, tileDrillLevels, wordFrequency, tileFunctions
   };
   const api = {
-    tableToRows, epochSecondsToIsoDate, applyFilters, matchesFilter, sameValue, parseDateValue,
-    relativeDateRange, RELATIVE_DATE_PRESETS, groupByAggregate, aggregateSingle, wordFrequency, pivotTable,
-    distinctColumnValues, computeTrend, trendFromGroups, periodLabel, measureSeriesForTile, waterfallSeries,
-    sortGroups, isSortableTile, isSeriesTile, isBubbleTile, isColorSplitTile, bubblePoints, bubbleDiameters,
-    comboModeOf, paretoSeries, comboSeries, filterSelects, LINE_SHAPES, lineShapeOf, supportsValueLabels,
-    isStackedPercentTile, shareOfTotal, stackShares, REF_LINE_KINDS, supportsRefLine, refLineKind,
-    refLineValue, cellFilterToggles, isStackedTile, splitBySeries, assembleSeries, PALETTES, PALETTE_KEYS,
-    paletteColors, supportsPalette, supportsNumberFormat, NUMBER_FORMAT_TILE_TYPES, escapeHtml,
-    tileDrillLevels, currentDimension, rowsForTile, tileTable, filterTable, tableRowsStatus, stateForTile, tileExportSheet, tileExportKind, renderTextHtml,
-    plainTextOf, TEXT_TILE_MAX, DEFAULT_GOOD_PCT, DEFAULT_WARN_PCT, DEFAULT_GOOD_PCT_MAX, DEFAULT_WARN_PCT_MAX, TARGET_AGGS, TARGET_DIRS, targetAggOf, targetDirOf,
-    defaultThresholds, targetProgress, targetGap, signedGap, progressRows,
-    sparklineValues, sparklineGeometry, TABLE_TILE_MAX_ROWS, TABLE_EXPORT_MAX_ROWS, tableColumnsOf, cellText,
-    compareCells, sortRowsBy, moveInOrder, nextSortDir, tableSheet, sanitizeSheetName, buildWorkbookSheets,
-    measureExportSheet, buildWorkbookSheetsAsync, buildExportPagesAsync, blendRows, applyJoins, deriveDateHierarchyColumns,
-    commentsForTile, isAccessRuleRefusal, AGGREGATORS
+    tableToRows, epochSecondsToIsoDate, applyFilters, matchesFilter, sameValue, parseDateValue, relativeDateRange,
+    RELATIVE_DATE_PRESETS, groupByAggregate, aggregateSingle, wordFrequency, pivotTable, distinctColumnValues,
+    computeTrend, trendFromGroups, periodLabel, measureSeriesForTile, waterfallSeries, sortGroups, isSortableTile,
+    isSeriesTile, isBubbleTile, isColorSplitTile, bubblePoints, bubbleDiameters, comboModeOf, paretoSeries,
+    comboSeries, filterSelects, LINE_SHAPES, lineShapeOf, supportsValueLabels, isStackedPercentTile, shareOfTotal,
+    stackShares, REF_LINE_KINDS, supportsRefLine, refLineKind, refLineValue, cellFilterToggles, isStackedTile,
+    splitBySeries, assembleSeries, PALETTES, PALETTE_KEYS, paletteColors, supportsPalette, supportsNumberFormat,
+    NUMBER_FORMAT_TILE_TYPES, escapeHtml, tileDrillLevels, currentDimension, rowsForTile, tileTable, filterTable,
+    tableRowsStatus, stateForTile, deriveDateHierarchyColumns, commentsForTile,
+    isAccessRuleRefusal, AGGREGATORS
   };
   api.extend = function extend(factory) {
     Object.assign(tileFunctions, factory(tileCore));
     Object.assign(api, tileFunctions);
     return api;
   };
-  if (typeof module === 'object' && module.exports) api.extend(require('./data-tiles.js'));
+  if (typeof module === 'object' && module.exports) {
+    api.extend(require('./data-tiles.js'));
+    api.extend(require('./data-cards.js'));
+    api.extend(require('./data-export.js'));
+    api.extend(require('./data-joins.js'));
+  }
   return api;
 });

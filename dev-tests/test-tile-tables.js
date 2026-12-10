@@ -7,28 +7,13 @@
  * `dev-tests/test-browser.js` (pas 11).
  */
 'use strict';
-const assert = require('assert');
-const fs = require('fs');
-const path = require('path');
-const Module = require('module');
 const i18n = require('../js/i18n.js');
-const { read, readMain, readCharts } = require('./lib/helpers.js');
+const { read, readMain, readCharts, readPanel, plain } = require('./lib/helpers.js');
+const { runMutants, assert, fs, path, createChecks, loadModule } = require('./lib/shared.js');
 
-let checks = 0;
-const ok = (cond, msg) => { checks += 1; assert.ok(cond, msg); };
-const eq = (a, b, msg) => { checks += 1; assert.deepStrictEqual(JSON.parse(JSON.stringify(a)), JSON.parse(JSON.stringify(b)), msg); };
-const same = (a, b, msg) => { checks += 1; assert.strictEqual(a, b, msg); };
+const check = createChecks({ normalize: plain });
+const { ok, eq, same } = check;
 
-// Charge un module du dépôt (UMD) avec un texte éventuellement modifié : `require` y reste relatif au fichier (data.js lit data-tiles.js).
-function loadModule(file, transform) {
-  const full = path.join(__dirname, '..', 'js', file);
-  const source = transform ? transform(fs.readFileSync(full, 'utf8')) : fs.readFileSync(full, 'utf8');
-  const m = new Module(full, null);
-  m.filename = full;
-  m.paths = Module._nodeModulePaths(path.dirname(full));
-  m._compile(source, full);
-  return m.exports;
-}
 
 const ventes = [{ id: 1, Region: 'Nord', Montant: 10 }, { id: 2, Region: 'Sud', Montant: 20 }, { id: 3, Region: 'Nord', Montant: 30 }];
 const clients = [{ id: 1, Region: 'Nord', Ville: 'Lille' }, { id: 2, Region: 'Sud', Ville: 'Nice' }, { id: 3, Region: 'Est', Ville: 'Metz' }, { id: 4, Region: 'Sud', Ville: 'Pau' }];
@@ -229,10 +214,8 @@ function tableChecks(S, D) {
 }
 
 // ---- 1. Les modules tels qu'ils sont ----------------------------------------------------------------------------------------------------
-const stateSource = fs.readFileSync(path.join(__dirname, '..', 'js', 'state.js'), 'utf8');
-const dataSource = fs.readFileSync(path.join(__dirname, '..', 'js', 'data.js'), 'utf8');
 tableChecks(loadModule('state.js'), loadModule('data.js'));
-console.log(`OK tuile et table — le store et la vue d'une tuile (${checks} vérifications)`);
+console.log(`OK tuile et table — le store et la vue d'une tuile (${check.count} vérifications)`);
 
 // ---- 2. Versions fautives : chacune doit être vue ---------------------------------------------------------------------------------------
 const STATE_MUTANTS = [
@@ -270,30 +253,16 @@ const DATA_MUTANTS = [
   ['un nom de table trop long accepté', '&& v.length <= 160 &&', '&&'],
   ['le filtre d\'une autre table pris pour celui de travail', "const table = filter && isTableName(filter.table) ? filter.table : '';\n    return table !== ((state && state.workingTable) || '') ? table : '';\n  }\n\n  // Les lignes d'une table", "return '';\n  }\n\n  // Les lignes d'une table"]
 ];
-let seen = 0;
-STATE_MUTANTS.forEach(([label, from, to]) => {
-  assert.ok(stateSource.includes(from), `version fautive « ${label} » : le texte à remplacer n'est plus dans js/state.js`);
-  let caught = false;
-  try { tableChecks(loadModule('state.js', (src) => src.replace(from, to)), loadModule('data.js')); } catch (e) { caught = true; }
-  assert.ok(caught, `version fautive non vue : ${label}`);
-  seen += 1;
-});
-DATA_MUTANTS.forEach(([label, from, to]) => {
-  assert.ok(dataSource.includes(from), `version fautive « ${label} » : le texte à remplacer n'est plus dans js/data.js`);
-  let caught = false;
-  try { tableChecks(loadModule('state.js'), loadModule('data.js', (src) => src.replace(from, to))); } catch (e) { caught = true; }
-  assert.ok(caught, `version fautive non vue : ${label}`);
-  seen += 1;
-});
+const seen = runMutants('state.js', STATE_MUTANTS, (S) => tableChecks(S, loadModule('data.js'))) + runMutants('data.js', DATA_MUTANTS, (D) => tableChecks(loadModule('state.js'), D));
 console.log(`OK tuile et table — ${seen} versions fautives vues par les vérifications`);
 
 // ---- 3. Câblage lu dans les sources ----------------------------------------------------------------------------------------------------
 {
   const main = readMain();
-  const session = read('js', 'main-session.js');
+  const session = read('js', 'main-tables.js') + '\n' + read('js', 'main-session.js'); // la lecture des autres tables est dans main-tables.js
   const form = read('js', 'main-form.js');
   const fields = read('js', 'main-fields.js');
-  const panel = read('js', 'main-panel.js');
+  const panel = readPanel();
   const render = read('js', 'main-render.js');
   const charts = readCharts();
   const index = read('index.html');
@@ -305,7 +274,7 @@ console.log(`OK tuile et table — ${seen} versions fautives vues par les vérif
   ok(/if \(store\.getState\(\)\.workingTable !== epoch\) return;/.test(session), 'une réponse qui arrive après un changement de table de travail n\'écrit rien');
   ok(/rows = null;[\s\S]{0,200}showError\(t\('tileTable\.failed', \{ table \}\)\)/.test(session) || /if \(rows === null\) showError\(t\('tileTable\.failed'/.test(session), 'une table illisible : le message, une fois, et `null` dans le store');
   ok(/if \(!S\.dashboardReady \|\| !state\.workingTable\) return;/.test(session), 'rien n\'est lu pendant le chargement d\'un rapport (les tuiles de l\'ancien ne lisent rien)');
-  ok((session.match(/tileTablesAsked\.clear\(\)/g) || []).length >= 2, 'les demandes sont oubliées à un changement de table et à un rechargement des données');
+  ok((session.match(/(?<!function )forgetTileTables\(\);/g) || []).length >= 2 && /function forgetTileTables\(\) \{\s*tileTablesAsked\.clear\(\);/.test(session), 'les demandes sont oubliées à un changement de table et à un rechargement des données (forgetTileTables, de main-tables.js)');
   ok(/store\.setWorkingTable\(tableId\)/.test(session) && /S\.formTable = '';/.test(session), 'la table de travail est posée dans le store et le formulaire repart d\'elle');
   ok(/store\.clearTableRows\(\);\s*ensureTileTables\(store\.getState\(\)\);/.test(session), 'un rechargement des données relit les autres tables');
   ok(/ensureTileTables\(store\.getState\(\)\);/.test(session) && /ensureTileTables\(state\);/.test(render), 'les tables des tuiles sont demandées à l\'affichage et une fois le rapport prêt');
@@ -370,7 +339,7 @@ console.log(`OK tuile et table — ${seen} versions fautives vues par les vérif
   const index = read('index.html');
   const harness = read('dev-tests', 'harness.html');
   const css = read('css', 'style.css');
-  const session = read('js', 'main-session.js');
+  const session = read('js', 'main-tables.js') + '\n' + read('js', 'main-session.js'); // la lecture des autres tables est dans main-tables.js
   const core = read('js', 'main-core.js');
 
   const FILTER_CHECKS = [
@@ -386,7 +355,7 @@ console.log(`OK tuile et table — ${seen} versions fautives vues par les vérif
     ['chaque bouton de table dit s\'il est choisi (aria-pressed) et n\'envoie rien', (src) => /<button type="button" class="filter-table-btn" data-table="\$\{escapeHtml\(name\)\}" aria-pressed="\$\{name === current \? 'true' : 'false'\}">\$\{escapeHtml\(name\)\}<\/button>/.test(src)],
     ['le nom de la table est écrit échappé', (src) => /data-table="\$\{escapeHtml\(name\)\}"/.test(src) && !/data-table="\$\{name\}"/.test(src)],
     ['la colonne choisie dit sa table à l\'étape 2', (src) => /filterColumnNameEl\.textContent = S\.filterTable \? `\$\{S\.filterTable\} › \$\{columnId\}` : columnId;/.test(src)],
-    ['une table pas lue ou illisible : la phrase le dit, pas « aucune colonne ne correspond »', (src) => /filterColumnEmpty\.hidden = shown\.length > 0 \|\| \(!!S\.filterTable && GristBI\.data\.tableRowsStatus\(store\.getState\(\), S\.filterTable\) !== 'ready'\);/.test(src) && /status === 'failed' \? 'filters\.table\.failed' : \(status === 'loading' \? 'filters\.table\.loading' : 'filters\.table\.scope'\)/.test(src)],
+    ['une table pas lue ou illisible : la phrase le dit, pas « aucune colonne ne correspond »', (src) => /filterColumnEmpty\.hidden = shown\.length > 0 \|\| \(!!S\.filterTable && GristBI\.data\.tableRowsStatus\(store\.getState\(\), S\.filterTable\) !== 'ready'\);/.test(src) && /writeTableNote\(filterTableNoteEl, S\.filterTable, \{ failed: 'filters\.table\.failed', loading: 'filters\.table\.loading', scope: 'filters\.table\.scope' \}\)/.test(src)],
     ['un clic sur un bouton de table est délégué (la liste est reconstruite)', (src) => /filterTablesEl\.addEventListener\('click'/.test(src) && /evt\.target\.closest\('\.filter-table-btn'\)/.test(src)],
     ['aucune liste déroulante dans le menu Filtre (piège des menus qui débordent)', (src) => !/combobox\.attach\(filterTables/.test(src) && !/GristBI\.combobox/.test(src)]
   ];
@@ -404,7 +373,7 @@ console.log(`OK tuile et table — ${seen} versions fautives vues par les vérif
     ['les boutons de table avec une seule table', 'filterTableField.hidden = filterTableNames.length < 2;', 'filterTableField.hidden = false;'],
     ['un bouton de table sans état', "aria-pressed=\"${name === current ? 'true' : 'false'}\"", ''],
     ['un nom de table non échappé', 'data-table="${escapeHtml(name)}"', 'data-table="${name}"'],
-    ['une table illisible qui ne dit rien', "status === 'failed' ? 'filters.table.failed' : (status === 'loading' ? 'filters.table.loading' : 'filters.table.scope')", "'filters.table.scope'"],
+    ['une table illisible qui ne dit rien', "{ failed: 'filters.table.failed', loading: 'filters.table.loading', scope: 'filters.table.scope' }", "{ failed: 'filters.table.scope', loading: 'filters.table.loading', scope: 'filters.table.scope' }"],
     ['les lignes d\'une table pas lue remplacées par celles de travail', 'return Array.isArray(rows) ? rows : [];', 'return Array.isArray(rows) ? rows : state.rows;'],
     ['la table non lue attendue pour rien', 'if (next) await ensureTableRows(next);', ''],
     ['la table absente de l\'étape 2', 'S.filterTable ? `${S.filterTable} › ${columnId}` : columnId', 'columnId'],
@@ -418,6 +387,19 @@ console.log(`OK tuile et table — ${seen} versions fautives vues par les vérif
     filterSeen += 1;
   });
   console.log(`OK menu Filtre et table — ${filterSeen} versions fautives vues par les vérifications`);
+
+  // La phrase sous un champ « Table » (formulaire ET menu Filtre) est écrite par UNE fonction, `writeTableNote` (js/main-fields.js).
+  const fieldsText = read('js', 'main-fields.js');
+  const NOTE_CHECKS = [
+    ['rien pour la table de travail, sinon lecture en cours / illisible / portée', (src) => /function writeTableNote\(noteEl, table, keys\) \{\s*let key = '';\s*if \(table\) \{\s*const status = GristBI\.data\.tableRowsStatus\(store\.getState\(\), table\);\s*key = status === 'failed' \? keys\.failed : \(status === 'loading' \? keys\.loading : keys\.scope\);/.test(src)],
+    ['la phrase est cachée sans clé et porte le nom de la table', (src) => /noteEl\.hidden = !key;\s*noteEl\.textContent = key \? t\(key, \{ table \}\) : '';/.test(src)],
+    ['le formulaire de tuile dit ses trois clés', () => /writeTableNote\(tableNoteEl, S\.formTable, \{ failed: 'tileTable\.failed', loading: 'tileForm\.table\.loading', scope: 'tileForm\.table\.other' \}\)/.test(read('js', 'main-panel.js'))]
+  ];
+  NOTE_CHECKS.forEach(([label, check]) => ok(check(fieldsText), label));
+  [['une table illisible dite comme une lecture réussie', 'keys.failed', 'keys.scope'], ['une table en cours de lecture dite comme une réussie', 'keys.loading', 'keys.scope'], ['la phrase toujours visible', 'noteEl.hidden = !key;', '']].forEach(([label, from, to]) => {
+    assert.ok(fieldsText.includes(from), `version fautive « ${label} » : le texte à remplacer n'est plus dans js/main-fields.js`);
+    assert.ok(NOTE_CHECKS.some(([, check]) => !check(fieldsText.replace(from, to))), `version fautive non vue : ${label}`);
+  });
 
   // Une autre table que celle de travail : la table de travail est remise à zéro du côté de la session.
   ok(/S\.formTable = ''; S\.filterTable = ''; (?:resetColumnTable\(\); )?store\.setWorkingTable\(tableId\);/.test(session), 'un changement de table de travail remet la table du filtre à la table de travail');
@@ -441,4 +423,4 @@ console.log(`OK tuile et table — ${seen} versions fautives vues par les vérif
   i18n.setLang('fr');
 }
 
-console.log(`\nTOUT PASSE (${checks} vérifications) : une tuile, sa table`);
+console.log(`\nTOUT PASSE (${check.count} vérifications) : une tuile, sa table`);

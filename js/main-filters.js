@@ -13,12 +13,11 @@
     filterDateModeSelect, filterDateRangeField, filterDateStartInput, filterErrorEl, filterMaxInput, filterMinInput,
     filterNumberField, filterRelativeDateField, filterRelativePresetSelect, filterStepColumns, filterTextField,
     columnOptions, filterLinkNoteEl, filterTableField, filterTableNoteEl, filterTablesEl, filterTextInput, filterValueList, filterValueMore,
-    filterValuesHint, inferColumnKind, store
+    filterValuesHint, inferColumnKind, store, writeTableNote
   } = parts;
   const S = parts.S;
   // Définies dans un fichier chargé plus tard : liaison tardive, résolue à l'appel.
-  const joinColumn = (...args) => parts.joinColumn(...args);
-  const ensureTableRows = (...args) => parts.ensureTableRows(...args);
+  const { joinColumn, ensureTableRows } = parts.late('joinColumn', 'ensureTableRows');
   Object.assign(parts, {
     renderFilterColumns, updateAdvancedFilterFieldsForColumn
   });
@@ -95,14 +94,7 @@
   }
 
   function updateFilterTableNote() {
-    const table = S.filterTable;
-    let key = '';
-    if (table) {
-      const status = GristBI.data.tableRowsStatus(store.getState(), table);
-      key = status === 'failed' ? 'filters.table.failed' : (status === 'loading' ? 'filters.table.loading' : 'filters.table.scope');
-    }
-    filterTableNoteEl.hidden = !key;
-    filterTableNoteEl.textContent = key ? t(key, { table }) : '';
+    writeTableNote(filterTableNoteEl, S.filterTable, { failed: 'filters.table.failed', loading: 'filters.table.loading', scope: 'filters.table.scope' });
   }
 
   async function loadFilterTables() {

@@ -16,19 +16,19 @@
     exportPdfBtn, exportPptxBtn, exportToggleBtn, filterBadgesEl, filterCountEl, filterToggleBtn, flashTile,
     focusGridEl, focusLabelEl, focusResetBtn, focusZoneEl, genTileId, icon, modeToggleBtn, modeToggleLabelEl,
     openCommentsModal, openDetailModal, pageTabsEl, renderCommentsModal, renderDetailModal, renderTimeEl,
-    retryConnectBtn, rowCountEl, saveBookmarkBtn, showError, showNotice, startEditTile, store, tilesContainer,
+    retryConnectBtn, importFileConnectBtn, rowCountEl, saveBookmarkBtn, showError, showNotice, startEditTile, store, tilesContainer,
     updateBookmarkBtn, viewChipEl, viewChipLeaveBtn, viewChipModifiedEl, viewChipNameEl, viewChipUpdateBtn,
     viewsActiveDotEl, viewsActiveNameEl, viewsEmptyEl, viewsListEl, viewsToggleBtn, welcomeAddBtn, welcomeEl,
     workspaceMainEl
   } = parts;
   // Définies dans un fichier chargé plus tard : liaison tardive, résolue à l'appel.
-  const refreshLayoutOptions = (...args) => parts.refreshLayoutOptions(...args);
-  const refreshOpeningOptions = (...args) => parts.refreshOpeningOptions(...args);
-  const refreshStyleOptions = (...args) => parts.refreshStyleOptions(...args);
-  const refreshAppearanceOptions = (...args) => parts.refreshAppearanceOptions(...args);
-  const scheduleSave = (...args) => parts.scheduleSave(...args);
-  const ensureTileTables = (...args) => parts.ensureTileTables(...args);
-  const ensureAllTileTables = (...args) => parts.ensureAllTileTables(...args);
+  const {
+    refreshLayoutOptions, refreshOpeningOptions, refreshStyleOptions, refreshAppearanceOptions, scheduleSave,
+    ensureTileTables, ensureAllTileTables
+  } = parts.late(
+    'refreshLayoutOptions', 'refreshOpeningOptions', 'refreshStyleOptions', 'refreshAppearanceOptions',
+    'scheduleSave', 'ensureTileTables', 'ensureAllTileTables'
+  );
   Object.assign(parts, {
     autoMode, buildTileElement, render, renderConnectionStatus, setConnectionState, setMode
   });
@@ -72,12 +72,6 @@
     echartsWarning.hidden = false;
   }
 
-  // Export Excel grisé pour l'ALPHA (19/11/2026, demande d'Antoine : « on garde export Excel pour la bêta »). Le bouton du menu Exporter est grisé
-  // dans index.html (« bientôt disponible ») ; ce drapeau le garde fermé quand une table se connecte (setTableDependentControlsEnabled) et coupe son
-  // écouteur. TOUT le code de l'export est conservé (js/export.js, GristBI.exportExcel, ses tests) : remettre à `true` ET retirer `disabled
-  // aria-disabled` de #export-excel dans index.html (avec la mention) pour la bêta. PDF et PPTX restent ouverts.
-  const EXCEL_EXPORT_AVAILABLE = false;
-
   // Désactive les contrôles qui n'ont de sens qu'avec une table de travail connectée (formulaire
   // d'ajout de tuile, filtre avancé, data blending, vues sauvegardées/exports, +Page) tant que
   // `currentTableId` reste `null` (document sans aucune table utilisateur, voir bootstrap()) —
@@ -98,8 +92,6 @@
                        blendSecondaryTableInput, blendPrimaryColumnInput, blendSecondaryColumnInput]) {
       el.disabled = !enabled;
     }
-    // Export Excel grisé pour l'alpha (voir EXCEL_EXPORT_AVAILABLE) : la connexion d'une table ne le rouvre jamais.
-    if (!EXCEL_EXPORT_AVAILABLE) exportExcelBtn.disabled = true;
   }
 
   // Mode Lecture / Édition (audit UI/UX du 18/11/2026) : `body[data-mode]` masque en lecture tout ce
@@ -177,6 +169,8 @@
     emptyStateStatusEl.hidden = connected;
     emptyStateStatusEl.textContent = connected ? '' : connectionMessage();
     retryConnectBtn.hidden = connected || S.connectionState !== 'failed';
+    // Règle 17 du guide des apps de GFS (consigne 039) : « aucune table » ne renvoie plus seulement vers Grist, la personne peut importer un fichier ici.
+    importFileConnectBtn.hidden = connected || S.connectionState !== 'noTables';
     welcomeAddBtn.hidden = !connected;
   }
 
@@ -740,7 +734,7 @@
   // conditions réelles Grist que le téléchargement se déclenche bien depuis l'iframe du widget (voir HYPOTHESES.md) —
   // fonctionne dans ce harness et un navigateur standard, l'iframe n'étant pas sandboxée (voir ROADMAP.md).
   exportExcelBtn.addEventListener('click', async () => {
-    if (!EXCEL_EXPORT_AVAILABLE || exportExcelBtn.dataset.busy) return;
+    if (exportExcelBtn.dataset.busy) return;
     exportExcelBtn.dataset.busy = '1';
     exportExcelBtn.disabled = true;
     if (renderTimeEl) renderTimeEl.textContent = t('export.xlsx.preparing');
@@ -753,7 +747,7 @@
       showError(t('export.failed'));
     } finally {
       delete exportExcelBtn.dataset.busy;
-      exportExcelBtn.disabled = !EXCEL_EXPORT_AVAILABLE || !(Boolean(S.currentTableId) && S.dashboardReady);
+      exportExcelBtn.disabled = !(Boolean(S.currentTableId) && S.dashboardReady);
       if (renderTimeEl && renderTimeEl.textContent === t('export.xlsx.preparing')) renderTimeEl.textContent = '';
     }
   });

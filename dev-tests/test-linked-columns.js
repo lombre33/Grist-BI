@@ -7,16 +7,12 @@
  * `dev-tests/test-browser.js` (étape 9, page directe ET cadre isolé). Ici : la combobox sous un faux DOM, ses versions fautives, et le câblage.
  */
 'use strict';
-const assert = require('assert');
-const vm = require('vm');
-const fs = require('fs');
-const path = require('path');
 const i18n = require('../js/i18n.js');
-const { read, readMain } = require('./lib/helpers.js');
+const { read, readMain, readPanel } = require('./lib/helpers.js');
+const { lateBound, assert, fs, path, vm, createChecks } = require('./lib/shared.js');
 
-let checks = 0;
-const ok = (cond, msg) => { checks += 1; assert.ok(cond, msg); };
-const eq = (a, b, msg) => { checks += 1; assert.deepStrictEqual(a, b, msg); };
+const check = createChecks();
+const { ok, eq } = check;
 const tick = () => new Promise((resolve) => setImmediate(resolve));
 
 // ---- Un faux DOM, juste ce que la combobox touche ---------------------------------------------------------------------------------------------
@@ -283,7 +279,7 @@ async function asyncChecks(combobox) {
   const comboSource = read('js', 'combobox.js');
   await comboChecks(loadCombobox(comboSource));
   await asyncChecks(loadCombobox(comboSource));
-  console.log(`OK combobox — chaînes seules comme avant, intitulés de groupe (jamais comptés comme options), recherche par colonne et par table, mode strict, plafond de 200, préparation avant « change » (réussite, refus, erreur, blur, choix plus récent) (${checks} vérifications)`);
+  console.log(`OK combobox — chaînes seules comme avant, intitulés de groupe (jamais comptés comme options), recherche par colonne et par table, mode strict, plafond de 200, préparation avant « change » (réussite, refus, erreur, blur, choix plus récent) (${check.count} vérifications)`);
 
   // ---- Versions FAUTIVES de la combobox : chacune doit être vue ---------------------------------------------------------------------------------
   const MUTANTS = [
@@ -322,14 +318,14 @@ async function asyncChecks(combobox) {
   const fields = read('js', 'main-fields.js');
   const form = read('js', 'main-form.js');
   const session = read('js', 'main-session.js');
-  const panel = read('js', 'main-panel.js');
+  const panel = readPanel();
   const css = fs.readFileSync(path.join(__dirname, '..', 'css', 'style.css'), 'utf8');
 
   // Chaque combobox de colonne passe `prepare` ; les listes de VALEURS (valeurs d'une colonne choisie) n'en proposent jamais.
   ok(/\.forEach\(\(input\) => \{\s*GristBI\.combobox\.attach\(input, input\.nextElementSibling, \{ strict: true, prepare: ensureColumnJoined \}\);/.test(fields), 'les champs de colonne du formulaire passent `prepare`');
   ok(/GristBI\.combobox\.attach\(input, list, \{ strict: true, blankLabel: t\('tileForm\.none\.m'\), prepare: ensureColumnJoined \}\)/.test(fields), 'les niveaux de drill-down aussi');
   ok(/GristBI\.combobox\.attach\(input, list, \{ strict: true, prepare: ensureColumnJoined \}\)/.test(fields), 'les axes du radar aussi');
-  ok(/const ensureColumnJoined = \(\.\.\.args\) => parts\.ensureColumnJoined\(\.\.\.args\);/.test(fields), '`ensureColumnJoined` vient de main-session.js par liaison tardive');
+  ok(lateBound(fields, 'ensureColumnJoined'), '`ensureColumnJoined` vient de main-session.js par liaison tardive');
   ok(/Object\.assign\(parts, \{\s*connectToFirstTable, ensureColumnJoined,/.test(session), '...et y est déposée');
   // Les listes sont remplies par `columnOptions`, jamais par la liste brute des colonnes des lignes.
   ok(/const choices = columnOptions\(rows(?:, undefined, plainOnly)?\);/.test(fields) && /const numChoices = columnOptions\(rows, 'number'(?:, plainOnly)?\);/.test(fields), 'refreshColumnSelects remplit toutes les listes par columnOptions (celles du formulaire par refreshFormColumns)');
@@ -345,21 +341,21 @@ async function asyncChecks(combobox) {
   ok(/const cols = formColumnOptions\(\);/.test(form) && /const cols = formColumnOptions\('number'\);/.test(form), 'les niveaux et axes créés à l\'édition d\'une tuile aussi');
   ok(!/fillCombobox\(\w+, (availableColumns|numericColumns)\(/.test(main), 'plus aucune liste de choix de colonne remplie sans les colonnes des tables liées');
   // Les colonnes d'une table liée : schéma lu, jointures de l'état (réglage manuel compris), genre d'après le type pour les listes de nombres.
-  ok(/graph\.allJoins\(state\.blend, state\.joins\)/.test(fields) && /graph\.virtualColumns\(S\.linkSchema, S\.currentTableId, joins, Object\.keys\(rows\[0\]\)\)/.test(fields), 'columnOptions lit les jointures posées (réglage manuel compris) et les colonnes des lignes');
+  ok(/graph\.allJoins\(state\.blend, state\.joins\)/.test(fields) && /const present = Object\.keys\(rows\[0\]\);/.test(fields) && /graph\.virtualColumns\(S\.linkSchema, S\.currentTableId, joins, present\)/.test(fields), 'columnOptions lit les jointures posées (réglage manuel compris) et les colonnes des lignes');
   ok(/if \(plainOnly \|\| !graph \|\| !rows\.length\) return plain;/.test(fields), 'sans ligne, aucune colonne liée n\'est proposée (comme les colonnes de la table de travail)');
   ok(/if \(kind\) virtual = virtual\.filter\(\(v\) => graph\.kindOfType\(v\.type\) === kind\);/.test(fields), 'une liste de nombres ne reçoit que des colonnes numériques d\'après leur type Grist');
-  ok(/graph\.groupColumns\(plain, virtual, joins, S\.currentTableId \|\| ''\)/.test(fields) && /t\('joins\.pick\.hint', \{ table: o\.table \}\)/.test(fields), 'rangées par table, avec l\'infobulle « relie la table… »');
+  ok(/graph\.groupColumns\(plain, virtual, joins, S\.currentTableId \|\| ''\)/.test(fields) && /t\(o\.aggregate \? \(listed\.has\(o\.value\) \? 'joins\.pick\.hintList' : 'joins\.pick\.hintChildren'\) : 'joins\.pick\.hint', \{ table: o\.table \}\)/.test(fields), 'rangées par table, avec l\'infobulle « relie la table… »');
   // Choisir une colonne liée : jointures posées, lignes refaites, retrait si la colonne n'y est pas, phrase.
-  ok(/graph\.virtualColumns\(S\.linkSchema, S\.currentTableId, all, Object\.keys\(state\.rows\[0\]\)\)\.find\(\(v\) => v\.id === id\)/.test(session), 'ensureColumnJoined retrouve la colonne d\'après le schéma d\'AUJOURD\'HUI (jamais une liste gardée)');
-  ok(/const toAdd = graph\.joinsToAdd\(virtual\);/.test(session) && /store\.setJoins\(\(state\.joins \|\| \[\]\)\.concat\(toAdd\)\);/.test(session), 'les jointures de la route s\'ajoutent aux autres (jamais ne les remplacent)');
-  ok(/all\.length \+ toAdd\.length > graph\.MAX_JOINS/.test(session) && /showError\(t\('joins\.full'/.test(session), 'au plafond de jointures : refusé en le disant');
-  ok(/await applyBlend\(currentBlend\);\s*\}\s*if \(hasColumn\(\)\) \{/.test(session) && /for \(let attempt = 0; attempt < 3 && !hasColumn\(\); attempt\+\+\)/.test(session), 'les lignes sont refaites, jusqu\'à trois essais (une demande abandonnée par une autre est rattrapée)');
-  ok(/added\.forEach\(\(alias\) => \{ joins = graph\.removeJoin\(joins, alias\)\.joins; \}\);\s*store\.setJoins\(joins\);\s*await applyBlend\(currentBlend\);\s*\}\s*return false;/.test(session), 'sans la colonne : les jointures posées pour CE choix sont retirées et le choix refusé');
-  ok(/noteEl\.textContent = t\('joins\.pick\.done', \{ tables: added\.join\(', '\) \}\);\s*noteEl\.hidden = false;/.test(session), 'la phrase dit quelle table vient d\'être reliée, là où l\'appelant la veut');
+  ok(/graph\.virtualColumns\(S\.linkSchema, S\.currentTableId, all, present\)\.concat\(graph\.childColumns\(S\.linkSchema, S\.currentTableId, all, present\)\)\s*\.find\(\(v\) => v\.id === id\)/.test(session) && /const present = Object\.keys\(state\.rows\[0\]\);/.test(session), 'ensureColumnJoined retrouve la colonne d\'après le schéma d\'AUJOURD\'HUI (jamais une liste gardée), vers l\'avant ou en résumé');
+  ok(/const plan = graph\.planChoice\(state\.joins, virtual, all\.length\);/.test(session) && /store\.setJoins\(plan\.joins\);/.test(session), 'les jointures du choix s\'ajoutent aux autres (planChoice : jamais ne les remplace)');
+  ok(/if \(plan\.full\) \{ showError\(plan\.full === 'measures' \? t\('joins\.fullMeasures'/.test(session) && /: t\('joins\.full', \{ max: graph\.MAX_JOINS \}\)\);/.test(session), 'au plafond de jointures ou de mesures : refusé en le disant');
+  ok(/await applyBlend\(currentBlend\);\s*\}\s*const created = /.test(session) && /for \(let attempt = 0; attempt < 3 && !hasColumn\(\); attempt\+\+\)/.test(session), 'les lignes sont refaites, jusqu\'à trois essais (une demande abandonnée par une autre est rattrapée)');
+  ok(/plans\.slice\(\)\.reverse\(\)\.forEach\(\(plan\) => \{ joins = graph\.undoChoice\(joins, plan\); \}\);\s*store\.setJoins\(joins\);\s*await applyBlend\(currentBlend\);\s*\}\s*return false;/.test(session), 'sans la colonne : les jointures posées pour CE choix sont retirées et le choix refusé');
+  ok(/noteEl\.textContent = t\(noteKey, \{ tables: created\.join\(', '\) \}\);\s*noteEl\.hidden = false;/.test(session), 'la phrase dit quelle table vient d\'être reliée (ou résumée), là où l\'appelant la veut');
   ok(/async function ensureColumnJoined\(id\) \{ return joinColumn\(id, tileLinkNoteEl\); \}/.test(session) && /async function joinColumn\(id, noteEl\)/.test(session), 'ensureColumnJoined (le `prepare` des combobox) écrit la phrase du panneau d\'ajout ; joinColumn fait le travail pour tous');
   // ---- Lot 1c : menu Filtre, « Que faire avec cette colonne ? », cases de la table plate ----
   const filters = read('js', 'main-filters.js');
-  ok(/const joinColumn = \(\.\.\.args\) => parts\.joinColumn\(\.\.\.args\);/.test(filters), 'menu Filtre : joinColumn vient de main-session.js par liaison tardive');
+  ok(lateBound(filters, 'joinColumn'), 'menu Filtre : joinColumn vient de main-session.js par liaison tardive');
   ok(/connectToFirstTable, ensureColumnJoined, joinColumn,/.test(session), 'main-session.js dépose joinColumn');
   ok(/filterColumns = columnOptions\(rows, undefined, !!S\.filterTable\)\.map\(/.test(filters) && !/availableColumns\(rows\)\.map\(\(id\) => \(\{ id, kind/.test(filters), 'menu Filtre : la liste des colonnes vient de columnOptions (celles des tables liées comprises)');
   ok(/kind: o\.pending \? \(o\.kind \|\| 'text'\) : inferColumnKind\(o\.value, rows\)/.test(filters), 'menu Filtre : le genre d\'une colonne à relier vient de son TYPE Grist, celui des autres des lignes');
@@ -376,7 +372,7 @@ async function asyncChecks(combobox) {
   ok(/li\.dataset\.pending = '1';/.test(fields) && /head\.className = 'col-group';/.test(fields) && /t\('tileForm\.columns\.pending'/.test(fields), 'table plate : les colonnes à relier ont leur intitulé de table, leur marquage et leur nom accessible');
   ok(/e\.target\.closest\('li\[data-pending\]'\)/.test(form) && /ok = await joinColumn\(col, tileLinkNoteEl\)/.test(form), 'table plate : cocher une colonne à relier pose la jointure (phrase du panneau d\'ajout)');
   ok(/joined\.querySelector\('input'\)\.checked = true;/.test(form) && /still\.querySelector\('input'\)\.checked = false;/.test(form), 'table plate : réussite = la colonne prend sa place cochée ; échec = la case se décoche');
-  ok(/const joinColumn = \(\.\.\.args\) => parts\.joinColumn\(\.\.\.args\);/.test(form) && /tileColumnsList, tileLinkNoteEl,/.test(form), 'table plate : joinColumn par liaison tardive, la phrase du panneau');
+  ok(lateBound(form, 'joinColumn') && /tileColumnsList, tileLinkNoteEl,/.test(form), 'table plate : joinColumn par liaison tardive, la phrase du panneau');
   for (const [text, label] of [[fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8'), 'index.html'], [fs.readFileSync(path.join(__dirname, 'harness.html'), 'utf8'), 'harness.html']]) {
     ok(/<p id="filter-link-note" class="tile-advice tile-link-note" role="status" aria-live="polite" hidden><\/p>/.test(text), `${label} : la phrase du menu Filtre est une zone de statut, masquée au départ`);
   }
@@ -388,7 +384,7 @@ async function asyncChecks(combobox) {
     [['tileForm.columns.pending', { column: 'Clients.Ville', table: 'Clients' }], ['filters.column.ariaLinked', { name: 'Clients.Ville', kind: 'texte', table: 'Clients' }]].forEach(([key, vars]) => {
       const text = i18n.t(key, vars);
       assert.ok(text && !/[{}]|NaN|undefined/.test(text) && /Clients/.test(text), `${lang} ${key} : « ${text} »`);
-      checks += 1;
+      check.tick();
     });
   });
   i18n.setLang('fr');
@@ -406,7 +402,7 @@ async function asyncChecks(combobox) {
     [['joins.pick.hint', { table: 'Clients' }], ['joins.pick.done', { tables: 'Clients, Pays' }]].forEach(([key, vars]) => {
       const text = i18n.t(key, vars);
       assert.ok(text && !/[{}]|NaN|undefined/.test(text), `${lang} ${key} : « ${text} »`);
-      checks += 1;
+      check.tick();
     });
   });
   i18n.setLang('fr');
@@ -415,5 +411,5 @@ async function asyncChecks(combobox) {
   const code = comboSource.replace(/\/\*[\s\S]*?\*\//g, '').split('\n').filter((l) => !/^\s*\/\//.test(l)).map((l) => l.replace(/\s\/\/.*$/, '')).join('\n');
   ['grist.', 'localStorage', 'fetch(', 'eval(', 'new Function', 'innerHTML'].forEach((bad) => ok(code.indexOf(bad) === -1, `js/combobox.js : « ${bad} »`));
   console.log('OK câblage — `prepare` sur tous les champs de colonne, listes remplies par columnOptions (nombres seulement pour les listes de nombres), jointures posées puis retirées sans la colonne, phrase, clés fr/en, styles');
-  console.log(`\nOK — colonnes des tables liées dans les listes de choix : tous les essais passent (${checks} vérifications)`);
+  console.log(`\nOK — colonnes des tables liées dans les listes de choix : tous les essais passent (${check.count} vérifications)`);
 })().catch((e) => { console.error(e); process.exit(1); });

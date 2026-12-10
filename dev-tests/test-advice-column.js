@@ -21,19 +21,15 @@
  * Chaque bloc a été vu ÉCHOUER sur une version fautive (voir la note « mutations » de HYPOTHESES.md, niveau 3c).
  */
 'use strict';
-const assert = require('assert');
-const fs = require('fs');
-const path = require('path');
 const advice = require('../js/advice.js');
 const complete = require('../js/advice-complete.js');
-const column = require('../js/advice-column.js');
 const i18n = require('../js/i18n.js');
-const corpus = require('./lib/advice-corpus.js');
 const { readMain } = require('./lib/helpers.js');
+const { setup } = require('./lib/advice-helpers.js');
+const { assertCssSelectors, assert, fs, path, assertPureFile, assertIdsInPages, assertScriptOrder, readPages } = require('./lib/shared.js');
 
-const tables = corpus.build();
-const table = (name) => tables.find((t) => t.name === name);
-const prep = (t) => { advice.setColumnInfo(t.info || {}); return t; };
+const { tables, table, prep, bigTable } = setup(advice);
+const column = require('../js/advice-column.js');
 const describe = (t, tiles, col, opts) => { prep(t); return column.describe(t.rows, tiles, col, Object.assign({ lang: 'fr', columnInfo: t.info || {} }, opts || {})); };
 const keysOf = (tile) => complete.questionKeys(tile);
 const covers = (tileA, tileB) => { const b = keysOf(tileB); return b.length > 0 && keysOf(tileA).indexOf(b[0]) !== -1; };
@@ -273,7 +269,7 @@ const clean = (s) => typeof s === 'string' && s.length > 0 && !/[{}]|NaN|undefin
   ['Vide', 'Texte', 'Montant', 'Service'].forEach((c) => assert.strictEqual(describe(empty, [], c).ok, true, `cellules vides : ${c}`));
   assert.strictEqual(describe(empty, [], 'Vide').role, 'constant', 'une colonne entièrement vide n\'a qu\'une « valeur »');
   // 300 000 lignes triées par date : un profilage, jamais plus d'une seconde et demie.
-  const big = corpus.sortedBigTable(300000);
+  const big = bigTable(300000);
   const rows = big.rows || big;
   const start = Date.now();
   const r2 = column.describe(rows, [], Object.keys(rows[0]).find((c) => c !== 'id'), { lang: 'fr' });
@@ -286,12 +282,7 @@ const clean = (s) => typeof s === 'string' && s.length > 0 && !/[{}]|NaN|undefin
 // 6. HYGIÈNE
 // ---------------------------------------------------------------------------------------------------------------------
 {
-  const file = path.join(__dirname, '..', 'js', 'advice-column.js');
-  const source = fs.readFileSync(file, 'utf8');
-  const code = source.replace(/\/\*[\s\S]*?\*\//g, '').split('\n').filter((l) => !/^\s*\/\//.test(l)).map((l) => l.replace(/\s\/\/.*$/, '')).join('\n');
-  assert.ok(source.split('\n').length <= 600, 'au plus 600 lignes');
-  ['document', 'window', 'grist.', 'localStorage', 'Date.now', 'new Date', 'Math.random', 'eval(', 'new Function', 'innerHTML', 'fetch('].forEach((bad) => assert.ok(code.indexOf(bad) === -1, `le fichier est pur : « ${bad} »`));
-  assert.ok(!/[àâçéèêëîïôûùü]/i.test(code), 'aucune lettre accentuée hors des commentaires : pas de texte en dur');
+  const { source, code } = assertPureFile('advice-column.js');
   const used = new Set((code.match(/'advice\.column\.[A-Za-z.]+'/g) || []).map((k) => k.slice(1, -1)));
   used.forEach((k) => assert.ok(i18n.STRINGS[k] && i18n.STRINGS[k].fr && i18n.STRINGS[k].en, `clé citée et traduite : ${k}`));
   assert.strictEqual(used.size, Object.keys(column.ROLE_KEYS).length + 1 + Object.keys(column.EMPTY_KEYS).length, 'quatorze rôles, « déjà lue », deux raisons : tout cité en littéral');
@@ -303,22 +294,14 @@ const clean = (s) => typeof s === 'string' && s.length > 0 && !/[{}]|NaN|undefin
 // 7. CÂBLAGE
 // ---------------------------------------------------------------------------------------------------------------------
 {
-  const html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
-  const harness = fs.readFileSync(path.join(__dirname, 'harness.html'), 'utf8');
-  ['tile-column', 'tile-column-pick', 'tile-column-profile', 'tile-column-used', 'tile-column-empty', 'tile-column-list', 'tile-column-live'].forEach((id) => {
-    assert.ok(html.indexOf(`id="${id}"`) !== -1, `index.html : #${id}`);
-    assert.ok(harness.indexOf(`id="${id}"`) !== -1, `harness.html : #${id}`);
-  });
+  const { html } = readPages();
+  assertIdsInPages(['tile-column', 'tile-column-pick', 'tile-column-profile', 'tile-column-used', 'tile-column-empty', 'tile-column-list', 'tile-column-live']);
   assert.ok(/<details id="tile-column"(?![^>]*\bopen\b)/.test(html), 'le bloc est replié au départ');
   assert.ok(/<label for="tile-column-pick"/.test(html), 'le champ a son étiquette');
   assert.ok(/id="tile-column-pick" class="combobox-input"[\s\S]{0,200}<ul class="combobox-list" hidden>/.test(html), 'champ à autocomplétion (combobox) comme tous les sélecteurs de colonne');
   assert.ok(/id="tile-column-live"[^>]*role="status"/.test(html), 'l\'annonce est une zone de statut');
   assert.ok(/id="tile-column-empty"[^>]*\bhidden\b/.test(html), 'la raison est masquée au départ');
-  const order = (text, prefix) => ['advice-complete.js', 'advice-column.js', 'welcome.js'].map((n) => text.indexOf(`<script src="${prefix}js/${n}"></script>`));
-  [[html, ''], [harness, '../']].forEach(([text, prefix]) => {
-    const [c, col, w] = order(text, prefix);
-    assert.ok(c > 0 && col > c && w > col, 'advice-complete.js, puis advice-column.js, puis welcome.js');
-  });
+  assertScriptOrder(['advice-complete.js', 'advice-column.js', 'welcome.js']);
   const main = readMain();
   assert.ok(/GristBI\.adviceColumn\.describe\(/.test(main), 'le panneau appelle le module');
   assert.ok(/function renderColumnHelper\(/.test(main) && /function hideColumnResults\(/.test(main), 'fonctions du panneau');
@@ -335,8 +318,7 @@ const clean = (s) => typeof s === 'string' && s.length > 0 && !/[{}]|NaN|undefin
   assert.ok(/pickableColumns\(cols\)/.test(main) && /columnHelperRows !== rows/.test(main), 'liste des colonnes remplie, choix périmé vidé au changement de table');
   assert.ok(/GristBI\.combobox\.attach/.test(main) && /targetColumnSelect, columnPickEl\]/.test(main), 'le champ est un combobox strict');
   ['tilePanel.column.title', 'tilePanel.column.label', 'tilePanel.column.placeholder', 'tilePanel.column.working', 'tilePanel.column.found'].forEach((k) => assert.ok(i18n.STRINGS[k] && i18n.STRINGS[k].fr && i18n.STRINGS[k].en, k));
-  const css = fs.readFileSync(path.join(__dirname, '..', 'css', 'style.css'), 'utf8');
-  ['.tile-column', '.tile-column-profile', '.tile-column-used', '.tile-column-empty'].forEach((sel) => assert.ok(css.indexOf(sel) !== -1, `style.css : ${sel}`));
+  assertCssSelectors(['.tile-column', '.tile-column-profile', '.tile-column-used', '.tile-column-empty']);
   console.log('OK câblage — champ à autocomplétion, résultats, aucun clic perdu, ordre des scripts, ouverture / langue / fermeture / changement de table');
 }
 
