@@ -275,7 +275,7 @@ const wiringChecks = (main, html, harness, core) => {
   must(/data-count="\$\{i\}"/, 'un bouton par carte');
   must(/tilePanel\.count\.add['"]/, 'libellé du bouton');
   must(/tilePanel\.count\.addAria/, 'nom accessible du bouton');
-  must(/const joinColumn = \(\.\.\.args\) => parts\.joinColumn\(\.\.\.args\);/, 'joinColumn est appelé par liaison tardive');
+  must(/const \{[^}]*\bjoinColumn\b[^}]*\} = parts\.late\([^)]*'joinColumn'/, 'joinColumn est appelé par liaison tardive');
   assert.ok(/tileCountEl, tileCountListEl, tileCountDoneEl,/.test(core), 'main-core.js dépose les trois éléments');
   [['index.html', html], ['harness.html', harness]].forEach(([name, text]) => {
     ['tile-count', 'tile-count-title', 'tile-count-lead', 'tile-count-list', 'tile-count-done'].forEach((id) => assert.ok(text.indexOf(`id="${id}"`) !== -1, `${name} : #${id}`));
