@@ -24,6 +24,7 @@
 const http = require('http');
 const fs = require('fs');
 const path = require('path');
+const os = require('os');
 
 let chromium;
 try {
@@ -3252,6 +3253,93 @@ const accentFromGrist = (name) => {
 const toRgbMap = (tokens, list) => Object.fromEntries(tokens.map((k, i) => [k, hexRgb(list[i])]));
 const showRgb = (values) => Object.fromEntries(Object.entries(values).map(([k, v]) => [k, v && v.map((x) => Math.round(x)).join(',')]));
 
+// L'export Excel de bout en bout (rouvert pour la bêta, 10/12/2026) : un VRAI clic sur Exporter > Excel, le fichier arrive par un vrai téléchargement
+// (dans le cadre isolé : `sandbox="allow-scripts allow-downloads"`), puis il est relu avec le vrai ExcelJS : deux onglets du tableau de bord, donc deux
+// feuilles « tableau de bord » avec une image PNG par tuile et deux feuilles de données en tableaux Excel nommés. Aucune erreur de console. Ce que ça ne
+// prouve pas : un VRAI Excel (liens HYPERLINK, ancres twoCell) ni un vrai Grist/GFS ; la mise en page se vérifie à part dans LibreOffice.
+async function excelScenario(browser, origin, { framed, saveTo }) {
+  const problems = [];
+  const verified = [];
+  const context = await browser.newContext({ viewport: { width: 1280, height: 900 }, acceptDownloads: true });
+  await context.addInitScript((fixture) => { window.__gristStubPreseed = fixture; }, joinFixture());
+  await context.route((u) => u.hostname !== '127.0.0.1', (route) => {
+    const u = new URL(route.request().url());
+    if (u.hostname === 'docs.getgrist.com' && u.pathname === '/grist-plugin-api.js') route.fulfill({ status: 200, contentType: 'text/javascript', body: gristApiBody() });
+    else route.abort();
+  });
+  const page = await context.newPage();
+  page.on('console', (m) => { if (m.type() === 'error') problems.push('console : ' + m.text().slice(0, 240)); });
+  page.on('pageerror', (e) => problems.push('exception de page : ' + String(e.message || e).slice(0, 240)));
+  try {
+    await page.goto(origin + (framed ? '/__frame.html' : '/index.html'), { waitUntil: 'load' });
+    let frame = page.mainFrame();
+    if (framed) { await page.waitForSelector('#app'); frame = await (await page.$('#app')).contentFrame(); }
+    await frame.waitForFunction(() => window.GristBI && GristBI.store && GristBI.store.getState().rows.length > 0, null, { timeout: 25000 });
+    // Deux onglets : le premier avec quatre sortes de tuiles, le second avec une seule.
+    await frame.evaluate(async () => {
+      const store = GristBI.store;
+      store.addTile({ id: 'x-bar', type: 'bar', title: 'Montant par région', dimension: 'Region', measure: 'Montant', aggFn: 'sum' });
+      store.addTile({ id: 'x-kpi', type: 'kpi', title: 'Total', measure: 'Montant', aggFn: 'sum' });
+      store.addTile({ id: 'x-text', type: 'text', title: 'Note', text: '# Lire\n- source : ERP' });
+      store.addTile({ id: 'x-table', type: 'table', title: 'Lignes', columns: ['Region', 'Produit', 'Montant'] });
+      store.addPage('Détail');
+      store.addTile({ id: 'x-pie', type: 'pie', title: 'Montant par produit', dimension: 'Produit', measure: 'Montant', aggFn: 'sum' });
+      await new Promise((r) => setTimeout(r, 400));
+      await GristBI.charts.whenSettled();
+    });
+    const btn = await frame.$('#export-excel');
+    if (!btn) problems.push('le bouton « Exporter en Excel » n\'existe pas');
+    else if (await btn.evaluate((el) => el.disabled || el.getAttribute('aria-disabled') === 'true')) problems.push('le bouton « Exporter en Excel » est encore grisé');
+    else verified.push('bouton ouvert');
+    // Un vrai clic : le menu Exporter, puis l'entrée Excel.
+    await frame.click('#export-toggle');
+    const downloadPromise = page.waitForEvent('download', { timeout: 60000 });
+    downloadPromise.catch(() => { /* le clic qui échoue est dit plus bas ; sinon un rejet sans écouteur ferait tomber l'essai sans message */ });
+    await frame.click('#export-excel');
+    const download = await downloadPromise;
+    if (download.suggestedFilename() !== 'dashboard-bi.xlsx') problems.push('nom du fichier : ' + download.suggestedFilename());
+    else verified.push('téléchargement dashboard-bi.xlsx');
+    const file = path.join(os.tmpdir(), 'gristbi-excel-' + process.pid + '-' + (framed ? 'cadre' : 'direct') + '.xlsx');
+    await download.saveAs(file);
+    if (saveTo) fs.copyFileSync(file, saveTo);
+    // Relecture avec le vrai ExcelJS : c'est le fichier qu'on ouvrirait.
+    const ExcelJS = require('../js/vendor/exceljs/exceljs.min.js');
+    const wb = new ExcelJS.Workbook();
+    await wb.xlsx.load(fs.readFileSync(file)); // le paquet navigateur n'a pas de `readFile`
+    const sheets = wb.worksheets.map((ws) => ws.name);
+    const dashboards = wb.worksheets.filter((ws) => ws.getImages().length > 0);
+    if (wb.worksheets.length !== 4) problems.push('4 feuilles attendues (tableau de bord + données, deux onglets), trouvé : ' + JSON.stringify(sheets));
+    else verified.push('4 feuilles (' + sheets.join(' / ') + ')');
+    if (dashboards.length !== 2) problems.push('2 feuilles « tableau de bord » avec images attendues, trouvé ' + dashboards.length);
+    // Quatre tuiles sur le premier onglet (une note comprise : elle n'a pas de données, mais une image), une sur le second.
+    const imageCounts = dashboards.map((ws) => ws.getImages().length);
+    if (imageCounts.join(',') !== '4,1') problems.push('images par feuille « tableau de bord » : ' + imageCounts.join(',') + ' (attendu 4,1)');
+    else verified.push('une image par tuile (4 + 1)');
+    const png = [0x89, 0x50, 0x4e, 0x47];
+    const badImages = [];
+    for (const ws of dashboards) for (const img of ws.getImages()) {
+      const media = wb.model.media.find((m) => m.index === img.imageId) || wb.model.media[img.imageId];
+      const buf = media && media.buffer;
+      if (!buf || buf.length < 2000 || !png.every((b, i) => buf[i] === b)) badImages.push(ws.name + ' #' + img.imageId + ' (' + (buf ? buf.length : 0) + ' octets)');
+    }
+    if (badImages.length) problems.push('images absentes, trop petites ou qui ne sont pas des PNG : ' + badImages.join(', '));
+    else verified.push('images PNG');
+    // Les données : un tableau Excel nommé par tuile qui a des lignes (la note n'en a pas).
+    const tableNames = [];
+    for (const ws of wb.worksheets) for (const t of Object.values(ws.tables || {})) tableNames.push(t.name);
+    if (tableNames.length !== 4 || !tableNames.every((n) => /^T\d\d_/.test(n))) problems.push('4 tableaux Excel T01_… attendus, trouvé : ' + JSON.stringify(tableNames));
+    else verified.push('4 tableaux Excel nommés');
+    const withFormulas = [];
+    for (const ws of wb.worksheets) ws.eachRow((row) => row.eachCell((cell) => { if (cell.formula || (cell.value && cell.value.formula)) withFormulas.push(ws.name); }));
+    if (!withFormulas.length) problems.push('aucun lien HYPERLINK entre le tableau de bord et ses données');
+    else verified.push('liens vers les données');
+  } catch (e) {
+    problems.push('exception du scénario : ' + String(e && e.stack || e).slice(0, 600));
+  }
+  await context.close();
+  return { problems, verified };
+}
+
 // Ouvre l'app (page directe, cadre isolé du faux Grist, ou faux GFS) avec la table de démonstration et le contexte réseau du faux hôte.
 async function openAppearancePage(browser, origin, { url, framed, withLog, problems }) {
   const context = await browser.newContext({ viewport: { width: 1280, height: 900 } });
@@ -3645,6 +3733,14 @@ async function appearanceHostedScenario(browser, origin) {
   if (mauvais.length) { failed = true; console.error('ÉCHEC : tri des requêtes échouées : ' + JSON.stringify(mauvais)); }
   else console.log('OK : tri des requêtes échouées : seule une annulation par la page, réponse reçue, est tolérée (' + tri.length + ' cas)');
   try {
+    // `TEST_BROWSER_ONLY=excel` : seulement l'export Excel de bout en bout, pour travailler son étape (`EXCEL_SAVE_DIR=<dossier>` garde les classeurs
+    // pour les ouvrir dans LibreOffice). Jamais pour fusionner.
+    if (process.env.TEST_BROWSER_ONLY === 'excel') {
+      const keep = (name) => (process.env.EXCEL_SAVE_DIR ? path.join(process.env.EXCEL_SAVE_DIR, name) : null);
+      report('export Excel (page directe)', await excelScenario(browser, origin, { framed: false, saveTo: keep('direct.xlsx') }), { violations: 'aucune erreur de console' });
+      report('export Excel (cadre isolé)', await excelScenario(browser, origin, { framed: true, saveTo: keep('cadre.xlsx') }), { violations: 'aucune erreur de console' });
+      await browser.close(); server.close(); process.exit(failed ? 1 : 0);
+    }
     // `TEST_BROWSER_ONLY=mode` : seulement le mode de couleur unique (consigne GFS 035), pour travailler son étape. Jamais pour fusionner.
     if (process.env.TEST_BROWSER_ONLY === 'mode') {
       report('un seul mode de couleur (page directe)', await modeScenario(browser, origin, { framed: false }), { violations: 'aucune erreur de console' });
@@ -3717,6 +3813,9 @@ async function appearanceHostedScenario(browser, origin) {
     report('thème et couleurs (page directe) : vrais clics, rechargement, matrice des priorités, contrastes, verrou par un style', await appearanceScenario(browser, origin, { framed: false }), { violations: 'aucune erreur de console' });
     report('thème et couleurs (cadre isolé) : stockage fermé dit, mêmes jetons et contrastes', await appearanceScenario(browser, origin, { framed: true }), { violations: 'aucune erreur de console' });
     report('thème et couleurs, hébergé par un faux GFS : « Grist » grisé, thème écrit chez GFS', await appearanceHostedScenario(browser, origin), { violations: 'aucune erreur de console' });
+    // L'export Excel, rouvert pour la bêta (10/12/2026) : vrai clic, vrai téléchargement, classeur relu avec le vrai ExcelJS.
+    report('export Excel (page directe) : vrai clic, téléchargement, 2 onglets, images, tableaux nommés', await excelScenario(browser, origin, { framed: false }), { violations: 'aucune erreur de console' });
+    report('export Excel (cadre isolé, allow-downloads) : même classeur', await excelScenario(browser, origin, { framed: true }), { violations: 'aucune erreur de console' });
     // `TEST_BROWSER_QUICK=1` : seulement les deux scénarios ci-dessus (page directe, cadre isolé), pour travailler une étape sans rejouer le reste. Jamais pour fusionner.
     if (process.env.TEST_BROWSER_QUICK) { await browser.close(); server.close(); process.exit(failed ? 1 : 0); }
 

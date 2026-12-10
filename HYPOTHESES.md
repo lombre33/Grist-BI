@@ -3799,10 +3799,18 @@ Constat (en testant le style global des tuiles) : sur une courbe ou des barres v
 
 ### Alpha : export Excel grisé, PDF et PPTX ouverts (19/11/2026, demande d'Antoine : « pour les export, tu peux réactiver dans l'alpha pdf et power point. On garde export exel pour la beta »)
 
+> **Remplacé le 10/12/2026 par l'entrée « Bêta : l'export Excel est rouvert » ci-dessus** : le drapeau, la mention et le style décrits ici sont retirés.
+
 - **Décision** : l'alpha publiée garde PDF et PPTX actifs (validés par Antoine dans un vrai Grist le 18/11) ; l'export Excel refait (PR #121/#127) n'a jamais été ouvert dans un vrai Excel ni retéléchargé depuis un vrai Grist/GFS : il est **grisé avec « bientôt disponible »** et revient pour la bêta. Le code est conservé en entier ; rien de l'export Excel n'est retiré ni modifié.
 - **Ce qui change** : `#export-excel` est `disabled aria-disabled="true"` dans `index.html` avec une mention `export.soon` (fr « bientôt disponible », en « coming soon ») ; `js/main-render.js:EXCEL_EXPORT_AVAILABLE = false` le garde fermé quand une table se connecte (`setTableDependentControlsEnabled` ré-active sinon tous les boutons) et coupe son écouteur ; style `.menu-item-soon`. PDF et PPTX : aucune ligne de leur code touchée.
 - **Testé** (Node + Playwright contre `dev-tests/harness.html`) : bouton Excel grisé avec la mention en fr ET en, PDF/PPTX ouverts, la connexion d'une table ne rouvre pas Excel, un clic sur Excel n'appelle pas l'export, aucune erreur de page ; capture du menu relue. **Jamais vérifié** dans un vrai Grist/GFS (comme tout ce qui est visuel dans ce dépôt).
 - **Pour la bêta** : `EXCEL_EXPORT_AVAILABLE = true`, retirer `disabled aria-disabled` et la mention de `#export-excel`, `node dev-tests/sync-harness.js`, remettre l'assertion du bloc « Exports » de `dev-tests/test-data.js` sur « ouvert », puis faire ouvrir le classeur dans un vrai Excel (liens `HYPERLINK`, tableaux nommés, ancres `twoCell`) : c'est la réserve de l'entrée précédente, toujours entière.
+
+### Bêta : l'export Excel est rouvert (10/12/2026, lot « retour d'Excel » du plan bêta)
+
+- **Ce qui change** : `#export-excel` n'est plus grisé ; le drapeau `EXCEL_EXPORT_AVAILABLE`, la mention `export.soon` (« bientôt disponible »), la clé i18n et le style `.menu-item-soon` sont retirés. Aucune ligne de `js/export.js` n'est touchée : c'est le classeur de l'entrée précédente (PR #121/#127), déjà écrit. README (fr et résumé anglais) et `CLAUDE.md` §8 le disent.
+- **Testé** : Node (bloc « Exports » de `dev-tests/test-data.js` : trois boutons ouverts, aucun reste du grisé) ; **Chromium** (`dev-tests/test-browser.js`, `excelScenario`, page directe ET cadre isolé `allow-downloads`) : un VRAI clic sur Exporter > Excel, téléchargement reçu, classeur relu avec le vrai ExcelJS (quatre feuilles pour deux onglets, 4 + 1 images PNG, quatre tableaux Excel nommés, liens `HYPERLINK`), aucune erreur de console, vu échouer avec le bouton regrisé ; classeur téléchargé converti par LibreOffice en PDF et relu à l'œil (cartes côte à côte comme la grille de l'écran, tableaux de données lisibles, lien « Données de cet onglet › »).
+- **Jamais vérifié** : dans un VRAI Excel (liens `HYPERLINK`, tableaux nommés, ancres `twoCell` ; LibreOffice et ExcelJS ne disent pas la même chose qu'Excel), ni téléchargé depuis un vrai Grist ou le vrai GFS (le cadre isolé du faux Grist porte `allow-downloads`, celui du vrai GFS le déclare, jamais rejoué). À faire par Antoine avant de dire que l'export Excel est « validé ».
 
 ### Exports PDF et PPTX refaits — la page est photographiée (18/11/2026, retour d'Antoine : « complètement cassé, il faut garder le côté tableau de bord »)
 
