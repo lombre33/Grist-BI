@@ -207,9 +207,10 @@ function startServer() {
     const server = http.createServer((req, res) => {
       const pathname = decodeURIComponent(req.url.split('?')[0]);
       const headers = { 'access-control-allow-origin': '*', 'cache-control': 'no-store' };
-      if (pathname === '/__frame.html') {
+      if (pathname === '/__frame.html') { // `?marque=0` : le cadre reçoit `marque=0` dans SA adresse (c'est là que l'app le lit, jamais dans celle de la page parente)
+        const white = new URL(req.url, 'http://x').searchParams.get('marque') === '0';
         res.writeHead(200, Object.assign({ 'content-type': TYPES['.html'] }, headers));
-        res.end('<!doctype html><meta charset="utf-8"><body style="margin:0"><iframe id="app" sandbox="allow-scripts allow-downloads" src="/index.html" style="width:1280px;height:900px;border:0"></iframe>');
+        res.end('<!doctype html><meta charset="utf-8"><body style="margin:0"><iframe id="app" sandbox="allow-scripts allow-downloads" src="/index.html' + (white ? '?marque=0' : '') + '" style="width:1280px;height:900px;border:0"></iframe>');
         return;
       }
       if (pathname === '/__host.html') { // un faux GFS : une page parente qui écoute les messages de son cadre ; `?gfs=0` dans l'adresse du cadre = « GFS héberge l'app » (kit/js/host.js)
@@ -242,7 +243,7 @@ function startServer() {
           + '  if (answer && answer.delai) setTimeout(done, answer.delai); else done();'
           + ' } else send({ type: "erreur", code: "GFS_INCONNU", message: "Appel inconnu : " + m.nom });'
           + '});</script>'
-          + '<iframe id="app" sandbox="allow-scripts allow-downloads" src="/index.html?gfs=0" style="width:1280px;height:900px;border:0"></iframe>');
+          + '<iframe id="app" sandbox="allow-scripts allow-downloads" src="/index.html?gfs=0' + (query.get('marque') === '0' ? '&marque=0' : '') + '" style="width:1280px;height:900px;border:0"></iframe>');
         return;
       }
       if (pathname === '/__norelay.html') { // index.html SANS la ligne du relais S8 : prouve que la vérification du relais sait échouer
@@ -3513,7 +3514,7 @@ async function shapeScenario(browser, origin, { framed }) {
       'fenêtre du kit': {
         open: async () => { await frame.evaluate(() => { GristBI.dialogs.confirm({ title: 'Supprimer cette vue ?', message: 'Définitif.', confirmLabel: 'Supprimer' }); }); await frame.waitForSelector('.pp-modal-box', { state: 'visible', timeout: 8000 }); await frame.waitForTimeout(250); },
         close: async () => { await frame.click('.pp-modal-actions button:not(.pp-modal-primary)'); await frame.waitForTimeout(250); },
-        args: ['.pp-modal-box', '.pp-modal-header h3', '.pp-modal-actions button.pp-modal-primary', '.pp-modal-actions button:not(.pp-modal-primary)'],
+        args: ['.pp-modal-box', '.pp-modal-header h2', '.pp-modal-actions button.pp-modal-primary', '.pp-modal-actions button:not(.pp-modal-primary)'],
       },
       'panneau « Ajouter une visualisation »': { open: async () => { await frame.evaluate(() => { GristBI.openTilePanel({ step: 'choose' }); }); await frame.waitForTimeout(700); }, close: async () => { await frame.evaluate(() => { GristBI.closeTilePanel(false); }); }, args: ['.tile-panel', '.tile-panel-header h2', null, null] },
     };
@@ -4030,6 +4031,143 @@ async function appearanceScenario(browser, origin, { framed }) {
   return { problems, verified };
 }
 
+/**
+ * La marque blanche (consigne GFS 038, 10/12/2026) dans la vraie page : `marque=0` dans l'adresse de L'APP (jamais celle de la page parente).
+ *  - `white: true` : `data-marque="blanche"` sur `<html>`, plus aucun élément `data-sans-marque` (le kit les retire : `Marque.start()`), plus de logo, les Crédits
+ *    ne gardent que la licence, la palette « Grist Factory » devient « Par défaut » (« Default »), le bouton garde sa valeur `factory`, et AUCUN texte de la page
+ *    (texte, `title`, `aria-label`, `alt`, `placeholder`, titre de l'onglet), ouverte ou cachée, n'écrit « GFS » ni « Grist Factory » : l'hôte s'appelle « Explorateur+ »
+ *    (« Explorer+ ») dans la fenêtre du grisé des extensions et dans la note des mots-clés ; la ligne « Licence » reste ;
+ *  - `white: false` (sans le paramètre) : exactement comme avant — attribut absent, logo là, quatre lignes de Crédits, « Grist Factory », « GFS » dans les phrases d'extension.
+ * `mode` : `direct` (page directe), `framed` (cadre isolé de Grist), `hosted` (faux GFS, `?gfs=0` et `marque=0` dans l'adresse du cadre).
+ */
+async function marqueScenario(browser, origin, { mode, white }) {
+  const problems = [];
+  const verified = [];
+  let app = null;
+  const NAME = /\bGFS\b(?![_\w])|Grist Factory/;
+  try {
+    const query = white ? 'marque=0' : '';
+    const url = mode === 'framed' ? '/__frame.html' + (query ? '?' + query : '')
+      : mode === 'hosted' ? '/__gfs.html' + (query ? '?' + query : '')
+      : '/index.html' + (query ? '?' + query : '');
+    app = await openAppearancePage(browser, origin, { url, framed: mode !== 'direct', withLog: false, problems });
+    const { frame } = app;
+    // `Marque.start()` est un module du kit : on attend qu'il ait fait son travail (les lignes retirées) quand la marque est blanche.
+    if (white) {
+      const done = await frame.waitForFunction(() => document.querySelectorAll('[data-sans-marque]').length === 0, null, { timeout: 15000 }).then(() => true, () => false);
+      if (!done) problems.push('le kit n\'a pas retiré les éléments « data-sans-marque » (Marque.start() jamais joué ?) : ' + await frame.evaluate(() => document.querySelectorAll('[data-sans-marque]').length));
+    }
+    const readAll = () => frame.evaluate(() => {
+      const texts = [];
+      const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+      for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+        const parent = n.parentElement;
+        if (parent && /^(SCRIPT|STYLE|NOSCRIPT)$/.test(parent.tagName)) continue;
+        const text = n.nodeValue.replace(/\s+/g, ' ').trim();
+        if (text) texts.push(text);
+      }
+      document.querySelectorAll('[title],[aria-label],[alt],[placeholder]').forEach((el) => {
+        ['title', 'aria-label', 'alt', 'placeholder'].forEach((a) => { const v = el.getAttribute(a); if (v) texts.push('[' + a + '] ' + v); });
+      });
+      texts.push('[titre] ' + document.title);
+      return texts;
+    });
+    const scan = async (where) => {
+      const texts = await readAll();
+      const hits = texts.filter((t) => NAME.test(t));
+      if (white && hits.length) problems.push(where + ' : un nom de la suite ou de la marque reste écrit : ' + JSON.stringify(hits.slice(0, 4)));
+      if (white && texts.some((t) => /\{nom\./.test(t))) problems.push(where + ' : un « {nom.…} » est resté tel quel dans la page');
+      return texts;
+    };
+    const state = await frame.evaluate(() => ({
+      attribute: document.documentElement.getAttribute('data-marque'),
+      logo: !!document.querySelector('.brand-logo'),
+      logoShown: (() => { const el = document.querySelector('.brand-logo'); return !!el && el.getBoundingClientRect().width > 0 && getComputedStyle(el).display !== 'none'; })(),
+      sans: document.querySelectorAll('[data-sans-marque]').length,
+    }));
+    if (white) {
+      if (state.attribute !== 'blanche') problems.push('`data-marque` vaut « ' + state.attribute + ' » au lieu de « blanche »');
+      if (state.logo || state.logoShown) problems.push('le logo « Grist Factory » est encore dans la page');
+      verified.push('data-marque="blanche", logo et lignes « sans marque » retirés');
+    } else {
+      if (state.attribute !== null) problems.push('sans `marque=0`, `data-marque` est posé (« ' + state.attribute + ' »)');
+      if (!state.logo || !state.logoShown) problems.push('sans `marque=0`, le logo n\'est plus affiché');
+      if (state.sans !== 7) problems.push('sans `marque=0`, il manque des lignes « sans marque » (' + state.sans + ' sur 7)');
+      verified.push('sans `marque=0` : pas d\'attribut, le logo est là, les 7 éléments « sans marque » aussi');
+    }
+    // Réglages : Crédits et couleurs, en français puis en anglais.
+    await frame.click('#open-settings');
+    await frame.waitForSelector('#settings-modal:not([hidden])', { timeout: 5000 });
+    const readSettings = () => frame.evaluate(() => {
+      const dts = Array.from(document.querySelectorAll('#settings-modal .settings-credits-list dt')).map((el) => el.textContent.trim());
+      const dds = Array.from(document.querySelectorAll('#settings-modal .settings-credits-list dd')).map((el) => el.textContent.replace(/\s+/g, ' ').trim());
+      const radio = document.querySelector('input[name="settings-palette"][value="factory"]');
+      const hints = Array.from(document.querySelectorAll('#settings-modal .settings-hint')).map((el) => el.textContent.replace(/\s+/g, ' ').trim());
+      const licenseLink = document.querySelector('#settings-modal .settings-credits-list a[href*="LICENSE"]');
+      const shown = (el) => !!el && getComputedStyle(el).display !== 'none' && el.getBoundingClientRect().height > 0;
+      return {
+        dts, dds, hints,
+        palette: radio ? radio.parentElement.textContent.trim() : null,
+        paletteValue: radio ? radio.value : null,
+        licenseLink: licenseLink ? licenseLink.textContent.trim() : null,
+        licenseShown: shown(licenseLink),
+        creditsTitle: (() => { const h = Array.from(document.querySelectorAll('#settings-modal h4')).find((el) => el.getAttribute('data-i18n') === 'settings.credits.title'); return h ? h.textContent.trim() : null; })(),
+      };
+    });
+    for (const lang of ['fr', 'en']) {
+      if (lang === 'en') { await frame.click('#settings-lang-en'); await frame.waitForTimeout(300); }
+      const s = await readSettings();
+      const expectDt = white ? [lang === 'fr' ? 'Licence' : 'License'] : (lang === 'fr' ? ['Auteur', 'Site', 'Licence', 'Bio'] : ['Author', 'Website', 'License', 'Bio']);
+      if (JSON.stringify(s.dts) !== JSON.stringify(expectDt)) problems.push('(' + lang + ') lignes des Crédits : ' + JSON.stringify(s.dts) + ' au lieu de ' + JSON.stringify(expectDt));
+      if (s.licenseLink !== 'GNU GPL v3.0' || !s.licenseShown) problems.push('(' + lang + ') la ligne « Licence » (GNU GPL v3.0) ne se voit plus : ' + JSON.stringify(s.licenseLink));
+      if (!s.creditsTitle) problems.push('(' + lang + ') le titre de la section Crédits a disparu');
+      const expectPalette = white ? (lang === 'fr' ? 'Par défaut' : 'Default') : 'Grist Factory';
+      if (s.palette !== expectPalette) problems.push('(' + lang + ') nom de la palette : « ' + s.palette + ' » au lieu de « ' + expectPalette + ' »');
+      if (s.paletteValue !== 'factory') problems.push('(' + lang + ') la valeur du bouton de palette a changé : « ' + s.paletteValue + ' »');
+      const hint = s.hints.find((h) => /Grist/.test(h) && /garde|keeps/.test(h)) || '';
+      if (white && !(lang === 'fr' ? /^« Par défaut » garde nos couleurs/ : /^“Default” keeps our colours|^“Default” keeps our colors/).test(hint)) problems.push('(' + lang + ') l\'indice des couleurs ne parle pas de « Par défaut » : « ' + hint.slice(0, 80) + ' »');
+      if (!white && !(lang === 'fr' ? /^« Grist Factory » garde nos couleurs/ : /^“Grist Factory” keeps/).test(hint)) problems.push('(' + lang + ') sans `marque=0`, l\'indice des couleurs a changé : « ' + hint.slice(0, 80) + ' »');
+      await scan('Réglages (' + lang + ')');
+    }
+    verified.push(white ? 'Crédits : seule la licence reste (fr et en), palette « Par défaut » / « Default » (valeur `factory` inchangée), indice sans le nom' : 'Crédits à quatre lignes et palette « Grist Factory » comme avant (fr et en)');
+    await frame.click('#settings-close');
+    // Retour en français (le reste du scénario lit les phrases françaises).
+    await frame.evaluate(() => { GristBI.i18n.setLang('fr'); });
+    // Mode Édition : panneau « Ajouter une visualisation », fenêtre du grisé du nuage de mots, note des mots-clés.
+    await frame.evaluate(() => { if (document.body.dataset.mode !== 'edit') document.getElementById('mode-toggle').click(); GristBI.openTilePanel({ step: 'choose' }); });
+    await frame.waitForSelector('#tile-type-grid [data-type="wordcloud"]', { timeout: 5000 });
+    await scan('panneau « Ajouter une visualisation »');
+    // Dans un faux GFS la demande d'extension part au courtier (pas de fenêtre du grisé) : le clic n'est joué que hors de GFS.
+    let notice = null;
+    if (mode !== 'hosted') {
+      await frame.click('#tile-type-grid [data-type="wordcloud"]', { force: true });
+      notice = await frame.waitForSelector('.pp-modal-box', { timeout: 5000 }).then(() => frame.evaluate(() => document.querySelector('.pp-modal-box').textContent.replace(/\s+/g, ' ').trim()), () => null);
+    }
+    if (mode === 'hosted') { /* pas de fenêtre du grisé dans GFS */ } else if (notice === null) problems.push('le clic sur « Nuage de mots » (extension absente) n\'ouvre aucune fenêtre');
+    else {
+      const expectName = white ? /Explorateur\+/ : /Grist Factory Suite/;
+      if (!expectName.test(notice)) problems.push('la fenêtre du grisé ne nomme pas l\'hôte comme attendu : « ' + notice.slice(0, 160) + ' »');
+      if (white && NAME.test(notice)) problems.push('la fenêtre du grisé écrit encore un nom : « ' + notice.slice(0, 160) + ' »');
+      verified.push('fenêtre du grisé du nuage de mots : « ' + (white ? 'Explorateur+' : 'Grist Factory Suite') + ' »');
+      await frame.evaluate(() => { const b = document.querySelector('.pp-modal-box button'); if (b) b.click(); });
+      await frame.waitForTimeout(300);
+    }
+    const kw = await frame.evaluate(() => { const el = document.querySelector('[data-i18n="keywords.needsGfs.note"]'); return el ? el.textContent.replace(/\s+/g, ' ').trim() : null; });
+    const expectKw = white ? 'Demande l’extension « Mots-clés des PDF » d’Explorateur+.' : 'Demande l’extension « Mots-clés des PDF » de Grist Factory Suite.';
+    if (kw !== expectKw) problems.push('note des mots-clés : « ' + kw + ' » au lieu de « ' + expectKw + ' »');
+    else verified.push('note des mots-clés : « ' + (white ? 'd’Explorateur+' : 'de Grist Factory Suite') + ' »');
+    await scan('mode Édition');
+    const title = await frame.evaluate(() => document.title);
+    if (/Grist Factory/.test(title)) problems.push('le titre de l\'onglet porte encore « Grist Factory » : « ' + title + ' »');
+    if (white) verified.push('aucun « GFS » ni « Grist Factory » dans le texte, les titres, les noms accessibles et le titre de l\'onglet (Réglages, panneau, mode Édition)');
+  } catch (e) {
+    problems.push('exception du scénario : ' + String(e && e.message || e).split('\n')[0]);
+  } finally {
+    if (app) await app.context.close();
+  }
+  return { problems, verified };
+}
+
 // Hébergé par un faux GFS qui donne un espace de stockage (`stockage: {}` du contexte) : les couleurs « Grist » sont grisées et ne posent rien, le thème vaut et passe par `stockage.ecrire`.
 async function appearanceHostedScenario(browser, origin) {
   const problems = [];
@@ -4102,6 +4240,13 @@ async function appearanceHostedScenario(browser, origin) {
     }
   };
   // Le tri des requêtes échouées sait-il encore voir une vraie panne ? Seule une annulation PAR LA PAGE, réponse reçue, est tolérée.
+  const runBrandScenarios = async () => {
+    report('marque blanche (page directe, `marque=0`) : ni logo, ni auteur, ni site, ni bio, « Par défaut », aucun « GFS » ni « Grist Factory »', await marqueScenario(browser, origin, { mode: 'direct', white: true }), { violations: 'aucune erreur de console' });
+    report('marque blanche (cadre isolé, `marque=0`)', await marqueScenario(browser, origin, { mode: 'framed', white: true }), { violations: 'aucune erreur de console' });
+    report('marque blanche, hébergée par un faux GFS (`?gfs=0&marque=0`)', await marqueScenario(browser, origin, { mode: 'hosted', white: true }), { violations: 'aucune erreur de console' });
+    report('sans `marque=0` (page directe) : exactement comme avant, logo, quatre lignes de Crédits, « Grist Factory »', await marqueScenario(browser, origin, { mode: 'direct', white: false }), { violations: 'aucune erreur de console' });
+    report('sans `marque=0` (cadre isolé)', await marqueScenario(browser, origin, { mode: 'framed', white: false }), { violations: 'aucune erreur de console' });
+  };
   const tri = [
     ['net::ERR_ABORTED', true, true], ['net::ERR_ABORTED', false, false], ['net::ERR_BLOCKED_BY_CSP', true, false],
     ['net::ERR_CONNECTION_REFUSED', false, false], ['net::ERR_CONNECTION_RESET', true, false], ['net::ERR_FILE_NOT_FOUND', false, false],
@@ -4116,6 +4261,11 @@ async function appearanceHostedScenario(browser, origin) {
       const keep = (name) => (process.env.EXCEL_SAVE_DIR ? path.join(process.env.EXCEL_SAVE_DIR, name) : null);
       report('export Excel (page directe)', await excelScenario(browser, origin, { framed: false, saveTo: keep('direct.xlsx') }), { violations: 'aucune erreur de console' });
       report('export Excel (cadre isolé)', await excelScenario(browser, origin, { framed: true, saveTo: keep('cadre.xlsx') }), { violations: 'aucune erreur de console' });
+      await browser.close(); server.close(); process.exit(failed ? 1 : 0);
+    }
+    // `TEST_BROWSER_ONLY=brand` : seulement la marque blanche (consigne GFS 038), pour travailler son étape. Jamais pour fusionner.
+    if (process.env.TEST_BROWSER_ONLY === 'brand') {
+      await runBrandScenarios();
       await browser.close(); server.close(); process.exit(failed ? 1 : 0);
     }
     // `TEST_BROWSER_ONLY=mode` : seulement le mode de couleur unique (consigne GFS 035), pour travailler son étape. Jamais pour fusionner.
@@ -4192,6 +4342,8 @@ async function appearanceHostedScenario(browser, origin) {
     }
     report('page directe', await scenario(browser, origin, { name: 'direct', url: '/index.html', framed: false }));
     report('cadre isolé (sandbox="allow-scripts allow-downloads")', await scenario(browser, origin, { name: 'cadre', url: '/__frame.html', framed: true }));
+    // La marque blanche (consigne GFS 038) : `marque=0` dans l'adresse de l'app, avec et sans.
+    await runBrandScenarios();
     // Un seul mode de couleur (consigne GFS 035) : le choix de la personne, puis Grist, puis le système.
     report('un seul mode de couleur (page directe)', await modeScenario(browser, origin, { framed: false }), { violations: 'aucune erreur de console' });
     report('un seul mode de couleur (cadre isolé)', await modeScenario(browser, origin, { framed: true }), { violations: 'aucune erreur de console' });

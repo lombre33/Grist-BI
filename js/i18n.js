@@ -35,6 +35,12 @@
 })(typeof self !== 'undefined' ? self : this, function () {
   'use strict';
 
+  // La marque blanche (js/marque-blanche.js, chargé dans l'en-tête d'index.html) : met les noms de la suite dans les phrases.
+  // Sous Node, une marque sans paramètre (essais : `useBrand` en pose une autre).
+  let brand = null;
+  if (typeof module === 'object' && module.exports) brand = require('./marque-blanche.js').create({ search: '' });
+  else if (typeof self !== 'undefined' && self.GristBI && self.GristBI.marque) brand = self.GristBI.marque;
+
   // Le dictionnaire, coupé en trois fichiers (A-TAILLE-01, 10/12/2026) chargés AVANT celui-ci : sous
   // Node par `require`, dans un navigateur par `GristBI.i18nStrings` (voir index.html). Une clé n'est
   // définie que dans UN fichier (`dev-tests/test-data.js` le vérifie) ; l'ordre ci-dessous est celui
@@ -88,7 +94,12 @@
     const entry = STRINGS[key];
     if (!entry) { console.warn('[GristBI.i18n] clé inconnue :', key); return key; }
     if (!entry[lang]) console.warn('[GristBI.i18n] traduction "' + lang + '" manquante pour "' + key + '" (repli FR).');
-    let s = entry[lang] || entry.fr;
+    // Marque blanche : la clé `<clé>.blanche`, si elle existe, remplace le texte (le nom d'un thème, une phrase qui ne se dit plus sans le nom).
+    const white = brand && brand.on ? STRINGS[key + '.blanche'] : null;
+    let s = (white && (white[lang] || white.fr)) || entry[lang] || entry.fr;
+    // Les noms de la suite d'abord (`{nom.gfs}`, `{nom.suite}`, `{nom.marque}`, `{nom.site}`), AVANT les variables : une valeur saisie
+    // qui s'écrirait `{nom.gfs}` ne devient jamais un nom (même ordre que `I18n.t` du kit).
+    if (brand) s = brand.fill(s, lang);
     if (vars) {
       s = expandPlurals(s, vars);
       Object.keys(vars).forEach((k) => { s = s.split('{' + k + '}').join(vars[k]); });
@@ -148,5 +159,8 @@
   if (typeof document !== 'undefined') document.documentElement.lang = lang;
   applyTranslations();
 
-  return { t: translate, tileTitle, getLang, setLang, applyTranslations, onChange, STRINGS };
+  // Pour les essais : la marque (ses noms, son état blanc ou non) dont `t()` se sert ; rend la précédente.
+  function useBrand(next) { const before = brand; brand = next || null; return before; }
+
+  return { t: translate, tileTitle, getLang, setLang, applyTranslations, onChange, STRINGS, useBrand };
 });
