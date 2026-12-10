@@ -823,6 +823,9 @@ Cette liste condense les bugs réels les plus instructifs (détail complet dans 
   dans l'URL du CDN (jamais `@latest`), hash SRI (`integrity`/`crossOrigin="anonymous"`), et un échec de
   chargement réseau doit toujours produire un message clair à l'utilisateur (voir `js/pptx-export.js`,
   `LOAD_ERROR_CODE`), jamais une page cassée ou un échec silencieux — c'est le prix de ne pas vendoriser.
+  **Demande à GFS (10/12/2026, lot 6 du plan bêta, choix d'Antoine par carte de décision)** : d'héberger PptxGenJS 4.0.1 lui-même, écrite dans
+  `GFS-ETAT.md` (« Demandes à GFS », id `pptxgenjs`, avec la réserve : dernière version du 26/06/2025). **Le code ne change qu'à la consigne de GFS** :
+  jsDelivr reste le chargement tant qu'elle n'est pas là, et le repli hors de GFS après (même schéma que la demande `echarts`).
 - **Identité Grist Factory (logo + Crédits + licence), actée par Antoine le 2026-09-29** : bouton
   « Réglages » dans le bandeau du haut (`#open-settings`, `index.html`) ouvrant un panneau à deux
   sections — **Langue** (deux radio-boutons fr/en, `input[name="settings-lang"]`) puis **Crédits**
