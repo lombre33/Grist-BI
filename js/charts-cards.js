@@ -6,9 +6,12 @@
   const GristBI = global.GristBI || (global.GristBI = {});
   const parts = GristBI.chartParts;
   const {
-    trendFromGroups, targetProgress, targetGap, targetAggOf, targetDirOf, defaultThresholds, progressRows, sparklineValues, sparklineGeometry, ganttTasks, ganttLayout, filterSelects, heatStops, heatCellColors, paletteColors, escapeHtml, rowsForTile
+    trendFromGroups, targetProgress, gaugeGoal, targetGap, targetAggOf, targetDirOf, defaultThresholds, progressRows, sparklineValues, sparklineGeometry, ganttTasks, ganttLayout, filterSelects, heatStops, heatCellColors, paletteColors, escapeHtml, rowsForTile
   } = GristBI.data;
   const { t } = GristBI.i18n;
+  // Dessin des objectifs de la jauge : charts-targets.js, chargé APRÈS ce fichier (résolu à l'appel).
+  const gaugeGoalGraphic = (...args) => parts.gaugeGoalGraphic(...args);
+  const levelColor = (...args) => parts.levelColor(...args);
   const { CATEGORICAL_PALETTE, useDuckDb, bumpSeq, chartInstances, chartTheme, clamp, computeAggregateSingle, computeGroupBy, computePivot, fmtFor, isStale, liveTile, measureText, trackLoading } = parts;
 
   // Tuile Texte : aucune donnée, aucune instance ECharts (donc rien à disposer ni à redimensionner). Le contenu
@@ -370,7 +373,12 @@
     const seq = bumpSeq(tile.id);
     const usingDuckDb = useDuckDb(rows);
     if (usingDuckDb) instance.showLoading('default', { text: t('chart.computing'), color: CATEGORICAL_PALETTE[0], maskColor: 'rgba(255, 255, 255, 0.6)' });
-    const value = await computeAggregateSingle(rows, tile.measure, tile.aggFn);
+    // Objectif (facultatif, comme la carte chiffre clé) : une colonne d'objectifs agrégée avec `targetAgg`, sinon la valeur saisie.
+    const hasTarget = Boolean(tile.targetColumn) || finiteTarget(tile.target) != null;
+    const [value, targetValue] = await Promise.all([
+      computeAggregateSingle(rows, tile.measure, tile.aggFn),
+      tile.targetColumn ? computeAggregateSingle(rows, tile.targetColumn, targetAggOf(tile)) : Promise.resolve(tile.target)
+    ]);
     if (isStale(tile.id, seq) || instance.isDisposed()) return;
     // Inconditionnel (pas `if (usingDuckDb)`) : CE rendu-ci peut être sous le seuil (donc ne pas
     // avoir affiché son propre masque) alors qu'un rendu précédent pour CETTE MÊME tuile, lui
@@ -384,10 +392,13 @@
     const min = Number.isFinite(tile.gaugeMin) ? tile.gaugeMin : 0;
     // Sans borne haute (tuile importée) : un « beau » nombre au-dessus de la valeur, pas 1,5 x la valeur (« 4 118 723 »).
     const shown = Number.isFinite(Number(value)) ? Number(value) : 0;
-    const max = Number.isFinite(tile.gaugeMax) ? tile.gaugeMax : GristBI.format.niceCeil(Math.max(shown * 1.2, 1));
+    // Avec un objectif, la borne par défaut le laisse aussi tenir sur le cadran.
+    const goalScale = hasTarget ? Math.max(finiteTarget(targetValue) || 0, 0) : 0;
+    const max = Number.isFinite(tile.gaugeMax) ? tile.gaugeMax : GristBI.format.niceCeil(Math.max(Math.max(shown, goalScale) * 1.2, 1));
+    const goal = hasTarget ? gaugeGoal(tile, value == null ? null : shown, targetValue, min, max) : null;
     // La jauge se redessine à la taille de SA zone (demi-cercle, voir GristBI.format.gaugeLayout) : à chaque rendu
     // et à chaque redimensionnement (resizeAll appelle `__refit`, ECharts ne sait pas refaire une géométrie en px).
-    const draw = () => instance.setOption(gaugeOption(tile, { value: shown, hasValue: value != null, min, max, fmt: gaugeFmt, w: instance.getWidth(), h: instance.getHeight() }), true);
+    const draw = () => instance.setOption(gaugeOption(tile, { value: shown, hasValue: value != null, min, max, goal, fmt: gaugeFmt, w: instance.getWidth(), h: instance.getHeight() }), true);
     draw();
     instance.__refit = draw;
   }
@@ -408,13 +419,14 @@
     const scale = g.fmt.forScale(g.min, g.max);
     const bound = scale.axis;
     // Graduations : le plus grand nombre que la place permet, des valeurs rondes (1 M, 2 M, 3 M).
-    const base = F.gaugeLayout(g.w, g.h);
+    const room = g.goal ? F.GAUGE_GOAL_ROOM : 0; // une ligne de plus sous la valeur : « 55 % de l'objectif »
+    const base = F.gaugeLayout(g.w, g.h, undefined, room);
     let L = base;
     let ticks = [];
     for (let n = F.gaugeTickBudget(base.r); n >= 1 && !ticks.length; n--) {
       const items = F.gaugeTicks(g.min, g.max, n).map((v) => ({ text: bound(v), frac: (v - g.min) / (g.max - g.min) }));
       if (!items.length) continue;
-      const lay = F.gaugeLayout(g.w, g.h, items.map((it) => ({ frac: it.frac, w10: measureText(it.text, 10, 400, family) })));
+      const lay = F.gaugeLayout(g.w, g.h, items.map((it) => ({ frac: it.frac, w10: measureText(it.text, 10, 400, family) })), room);
       if (!lay.overflow && lay.r >= Math.max(44, 0.72 * base.r)) {
         L = lay;
         ticks = items;
@@ -444,7 +456,8 @@
         endAngle: 0,
         center: [L.cx, L.cy],
         radius: L.r,
-        itemStyle: { color: paletteColors(tile.palette)[0] },
+        // Avec un objectif, l'arc prend la couleur du niveau atteint (jetons d'état de la page, jamais la palette) ; la phrase le dit aussi.
+        itemStyle: { color: g.goal ? levelColor(g.goal.level) : paletteColors(tile.palette)[0] },
         progress: { show: true, width: L.ringW, roundCap: true },
         axisLine: { roundCap: true, lineStyle: { width: L.ringW, color: [[1, th.track]] } },
         axisTick: { show: false },
@@ -468,7 +481,7 @@
         elements: [
           { type: 'text', silent: true, x: L.cx - endX, y: L.cy + labelY, style: Object.assign({ text: bound(g.min) }, labelStyle) },
           { type: 'text', silent: true, x: L.cx + endX, y: L.cy + labelY, style: Object.assign({ text: bound(g.max) }, labelStyle) }
-        ].concat(tickElements)
+        ].concat(tickElements, g.goal ? gaugeGoalGraphic(L, g, th, family, fs) : [])
       }
     };
   }

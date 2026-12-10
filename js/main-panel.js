@@ -12,7 +12,7 @@
   const { t } = GristBI.i18n;
   const {
     addTileForm, addTileOpenBtn, advancedDetailsEl, aggSelect, aggSizeSelect, aggYSelect, areaCheckbox, availableColumns,
-    binsInput, chooseStepEl, clearFormErrors, columnDimensionSelect, comboModeSelect, configureStepEl, dateColumnSelect,
+    binsInput, thresholdInput, chooseStepEl, clearFormErrors, columnDimensionSelect, comboModeSelect, configureStepEl, dateColumnSelect,
     dimensionSelect, donutCheckbox, drillCrossFilterCheckbox, endColumnSelect, gaugeMaxInput, gaugeMinInput,
     goodPctInput, horizontalCheckbox, icon, lineShapeSelect, measureModeSelect, measureSelect, measureSizeSelect,
     measureYSelect, paletteSelect, panelBackBtn, pivotHeatCheckbox, radarCompareAverageCheckbox, radarEntityColumnSelect,
@@ -166,6 +166,7 @@
     aggSizeSelect.value = 'sum';
     comboModeSelect.value = 'measure';
     binsInput.value = '';
+    thresholdInput.value = '';
     columnDimensionSelect.value = '';
     startColumnSelect.value = '';
     endColumnSelect.value = '';

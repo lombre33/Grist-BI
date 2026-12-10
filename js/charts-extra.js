@@ -9,6 +9,8 @@
     measureSeriesForTile, sunburstLevels, sunburstTree, sunburstNodeSelected, smallMultiplesPanels, smallMultiplesGrid, smallMultiplesRange, histogramBins, histogramBinIsActive, boxStatsByGroup, sankeyFlows, topFlows, SANKEY_MAX_LINKS, calendarDays, filterSelects, lineShapeOf, refLineKind, cellFilterToggles, heatStops, heatRange, heatCellColors, heatTextColor, paletteColors, escapeHtml, tileDrillLevels
   } = GristBI.data;
   const { t } = GristBI.i18n;
+  // Le seuil vertical d'un histogramme : charts-targets.js, chargé APRÈS ce fichier (résolu à l'appel).
+  const addHistogramThreshold = (...args) => parts.addHistogramThreshold(...args);
   const { CATEGORICAL_PALETTE, useDuckDb, bumpSeq, chartTheme, computePivot, finalizeOption, fmtFor, getOrCreateChartInstance, isStale, measureText, numericGrid } = parts;
 
   // Clic sur une case de la carte de chaleur : filtre de la ligne ET de la colonne (js/data.js:cellFilterToggles décide lesquels).
@@ -284,6 +286,7 @@
         }))
       }]
     };
+    addHistogramThreshold(option, tile, hist, scale.format);
     finalizeOption(option, instance);
     instance.setOption(option, true);
   }

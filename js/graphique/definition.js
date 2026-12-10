@@ -29,7 +29,8 @@ const CHAMPS_BOOLEENS = [
   // `total` (nouveau) : une dernière marche de cascade qui va de zéro au cumul final.
   'total',
 ];
-const CHAMPS_NOMBRES = ['refValue', 'target', 'goodPct', 'warnPct', 'gaugeMin', 'gaugeMax', 'bins'];
+// `threshold` (Grist BI, 10/12/2026) : le seuil vertical d'un histogramme, une valeur de la colonne ; un aspect, jamais une donnée.
+const CHAMPS_NOMBRES = ['refValue', 'target', 'goodPct', 'warnPct', 'gaugeMin', 'gaugeMax', 'bins', 'threshold'];
 const CHAMPS_LISTES = [['drillDimensions', MAX_NIVEAUX], ['radarAxes', MAX_AXES], ['columns', MAX_COLONNES]];
 
 // Tout ce que ce module sait lire. Une clé d'une tuile qui n'y est pas (un champ d'une version à venir, un champ de la page) est écartée ET dite dans `ignores` ; `id` est celui de la tuile dans son rapport.

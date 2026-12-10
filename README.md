@@ -187,8 +187,8 @@ Tous se choisissent dans « Ajouter une visualisation ». Chacun est proposé av
 | **Comparer et classer** | Barres (verticales ou horizontales, triées, en séries, empilées ou en 100 %, en petits multiples) · Barres + courbe (double axe, ou diagramme de Pareto) · Cascade · Entonnoir · Progression (une barre par catégorie, en % d'un objectif) |
 | **Suivre dans le temps** | Courbe / aire (lissée ou en escalier) · Calendrier (une case par jour) · Gantt (une barre par tâche, couleur par statut, repère « aujourd'hui ») |
 | **Montrer des parts d'un tout** | Camembert / anneau · Treemap · Soleil (anneaux hiérarchiques) · Flux / Sankey (d'une catégorie à une autre) |
-| **Étudier une répartition** | Histogramme · Boîte à moustaches (médiane, quartiles, valeurs aberrantes) · Nuage de points (ou bulles : taille et couleur en plus) · Radar |
-| **Afficher un chiffre** | Carte KPI (tendance, courbe, objectif, seuils de couleur) · Jauge |
+| **Étudier une répartition** | Histogramme (avec un seuil vertical au choix) · Boîte à moustaches (médiane, quartiles, valeurs aberrantes) · Nuage de points (ou bulles : taille et couleur en plus) · Radar |
+| **Afficher un chiffre** | Carte KPI (tendance, courbe, objectif, seuils de couleur) · Jauge (avec un objectif : repère sur le cadran, arc coloré selon le niveau atteint) |
 | **Lire des valeurs** | Tableau croisé (cellules colorables) · Carte de chaleur · Table plate (colonnes au choix, tri d'un clic) |
 | **Expliquer** | Texte : une note sans données (titre, liste, gras) |
 

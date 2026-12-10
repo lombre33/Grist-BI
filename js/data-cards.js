@@ -161,6 +161,32 @@
     return rows.map((r) => (r.target != null && r.target > 0 ? r : { ...r, target: null, pct: null, fill: 0, level: null, side: null, gap: null }));
   }
 
+  // Une jauge avec objectif (lot 3 d'« Objectifs et cibles ») : la progression de la valeur (même calcul, mêmes seuils et même sens que la carte
+  // chiffre clé) et, pour le repère sur le cadran, la position de l'objectif sur l'échelle `min`-`max` (`frac`, 0 à 1) — `null` quand l'objectif sort
+  // de l'échelle (le repère n'a alors nulle part où se poser : la phrase de la jauge dit quand même la part atteinte). Sans objectif exploitable
+  // (absent, nul, négatif) ou sans valeur : `null`, la jauge reste celle d'avant.
+  function gaugeGoal(tile, value, target, min, max) {
+    const prog = targetProgress(value, target, tile && tile.goodPct, tile && tile.warnPct, targetDirOf(tile));
+    if (!prog) return null;
+    const goal = finiteNumber(target);
+    const lo = finiteNumber(min);
+    const hi = finiteNumber(max);
+    const onScale = lo != null && hi != null && hi > lo && goal >= lo && goal <= hi;
+    return { ...prog, target: goal, frac: onScale ? (goal - lo) / (hi - lo) : null };
+  }
+  // Le seuil vertical d'un histogramme (`tile.threshold`) : sa valeur et sa place (0 à 1) sur l'axe des classes, qui va de la borne basse de la
+  // première classe à la borne haute de la dernière — `null` sans seuil, avec un seuil qui n'est pas un VRAI nombre (jamais un texte relu d'une
+  // configuration) ou hors des classes (rien à tracer). Les classes ont toutes la même largeur : la place d'une valeur est proportionnelle.
+  function histogramThresholdOf(tile, bins) {
+    if (!tile || tile.type !== 'histogram' || !Array.isArray(bins) || !bins.length) return null;
+    const value = tile.threshold;
+    if (typeof value !== 'number' || !Number.isFinite(value)) return null;
+    const lo = bins[0].lo;
+    const hi = bins[bins.length - 1].hi;
+    if (!(hi > lo) || value < lo || value > hi) return null;
+    return { value, lo, hi, frac: (value - lo) / (hi - lo) };
+  }
+
   // Courbe de tendance d'une carte KPI : valeurs des groupes de `trendDimension`, dans l'ordre croissant quand
   // TOUTES les clés sont numériques (années), sinon dans l'ordre d'apparition des données (mois, dates).
   function sparklineValues(groups) {
@@ -273,7 +299,7 @@
   return {
     TEXT_TILE_MAX, renderTextHtml, plainTextOf, DEFAULT_GOOD_PCT, DEFAULT_WARN_PCT, DEFAULT_GOOD_PCT_MAX, DEFAULT_WARN_PCT_MAX,
     TARGET_AGGS, TARGET_DIRS, targetAggOf, targetDirOf, defaultThresholds, targetProgress, targetGap, signedGap, progressRows,
-    supportsTargetColor, targetColorOn, targetMarkRows,
+    supportsTargetColor, targetColorOn, targetMarkRows, gaugeGoal, histogramThresholdOf,
     sparklineValues, sparklineGeometry, TABLE_TILE_MAX_ROWS, TABLE_EXPORT_MAX_ROWS, tableColumnsOf, cellText,
     compareCells, sortRowsBy, moveInOrder, nextSortDir, tableSheet, finiteNumber
   };

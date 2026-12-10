@@ -84,7 +84,7 @@
       const value = aggregateSingle(rows, tile.measure, tile.aggFn);
       const row = [`${tile.aggFn}(${tile.measure})`, value];
       // Carte KPI avec objectif : l'objectif et le % atteint suivent la valeur (rien de plus sans objectif).
-      if (tile.type === 'kpi' && (tile.targetColumn || tile.target != null)) {
+      if ((tile.type === 'kpi' || tile.type === 'gauge') && (tile.targetColumn || tile.target != null)) {
         const target = tile.targetColumn ? aggregateSingle(rows, tile.targetColumn, targetAggOf(tile)) : tile.target;
         const prog = targetProgress(value, target, tile.goodPct, tile.warnPct);
         return { name: title, header: ['Mesure', 'Valeur', 'Objectif', '% de l’objectif', 'Écart à l’objectif'], rows: [row.concat([finiteNumber(target) == null ? '' : finiteNumber(target), prog ? Math.round(prog.pct * 10) / 10 : '', signedGap(value, target)])] };

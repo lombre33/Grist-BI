@@ -1,14 +1,15 @@
 /*
- * Rendu des objectifs sur les graphiques (lot 2 de « Objectifs et cibles ») : un trait d'objectif PAR CATÉGORIE (colonne d'objectifs de la
- * ligne de repère) et des barres colorées selon leur niveau d'objectif. Voir js/charts.js. Le calcul (quel objectif, quel niveau) est pur
- * et vit dans js/data-cards.js (`targetMarkRows`) ; ce fichier ne fait que le dessiner.
+ * Rendu des objectifs sur les graphiques (lots 2 et 3 de « Objectifs et cibles ») : un trait d'objectif PAR CATÉGORIE (colonne d'objectifs
+ * de la ligne de repère) et des barres colorées selon leur niveau d'objectif ; le repère d'objectif d'une jauge ; le seuil vertical d'un
+ * histogramme. Voir js/charts.js. Le calcul (quel objectif, quel niveau, où) est pur et vit dans js/data-cards.js (`targetMarkRows`,
+ * `gaugeGoal`, `histogramThresholdOf`) ; ce fichier ne fait que le dessiner.
  */
 (function (global) {
   const GristBI = global.GristBI || (global.GristBI = {});
   const parts = GristBI.chartParts;
-  const { refLineKind, targetAggOf, targetMarkRows, targetColorOn, escapeHtml } = GristBI.data;
+  const { refLineKind, targetAggOf, targetMarkRows, targetColorOn, histogramThresholdOf, escapeHtml } = GristBI.data;
   const { t } = GristBI.i18n;
-  const { chartTheme, computeGroupBy, cssVar } = parts;
+  const { chartTheme, clamp, computeGroupBy, cssVar, measureText } = parts;
 
   // La colonne d'objectifs agrégée PAR catégorie (même agrégation qu'une carte KPI : `tile.targetAgg`, sinon celle de la mesure), à
   // calculer avec les autres groupes du rendu : `null` quand la tuile n'a pas de colonne d'objectifs à tracer.
@@ -129,5 +130,73 @@
     }
   }
 
-  Object.assign(parts, { addTargetMarks, computeTargetGroups });
+  // Le repère d'objectif d'une jauge et sa phrase, en éléments `graphic` d'ECharts (la jauge est dessinée en pixels, voir `gaugeOption`) :
+  // un trait en travers de l'arc à la place de l'objectif (cerné de la couleur de la carte pour qu'il se lise sur toutes les couleurs
+  // d'arc), puis, SOUS la valeur, « 55 % de l'objectif (10 000) » — la couleur de l'arc ne dit jamais seule le niveau. Quand l'objectif
+  // sort de l'échelle (`goal.frac` nul) il n'y a pas de trait, la phrase seule dit la part atteinte. `L` = la géométrie de `gaugeLayout`,
+  // `valueFont` = la taille de la valeur, dont la phrase se place juste en dessous.
+  function gaugeGoalGraphic(L, g, th, family, valueFont) {
+    const goal = g.goal;
+    const out = [];
+    if (goal.frac != null) {
+      const angle = Math.PI * (1 - goal.frac);
+      const cos = Math.cos(angle);
+      const sin = Math.sin(angle);
+      const r1 = L.r - L.ringW - 3;
+      const r2 = L.r + 2; // les graduations commencent à r + 2 : le repère ne les touche pas
+      const shape = { x1: L.cx + r1 * cos, y1: L.cy - r1 * sin, x2: L.cx + r2 * cos, y2: L.cy - r2 * sin };
+      out.push({ type: 'line', silent: true, shape, style: { stroke: th.surface, lineWidth: 6, lineCap: 'butt' } });
+      out.push({ type: 'line', silent: true, shape, style: { stroke: th.text, lineWidth: 3, lineCap: 'butt' } });
+    }
+    const pct = g.fmt.percent(goal.pct);
+    const full = t('chart.gauge.goal', { pct, target: g.fmt.format(goal.target) || String(goal.target) });
+    const short = t('chart.kpi.goalPct', { pct });
+    const measure = (s, px) => measureText(s, px, 400, family);
+    const font = clamp(L.labelFont, 10, 13);
+    // La phrase passe SOUS la valeur et les bornes : elle a toute la largeur de la tuile (moins une marge), pas seulement celle de l'anneau.
+    const room = Math.max(L.valueMaxWidth, 2 * L.cx - 16);
+    const text = measure(full, font) <= room ? full : short;
+    const size = GristBI.format.fitFont(text, room, font, 9, measure);
+    out.push({ type: 'text', silent: true, x: L.cx, y: L.cy + 12 + valueFont * 1.2 + 2, style: { text, fill: th.text, font: `${size}px ${family}`, textAlign: 'center', textVerticalAlign: 'top' } });
+    return out;
+  }
+
+  // Le seuil vertical d'un histogramme (`tile.threshold`) : un trait pointillé à sa valeur, « Seuil 10 ». Un `markLine` posé sur l'axe des
+  // CLASSES (catégories) arrondirait la position au milieu de la barre voisine : le trait est donc porté par une série vide sur un SECOND axe
+  // horizontal, numérique et masqué, qui va de la borne basse de la 1re classe à la borne haute de la dernière (les classes ont la même
+  // largeur : la valeur tombe pile sur la frontière de deux classes). `formatValue` écrit la valeur au format des bornes. Un seuil absent ou
+  // hors des classes ne change rien à `option` (le formulaire le dit par un conseil).
+  function addHistogramThreshold(option, tile, hist, formatValue) {
+    const mark = histogramThresholdOf(tile, hist && hist.bins);
+    if (!mark || !option || !option.xAxis || Array.isArray(option.xAxis) || !Array.isArray(option.series)) return;
+    const th = chartTheme();
+    option.xAxis = [option.xAxis, { type: 'value', min: mark.lo, max: mark.hi, show: false, gridIndex: 0, boundaryGap: false, axisPointer: { show: false } }];
+    const grid = option.grid && !Array.isArray(option.grid) ? option.grid : {};
+    option.grid = { ...grid, top: Math.max(Number(grid.top) || 0, 28) }; // la place du libellé, au-dessus du trait
+    option.series.push({
+      type: 'line',
+      xAxisIndex: 1,
+      yAxisIndex: 0,
+      data: [],
+      silent: true,
+      tooltip: { show: false },
+      markLine: {
+        silent: true,
+        symbol: 'none',
+        animation: false,
+        data: [{ xAxis: mark.value }],
+        lineStyle: { color: levelColor('bad'), type: 'dashed', width: 2 },
+        label: {
+          show: true,
+          position: 'end',
+          formatter: t('chart.histogram.threshold', { value: formatValue(mark.value) || String(mark.value) }),
+          color: th.text,
+          fontSize: 11,
+          align: mark.frac > 0.85 ? 'right' : (mark.frac < 0.15 ? 'left' : 'center')
+        }
+      }
+    });
+  }
+
+  Object.assign(parts, { addTargetMarks, computeTargetGroups, gaugeGoalGraphic, addHistogramThreshold, levelColor });
 })(window);

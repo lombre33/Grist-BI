@@ -4582,6 +4582,281 @@ const accentFromGrist = (name) => {
 const toRgbMap = (tokens, list) => Object.fromEntries(tokens.map((k, i) => [k, hexRgb(list[i])]));
 const showRgb = (values) => Object.fromEntries(Object.entries(values).map(([k, v]) => [k, v && v.map((x) => Math.round(x)).join(',')]));
 
+// Objectifs et cibles, lot 3 (10/12/2026, étude du 19/11/2026) : la JAUGE avec objectif (repère sur le cadran, arc coloré selon le niveau, phrase
+// « 55 % de l'objectif (…) ») et le SEUIL VERTICAL d'un histogramme. Vrais gestes (formulaire, « Ajouter », « Modifier », clic sur une barre), lus dans
+// l'option ECharts vivante ET dans l'image du graphique. Ce que ça ne prouve pas : un vrai Grist ni un vrai GFS.
+async function gaugeHistScenario(browser, origin, { framed }) {
+  const problems = [];
+  const verified = [];
+  const { fixture, sums, cible, wanted } = targetBarsFixture();
+  const total = Object.values(sums).reduce((a, b) => a + b, 0);
+  const targetFor = (pct) => Math.round(total * 100 / pct);
+  const context = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+  await context.addInitScript((f) => { window.__gristStubPreseed = f; }, fixture);
+  await context.addInitScript(() => {
+    document.addEventListener('securitypolicyviolation', (e) => { console.error('[CSP] ' + e.violatedDirective + ' bloqué : ' + (e.blockedURI || e.sample || '')); });
+  });
+  await context.route((u) => u.hostname !== '127.0.0.1', (route) => {
+    const u = new URL(route.request().url());
+    if (u.hostname === 'docs.getgrist.com' && u.pathname === '/grist-plugin-api.js') route.fulfill({ status: 200, contentType: 'text/javascript', body: gristApiBody() });
+    else { problems.push('requête vers un autre site : ' + u.origin + u.pathname); route.abort(); }
+  });
+  const page = await context.newPage();
+  page.on('console', (m) => { if (m.type() === 'error') problems.push('console : ' + m.text().slice(0, 240)); });
+  page.on('pageerror', (e) => problems.push('exception de page : ' + String(e.message || e).slice(0, 240)));
+  page.on('requestfailed', (r) => {
+    if (new URL(r.url()).hostname !== '127.0.0.1') return;
+    const text = (r.failure() && r.failure().errorText) || 'cause inconnue';
+    if (text !== 'net::ERR_ABORTED') problems.push('requête échouée : ' + r.url().replace(origin, '') + ' (' + text + ')');
+  });
+  page.on('response', (r) => { if (r.status() >= 400) problems.push('réponse ' + r.status() + ' : ' + r.url().replace(origin, '')); });
+  try {
+    await page.goto(origin + (framed ? '/__frame.html' : '/index.html'), { waitUntil: 'load' });
+    let frame = page.mainFrame();
+    if (framed) { await page.waitForSelector('#app'); frame = await (await page.$('#app')).contentFrame(); }
+    await frame.waitForFunction(() => window.GristBI && GristBI.store && GristBI.store.getState().rows.length > 0, null, { timeout: 25000 });
+    await frame.evaluate(() => { GristBI.i18n.setLang('fr'); if (document.body.dataset.mode !== 'edit') document.getElementById('mode-toggle').click(); });
+    const visible = (id) => frame.evaluate((i) => !document.getElementById(i).hidden, id);
+    const pickColumn = async (id, text) => { await frame.click('#' + id); await frame.press('#' + id, 'Control+A'); await frame.type('#' + id, text); await frame.press('#' + id, 'Enter'); };
+    const settle = async () => { await frame.evaluate(async () => { await GristBI.charts.whenSettled(); }); await frame.waitForTimeout(1300); };
+    const shoot = async (name) => { if (process.env.GAUGEHIST_SHOT) await page.screenshot({ path: process.env.GAUGEHIST_SHOT + '/' + (framed ? 'framed-' : 'direct-') + name + '.png' }); };
+
+    // Ce que dessine la jauge : couleur de l'arc, échelle, repère (trait de 3 px posé par `gaugeGoalGraphic`) et textes, lus dans l'option vivante.
+    const readGauge = (id) => frame.evaluate((tileId) => {
+      const inst = echarts.getInstanceByDom(document.querySelector('.tile[data-tile-id="' + tileId + '"] .tile-chart'));
+      const opt = inst.getOption();
+      const s = opt.series[0];
+      const els = [].concat(...(opt.graphic || []).map((g) => g.elements || []));
+      const css = (k) => getComputedStyle(document.documentElement).getPropertyValue(k).trim().toLowerCase();
+      return {
+        color: String(s.itemStyle && s.itemStyle.color || '').toLowerCase(), min: s.min, max: s.max, center: s.center, width: inst.getWidth(), height: inst.getHeight(),
+        mark: els.filter((e) => e.type === 'line' && e.style && e.style.lineWidth === 3).map((e) => e.shape),
+        texts: els.filter((e) => e.type === 'text').map((e) => ({ text: e.style.text, y: e.y, size: parseFloat(e.style.font) })),
+        tokens: [css('--good'), css('--caution'), css('--critical')]
+      };
+    }, id);
+    const phrasePct = (g) => {
+      const t = g.texts.find((x) => /objectif|target/i.test(x.text));
+      const m = t && t.text.match(/(\d+(?:[.,]\d+)?)\s*%/);
+      return m ? parseFloat(m[1].replace(',', '.')) : null;
+    };
+    const sameColor = (a, b) => !!a && !!b && String(a).trim().toLowerCase() === String(b).trim().toLowerCase();
+
+    // ---- Le formulaire d'une jauge ----------------------------------------------------------------------------------------------------------------
+    await frame.evaluate(() => { GristBI.openTilePanel({ type: 'gauge' }); });
+    await frame.waitForSelector('#tile-measure', { state: 'visible', timeout: 8000 });
+    if (!(await visible('tile-target-field'))) problems.push('formulaire : l\'objectif est absent d\'une jauge');
+    if (!(await visible('tile-target-dir-field')) || !(await visible('tile-thresholds-field'))) problems.push('formulaire : le sens et les seuils sont absents d\'une jauge');
+    if (await visible('tile-threshold-field')) problems.push('formulaire : le seuil d\'histogramme est visible sur une jauge');
+    await pickColumn('tile-measure', 'montant');
+    await frame.selectOption('#tile-agg', 'sum');
+    await frame.fill('#tile-target', String(targetFor(55)));
+    await frame.fill('#tile-gauge-max', '100000');
+    await frame.click('#submit-tile');
+    const added = await frame.waitForFunction(() => GristBI.store.getState().tiles.some((tl) => tl.type === 'gauge'), null, { timeout: 8000 }).then(() => true, () => false);
+    if (!added) { problems.push('la jauge n\'a pas été ajoutée'); return { problems, verified }; }
+    const saved = await frame.evaluate(() => JSON.parse(JSON.stringify(GristBI.store.getState().tiles.find((tl) => tl.type === 'gauge'))));
+    if (saved.target !== targetFor(55)) problems.push('tuile posée : objectif ' + saved.target + ' au lieu de ' + targetFor(55));
+    const extra = Object.keys(saved).filter((k) => ['goodPct', 'warnPct', 'targetDir', 'targetColumn', 'targetAgg', 'threshold'].includes(k));
+    if (extra.length) problems.push('tuile posée : champs écrits en trop « ' + extra.join() + ' » (sens, seuils et agrégation ne s\'écrivent que s\'ils diffèrent du défaut)');
+    verified.push('un vrai clic pose la jauge avec son objectif, sans sens ni seuil écrits');
+    await settle();
+    await shoot('gauge-bad');
+
+    // ---- Le repère, la couleur du niveau et la phrase ---------------------------------------------------------------------------------------------
+    const markAngle = (g) => { const m = g.mark[0]; return m ? 1 - Math.atan2(g.center[1] - m.y2, m.x2 - g.center[0]) / Math.PI : null; };
+    const checkGauge = async (label, wantPct, wantLevel, extraCheck) => {
+      await settle();
+      const g = await readGauge(saved.id);
+      const levelColor = g.tokens[{ good: 0, warn: 1, bad: 2 }[wantLevel]];
+      if (!sameColor(g.color, levelColor)) problems.push(label + ' : arc « ' + g.color + ' » au lieu du niveau « ' + wantLevel + ' » (' + levelColor + ')');
+      const pct = phrasePct(g);
+      if (pct == null || Math.abs(pct - wantPct) > 1.5) problems.push(label + ' : la phrase dit ' + pct + ' % au lieu de ~' + wantPct + ' % (' + JSON.stringify(g.texts.map((x) => x.text)) + ')');
+      if (extraCheck) extraCheck(g);
+      return g;
+    };
+    let g = await checkGauge('jauge à 55 %', 55, 'bad', (gg) => {
+      if (gg.mark.length !== 1) problems.push('repère : ' + gg.mark.length + ' trait(s) au lieu de 1');
+      const want = targetFor(55) / (gg.max - gg.min);
+      const got = markAngle(gg);
+      if (got == null || Math.abs(got - want) > 0.01) problems.push('repère : l\'angle place l\'objectif à ' + got + ' de l\'échelle au lieu de ' + want.toFixed(3));
+    });
+    const phrase = g.texts.find((x) => /objectif/.test(x.text));
+    if (!phrase || !/\(/.test(phrase.text)) problems.push('phrase : « de l\'objectif (valeur) » attendu : ' + JSON.stringify(g.texts.map((x) => x.text)));
+    if (phrase && phrase.y + phrase.size * 1.2 > g.height + 1) problems.push('phrase : sort du bas de la jauge (y ' + phrase.y + ', police ' + phrase.size + ', hauteur ' + g.height + ')');
+    // Le repère est vraiment DESSINÉ : un pixel sombre au milieu du trait, dans l'image du graphique.
+    const mid = g.mark[0] ? { x: (g.mark[0].x1 + g.mark[0].x2) / 2, y: (g.mark[0].y1 + g.mark[0].y2) / 2 } : null;
+    if (mid) {
+      const lum = await frame.evaluate(async ({ id, x, y }) => {
+        const inst = echarts.getInstanceByDom(document.querySelector('.tile[data-tile-id="' + id + '"] .tile-chart'));
+        const img = new Image(); img.src = inst.getDataURL({ pixelRatio: 1, backgroundColor: '#ffffff' }); await img.decode();
+        const canvas = document.createElement('canvas'); canvas.width = img.width; canvas.height = img.height;
+        const ctx = canvas.getContext('2d', { willReadFrequently: true }); ctx.drawImage(img, 0, 0);
+        let darkest = 255;
+        for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) { const d = ctx.getImageData(Math.round(x) + dx, Math.round(y) + dy, 1, 1).data; darkest = Math.min(darkest, 0.2126 * d[0] + 0.7152 * d[1] + 0.0722 * d[2]); }
+        return Math.round(darkest);
+      }, { id: saved.id, x: mid.x, y: mid.y });
+      if (lum > 110) problems.push('pixel : aucun repère sombre au milieu du trait (' + Math.round(mid.x) + ', ' + Math.round(mid.y) + ') : luminance ' + lum);
+    }
+    verified.push('jauge à 55 % : arc rouge, un trait de repère à la place de l\'objectif (angle lu et pixel sombre dans l\'image), phrase « 55 % de l\'objectif (valeur) » sous la valeur et dans la tuile');
+
+    // Les trois niveaux, et le sens « ne pas dépasser ».
+    await frame.evaluate(({ id, t }) => GristBI.store.updateTile(id, { target: t }), { id: saved.id, t: targetFor(75) });
+    await checkGauge('jauge à 75 %', 75, 'warn');
+    await frame.evaluate(({ id, t }) => GristBI.store.updateTile(id, { target: t }), { id: saved.id, t: targetFor(95) });
+    await checkGauge('jauge à 95 %', 95, 'good');
+    await shoot('gauge-good');
+    await frame.evaluate(({ id, t }) => GristBI.store.updateTile(id, { target: t, targetDir: 'atMost' }), { id: saved.id, t: targetFor(55) });
+    await checkGauge('limite à 55 %', 55, 'good');
+    await frame.evaluate(({ id, t }) => GristBI.store.updateTile(id, { target: t }), { id: saved.id, t: targetFor(105) });
+    await checkGauge('limite à 105 %', 105, 'warn');
+    await frame.evaluate(({ id, t }) => GristBI.store.updateTile(id, { target: t }), { id: saved.id, t: targetFor(130) });
+    await checkGauge('limite à 130 %', 130, 'bad');
+    verified.push('niveaux de l\'arc : 55 % rouge, 75 % orange, 95 % vert ; en « ne pas dépasser » 55 % vert, 105 % orange, 130 % rouge ; la phrase écrit toujours le pourcentage');
+
+    // Un objectif hors de l'échelle : pas de trait (il n'a nulle part où se poser), la phrase et l'arc restent, le conseil le dit.
+    await frame.evaluate(({ id, t }) => GristBI.store.updateTile(id, { target: t, targetDir: undefined, gaugeMax: 50000 }), { id: saved.id, t: targetFor(55) });
+    g = await checkGauge('objectif hors de l\'échelle', 55, 'bad', (gg) => { if (gg.mark.length) problems.push('hors échelle : un trait de repère est dessiné quand même'); });
+    const advice = await frame.evaluate((id) => {
+      const tile = GristBI.store.getState().tiles.find((tl) => tl.id === id);
+      const a = GristBI.advice.adviceForTile(tile, GristBI.store.getState().rows);
+      return a && a.key;
+    }, saved.id);
+    if (advice !== 'advice.gauge.targetOutside') problems.push('conseil : un objectif hors de l\'échelle devrait dire advice.gauge.targetOutside : ' + advice);
+    verified.push('objectif hors de l\'échelle : aucun trait, la phrase et l\'arc gardés, le conseil le dit');
+    await frame.evaluate((id) => GristBI.store.updateTile(id, { gaugeMax: 100000 }), saved.id);
+
+    // Colonne d'objectifs agrégée (Max) : elle suit les filtres ; un objectif saisi, lui, ne les suit pas.
+    await frame.evaluate(() => GristBI.store.addTile({ id: 'gauge-col', type: 'gauge', title: 'Avec colonne', measure: 'Montant', aggFn: 'sum', gaugeMin: 0, gaugeMax: 100000, targetColumn: 'Cible', targetAgg: 'max' }));
+    await settle();
+    let gc = await readGauge('gauge-col');
+    const maxCible = Math.max(...Object.values(cible));
+    if (Math.abs((phrasePct(gc) || 0) - total * 100 / maxCible) > 1.5) problems.push('colonne d\'objectifs : ' + phrasePct(gc) + ' % au lieu de ~' + (total * 100 / maxCible).toFixed(1) + ' % (cible lue UNE fois, Max)');
+    await frame.evaluate(() => GristBI.store.toggleFilter('Region', 'Sud', 'ailleurs'));
+    await settle();
+    gc = await readGauge('gauge-col');
+    const gFixed = await readGauge(saved.id);
+    if (Math.abs((phrasePct(gc) || 0) - wanted.Sud) > 1.5) problems.push('filtre sur Sud : la jauge à colonne d\'objectifs dit ' + phrasePct(gc) + ' % au lieu de ~' + wanted.Sud + ' %');
+    if (Math.abs((phrasePct(gFixed) || 0) - sums.Sud * 100 / targetFor(55)) > 1.5) problems.push('filtre sur Sud : la jauge à objectif saisi dit ' + phrasePct(gFixed) + ' % au lieu de ~' + (sums.Sud * 100 / targetFor(55)).toFixed(1) + ' % (la valeur suit le filtre, l\'objectif saisi non)');
+    await frame.evaluate(() => GristBI.store.clearFilter());
+    verified.push('colonne d\'objectifs (Max) : lue une fois, suit les filtres (Sud : ~' + wanted.Sud + ' %) ; l\'objectif saisi ne suit pas les filtres, la valeur oui');
+
+    // Tuile agrandie : la géométrie est refaite, le repère et la phrase restent dans la tuile.
+    await frame.evaluate((id) => GristBI.store.toggleZoom(id), saved.id);
+    await settle();
+    g = await readGauge(saved.id);
+    const zphrase = g.texts.find((x) => /objectif/.test(x.text));
+    if (!g.mark.length) problems.push('tuile agrandie : le repère a disparu');
+    if (!zphrase || zphrase.y + zphrase.size * 1.2 > g.height + 1) problems.push('tuile agrandie : la phrase sort de la tuile (' + JSON.stringify(zphrase) + ', hauteur ' + g.height + ')');
+    await shoot('gauge-zoomed');
+    await frame.evaluate((id) => GristBI.store.toggleZoom(id), saved.id);
+    verified.push('tuile agrandie : géométrie refaite, repère et phrase dans la tuile');
+
+    // « Modifier » relit l'objectif ; l'export Excel de la jauge dit l'objectif, le pourcentage et l'écart.
+    await frame.evaluate((id) => { GristBI.mainParts.startEditTile(GristBI.store.getState().tiles.find((tl) => tl.id === id)); }, saved.id);
+    await frame.waitForSelector('#tile-target', { state: 'visible', timeout: 8000 });
+    await frame.waitForTimeout(300);
+    const reread = await frame.evaluate(() => ({ target: document.getElementById('tile-target').value, max: document.getElementById('tile-gauge-max').value }));
+    if (reread.target !== String(targetFor(55)) || reread.max !== '100000') problems.push('Modifier : le formulaire relit ' + JSON.stringify(reread));
+    await frame.evaluate(() => { GristBI.closeTilePanel(false); });
+    const sheet = await frame.evaluate((id) => GristBI.data.tileExportSheet(GristBI.store.getState().tiles.find((tl) => tl.id === id), GristBI.store.getState()), saved.id);
+    if (sheet.header.join('|') !== 'Mesure|Valeur|Objectif|% de l’objectif|Écart à l’objectif') problems.push('export Excel : en-têtes de la jauge « ' + sheet.header.join('|') + ' »');
+    verified.push('« Modifier » relit objectif et bornes ; l\'export de la jauge ajoute Objectif, % de l\'objectif et Écart');
+
+    // ---- L'histogramme et son seuil vertical -----------------------------------------------------------------------------------------------------------
+    await frame.evaluate(() => { GristBI.openTilePanel({ type: 'histogram' }); });
+    await frame.waitForSelector('#tile-measure', { state: 'visible', timeout: 8000 });
+    if (!(await visible('tile-threshold-field'))) problems.push('formulaire : le seuil est absent d\'un histogramme');
+    if (await visible('tile-target-field')) problems.push('formulaire : l\'objectif d\'une carte est visible sur un histogramme');
+    await pickColumn('tile-measure', 'montant');
+    await frame.click('#submit-tile');
+    const addedH = await frame.waitForFunction(() => GristBI.store.getState().tiles.some((tl) => tl.type === 'histogram'), null, { timeout: 8000 }).then(() => true, () => false);
+    if (!addedH) { problems.push('l\'histogramme n\'a pas été ajouté'); return { problems, verified }; }
+    const hist = await frame.evaluate(() => JSON.parse(JSON.stringify(GristBI.store.getState().tiles.find((tl) => tl.type === 'histogram'))));
+    if ('threshold' in hist) problems.push('histogramme sans seuil : la clé `threshold` est écrite quand même');
+    await settle();
+    const readHist = (id) => frame.evaluate((tileId) => {
+      const inst = echarts.getInstanceByDom(document.querySelector('.tile[data-tile-id="' + tileId + '"] .tile-chart'));
+      const opt = inst.getOption();
+      const withMark = opt.series.find((s) => s.markLine && s.markLine.data && s.markLine.data.length);
+      const rect = inst.getModel().getComponent('grid', 0).coordinateSystem.getRect();
+      const layout = (i) => inst.getModel().getSeriesByIndex(0).getData().getItemLayout(i);
+      return {
+        bins: (inst.__bins || []).map((b) => ({ lo: b.lo, hi: b.hi, count: b.count })), axes: opt.xAxis.length, series: opt.series.length,
+        mark: withMark ? { value: withMark.markLine.data[0].xAxis, label: withMark.markLine.label && withMark.markLine.label.formatter, dashed: withMark.markLine.lineStyle.type === 'dashed' } : null,
+        axisMin: opt.xAxis[1] && opt.xAxis[1].min, axisMax: opt.xAxis[1] && opt.xAxis[1].max, rect: { x: rect.x, y: rect.y, w: rect.width, h: rect.height },
+        bars: opt.series[0].data.length, layouts: opt.series[0].data.map((_, i) => { const l = layout(i); return { x: l.x, y: l.y, w: l.width, h: l.height }; }),
+        px: (v) => null
+      };
+    }, id);
+    const h0 = await readHist(hist.id);
+    if (h0.axes !== 1 || h0.mark) problems.push('histogramme sans seuil : ' + h0.axes + ' axe(s), repère ' + JSON.stringify(h0.mark) + ' (aucun changement attendu)');
+    if (h0.bins.length < 3) { problems.push('histogramme : moins de 3 classes (' + h0.bins.length + ')'); return { problems, verified }; }
+    // Un seuil à la frontière de deux classes : « Modifier », le champ, un vrai clic.
+    const edge = h0.bins[2].lo;
+    await frame.evaluate((tile) => { GristBI.mainParts.startEditTile(tile); }, hist);
+    await frame.waitForSelector('#tile-threshold', { state: 'visible', timeout: 8000 });
+    await frame.fill('#tile-threshold', String(edge));
+    await frame.click('#submit-tile');
+    await frame.waitForFunction((v) => GristBI.store.getState().tiles.some((tl) => tl.type === 'histogram' && tl.threshold === v), edge, { timeout: 8000 });
+    await settle();
+    await shoot('histogram-threshold');
+    const h1 = await readHist(hist.id);
+    if (h1.axes !== 2) problems.push('histogramme avec seuil : ' + h1.axes + ' axes au lieu de 2 (l\'axe numérique masqué)');
+    if (!h1.mark || h1.mark.value !== edge || !h1.mark.dashed) problems.push('histogramme avec seuil : repère ' + JSON.stringify(h1.mark));
+    if (!h1.mark || !/Seuil/.test(String(h1.mark.label))) problems.push('histogramme avec seuil : libellé « ' + (h1.mark && h1.mark.label) + ' » sans « Seuil »');
+    if (h1.axisMin !== h0.bins[0].lo || h1.axisMax !== h0.bins[h0.bins.length - 1].hi) problems.push('histogramme avec seuil : l\'axe masqué va de ' + h1.axisMin + ' à ' + h1.axisMax + ' au lieu des bornes des classes');
+    // Le trait tombe PILE sur la frontière de deux classes (un markLine sur l'axe des classes aurait arrondi au milieu de la barre voisine).
+    const pos = await frame.evaluate(({ id, v }) => {
+      const inst = echarts.getInstanceByDom(document.querySelector('.tile[data-tile-id="' + id + '"] .tile-chart'));
+      return inst.convertToPixel({ xAxisIndex: 1 }, v);
+    }, { id: hist.id, v: edge });
+    const barRight = h1.layouts[1].x + h1.layouts[1].w;
+    const barLeft = h1.layouts[2].x;
+    if (Math.abs(pos - barLeft) > 1.5 && Math.abs(pos - barRight) > 1.5) problems.push('histogramme : le seuil (x ' + Math.round(pos) + ') n\'est pas à la frontière des classes 2 et 3 (' + Math.round(barRight) + ' / ' + Math.round(barLeft) + ')');
+    const red = await frame.evaluate(async ({ id, x, top, h }) => {
+      const inst = echarts.getInstanceByDom(document.querySelector('.tile[data-tile-id="' + id + '"] .tile-chart'));
+      const img = new Image(); img.src = inst.getDataURL({ pixelRatio: 1, backgroundColor: '#ffffff' }); await img.decode();
+      const canvas = document.createElement('canvas'); canvas.width = img.width; canvas.height = img.height;
+      const ctx = canvas.getContext('2d', { willReadFrequently: true }); ctx.drawImage(img, 0, 0);
+      let n = 0;
+      for (let dx = -1; dx <= 1; dx++) { const col = ctx.getImageData(Math.round(x) + dx, Math.round(top), 1, Math.round(h)).data; for (let i = 0; i < col.length; i += 4) if (col[i] > 150 && col[i + 1] < 110 && col[i + 2] < 110) n += 1; }
+      return n;
+    }, { id: hist.id, x: pos, top: h1.rect.y, h: h1.rect.h });
+    if (red < 8) problems.push('pixel : le trait rouge pointillé du seuil n\'est pas dessiné (' + red + ' pixel(s) rouges autour de x ' + Math.round(pos) + ')');
+    verified.push('histogramme : « Modifier » + champ « Seuil » = un second axe masqué, un repère pointillé rouge « Seuil … » posé pile sur la frontière de deux classes (pixel et mise en page lus), aucune clé écrite sans seuil');
+
+    // Un vrai clic sur une barre filtre toujours (le repère est silencieux).
+    const barPoint = { x: h1.layouts[3].x + h1.layouts[3].w / 2, y: h1.layouts[3].y + h1.layouts[3].h / 2 };
+    await frame.click('.tile[data-tile-id="' + hist.id + '"] .tile-chart', { position: barPoint });
+    const ranged = await frame.waitForFunction(() => GristBI.store.getState().activeFilters.some((f) => f.column === 'Montant' && f.type === 'range'), null, { timeout: 5000 }).then(() => true, () => false);
+    if (!ranged) problems.push('clic : un vrai clic sur une barre de l\'histogramme n\'a pas posé le filtre de plage (le second axe gêne ?)');
+    await settle();
+    const h2 = await readHist(hist.id);
+    if (!h2.mark || h2.mark.value !== edge) problems.push('clic : le seuil a disparu après le filtre de plage');
+    await frame.evaluate(() => GristBI.store.clearFilter());
+    verified.push('un vrai clic sur une barre pose le filtre de plage, le seuil reste');
+
+    // Un seuil hors des classes : pas de trait, le conseil le dit ; texte relu d'une configuration : jamais un trait.
+    await frame.evaluate((id) => GristBI.store.updateTile(id, { threshold: 1e9 }), hist.id);
+    await settle();
+    const h3 = await readHist(hist.id);
+    if (h3.axes !== 1 || h3.mark) problems.push('seuil hors des classes : ' + h3.axes + ' axe(s) et repère ' + JSON.stringify(h3.mark) + ' au lieu d\'aucun trait');
+    const adviceH = await frame.evaluate((id) => { const tile = GristBI.store.getState().tiles.find((tl) => tl.id === id); const a = GristBI.advice.adviceForTile(tile, GristBI.store.getState().rows); return a && a.key; }, hist.id);
+    if (adviceH !== 'advice.histogram.thresholdOutside') problems.push('conseil : un seuil hors des classes devrait dire advice.histogram.thresholdOutside : ' + adviceH);
+    await frame.evaluate((id) => GristBI.store.updateTile(id, { threshold: String(1) }), hist.id);
+    await settle();
+    const h4 = await readHist(hist.id);
+    if (h4.axes !== 1 || h4.mark) problems.push('seuil texte : une chaîne relue d\'une configuration ne doit jamais tracer de repère');
+    verified.push('seuil hors des classes ou texte : aucun trait, le conseil le dit');
+  } catch (e) {
+    problems.push('exception du scénario : ' + String(e && e.message || e).slice(0, 300));
+  } finally {
+    await context.close();
+  }
+  return { problems, verified };
+}
+
 // L'export Excel de bout en bout (rouvert pour la bêta, 10/12/2026) : un VRAI clic sur Exporter > Excel, le fichier arrive par un vrai téléchargement
 // (dans le cadre isolé : `sandbox="allow-scripts allow-downloads"`), puis il est relu avec le vrai ExcelJS : deux onglets du tableau de bord, donc deux
 // feuilles « tableau de bord » avec une image PNG par tuile et deux feuilles de données en tableaux Excel nommés. Aucune erreur de console. Ce que ça ne
@@ -5231,6 +5506,12 @@ async function appearanceHostedScenario(browser, origin) {
       report('objectifs sur les graphiques (cadre isolé)', await targetBarsScenario(browser, origin, { framed: true }), { violations: 'aucune erreur de console' });
       await browser.close(); server.close(); process.exit(failed ? 1 : 0);
     }
+    // `TEST_BROWSER_ONLY=gaugehist` : seulement la jauge avec objectif et le seuil d'histogramme (lot 3 de l'étude du 19/11/2026). Jamais pour fusionner.
+    if (process.env.TEST_BROWSER_ONLY === 'gaugehist') {
+      report('jauge avec objectif et seuil d\'histogramme (page directe)', await gaugeHistScenario(browser, origin, { framed: false }), { violations: 'aucune erreur de console' });
+      report('jauge avec objectif et seuil d\'histogramme (cadre isolé)', await gaugeHistScenario(browser, origin, { framed: true }), { violations: 'aucune erreur de console' });
+      await browser.close(); server.close(); process.exit(failed ? 1 : 0);
+    }
     // `TEST_BROWSER_ONLY=mode` : seulement le mode de couleur unique (consigne GFS 035), pour travailler son étape. Jamais pour fusionner.
     if (process.env.TEST_BROWSER_ONLY === 'mode') {
       report('un seul mode de couleur (page directe)', await modeScenario(browser, origin, { framed: false }), { violations: 'aucune erreur de console' });
@@ -5334,6 +5615,9 @@ async function appearanceHostedScenario(browser, origin) {
     // Objectifs et cibles, lot 2 : un trait d'objectif par catégorie et des barres colorées selon leur niveau, de la saisie au clic sur une barre.
     report('objectifs sur les graphiques (page directe) : vrais gestes, traits, couleurs, infobulle, pixel, filtre croisé, horizontal, courbe', await targetBarsScenario(browser, origin, { framed: false }), { violations: 'aucune erreur de console' });
     report('objectifs sur les graphiques (cadre isolé)', await targetBarsScenario(browser, origin, { framed: true }), { violations: 'aucune erreur de console' });
+    // Objectifs et cibles, lot 3 : la jauge avec objectif (repère, niveau, phrase) et le seuil vertical d'un histogramme.
+    report('jauge avec objectif et seuil d\'histogramme (page directe) : vrais gestes, repère, niveaux, phrase, filtres, pixel, clic', await gaugeHistScenario(browser, origin, { framed: false }), { violations: 'aucune erreur de console' });
+    report('jauge avec objectif et seuil d\'histogramme (cadre isolé)', await gaugeHistScenario(browser, origin, { framed: true }), { violations: 'aucune erreur de console' });
     // L'export Excel, rouvert pour la bêta (10/12/2026) : vrai clic, vrai téléchargement, classeur relu avec le vrai ExcelJS.
     report('export Excel (page directe) : vrai clic, téléchargement, 2 onglets, images, tableaux nommés', await excelScenario(browser, origin, { framed: false }), { violations: 'aucune erreur de console' });
     report('export Excel (cadre isolé, allow-downloads) : même classeur', await excelScenario(browser, origin, { framed: true }), { violations: 'aucune erreur de console' });

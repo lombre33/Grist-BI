@@ -43,7 +43,7 @@
   // À appeler APRÈS le calcul de `refLineField.hidden` (100 % empilé et petits multiples l'ont déjà masqué) ; `isBarBrut` = barres hors mode mesure.
   function updateTargetFields(type, isBarBrut) {
     const onChart = type === 'bar' || type === 'line';
-    const own = type === 'kpi' || type === 'progress';
+    const own = type === 'kpi' || type === 'progress' || type === 'gauge';
     const refShown = !refLineField.hidden;
     const columnKind = onChart && refShown && refLineSelect.value === 'column';
     const colorShown = isBarBrut && refShown && !seriesSelect.value && (refLineSelect.value === 'value' || columnKind);
