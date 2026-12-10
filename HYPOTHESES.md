@@ -4642,6 +4642,17 @@ Demande d'Antoine (03/12/2026), carte de décision : « Comme Publipostage+ : Sy
 
 **Pas vérifié** : voir « Points à valider en conditions réelles », point 24 (vrai Grist, vrai GFS, thème d'instance réel). Écart connu et ancien, non introduit ici : la 7e couleur de la palette Standard (`#4a3aa7`) fait 1,82:1 sur la carte sombre (c'est la palette elle-même, que ce lot ne touche pas). Aucune demande à GFS, aucune retouche de `kit/`.
 
+## Suggestions de tuiles : le nombre passe en première mesure quand rien ne s'additionne (lot E du suivi, 10/12/2026)
+
+Premier des trois écarts repris le 10/12/2026 (candidatures 88,4, produits 88,4, organisation 88,4, boutique 84,8). Sur `candidatures` (une clé par candidat, un statut, une source, un poste, une date et UNE mesure, la note d'entretien qu'on MOYENNE), « note d'entretien moyenne » (chiffre clé, courbe, barres) passait devant le nombre de candidatures, la quantité que la table existe pour compter.
+
+- **La cause** : depuis le lot B le dénombrement d'un flux de choses s'ajoute en DERNIER aux mesures et compte comme la 2e (`slot`), donc toujours derrière la première vraie mesure, même quand cette mesure est une moyenne de notes.
+- **La règle** (`js/advice.js:measureOptions`, variable `leading`) : si le dénombrement est proposé (clé par ligne + axe d'état) ET qu'aucune mesure retenue ne s'additionne, il passe en PREMIÈRE position et les mesures moyennées passent au rang suivant. Dès qu'une mesure s'additionne (durée, budget, montant) rien ne change : le dénombrement reste la 2e.
+- **Mesure** : `candidatures` **88,4 -> 91,2** (couverture 67 % -> 83 %), trois premières : nombre par statut, chiffre clé du nombre, évolution du nombre par mois ; les quatre autres flux du corpus (tickets, projet, crm, boutique) et les 15 autres tables sont identiques (cliquet). Moyenne des 20 tables **93,3 -> 93,4**, couverture 94 -> 95 %.
+- **Testé** : `dev-tests/test-advice.js` bloc 11 (le chiffre clé, les barres par statut et la courbe par mois comptent les candidatures dans les trois premières ; la note moyenne reste proposée, jamais additionnée ; sur les cinq flux le nombre est en tête EXACTEMENT quand aucune suggestion n'additionne rien, recalculé sur les suggestions ; les tickets sans leur colonne de durée passent en nombre d'abord, les candidatures avec un montant gardent le montant devant ; sans axe d'état ou sans clé, aucun dénombrement ; une liste de tâches à phases dont la seule mesure est un « Avancement » moyenné suit la même règle). **Fautes volontaires** (rejouées sur `js/advice.js`, `/tmp/faults.py`) : `leading` toujours faux (ancien comportement), toujours vrai, condition inversée (`some … 'sum'`), condition sur `avg` au lieu de `sum` : **4 vues sur 4** (une 5e, « liste vide », est équivalente : sur une liste vide `unshift` et `push` donnent le même résultat, la garde a été retirée).
+- **Changement de comportement voulu, à connaître** : une liste de tâches à phases dont la seule mesure est un pourcentage d'avancement affiche désormais « nombre de tâches » avant « avancement moyen » (l'essai du bloc 3 qui cherchait « le premier chiffre clé » cherche maintenant celui de l'Avancement). Les deux restent proposés.
+- **Limites** : le nombre n'est pas en tête quand une des deux mesures retenues s'additionne même si l'autre est une note (ex. durée additionnée + satisfaction moyennée : le nombre reste 2e) ; jamais joué dans un vrai Grist.
+
 ## Colonnes de toutes les tables : lot 4a, les résumés des lignes liées (10/12/2026)
 
 Demande d'Antoine (carte de décision du 10/12/2026) : lancer le lot 4 du chantier, le sens inverse d'une Référence (« combien de commandes par client »). Ce lot (4a) ne traite que les Références simples ; les listes de références (`RefList`, 4b) et une suggestion dédiée (4c) sont d'autres PR.
@@ -4679,6 +4690,16 @@ Demande d'Antoine (carte de décision du 10/12/2026) : lancer le lot 4 du chanti
 **Écart de l'adaptation du kit** : de la 0.32.0 à la 0.44.0 le titre des fenêtres du kit est passé de `<h3>` à `<h2>` ; `css/style.css` (règle `:root .pp-modal-header`) et ses essais suivent.
 
 **Pas vérifié** : voir « Points à valider en conditions réelles », point 27.
+
+## Suggestions de tuiles : un lien presque parfait passe devant ce qui a la même note (lot F du suivi, 10/12/2026)
+
+Deuxième des trois écarts repris le 10/12/2026. Sur `produits` (ventes, marge, prix unitaire) la marge suit les ventes (r = 1) : le « lien entre ventes et marge » (nuage de points et barres + courbe) a la note 1, comme la boîte à moustaches de la marge (écart de médianes saturé) ; à note égale, l'ordre des colonnes décidait et le lien arrivait au rang 4.
+
+- **La règle** (`js/advice-insights.js:interest.relationBonus`) : jusqu'à **0,6 point de SCORE** pour un lien presque parfait, `0,6 x clamp((|r| - 0,8) / 0,2)` : zéro à 0,8 et en dessous (un lien moyen n'a pas de passe-droit), linéaire, plafonné, sens du lien indifférent. **Jamais la note** (`interest.relation` reste |r|) : la note, dite aux gens (`interest`) et lue par `advice-complete`, ne change pas ; seul le classement bouge. Appliqué par `js/advice.js` au nuage de points et par `js/advice-types.js:annotateCombo` (`bonus`) aux barres + courbe.
+- **Mesure** : `produits` **88,4 -> 96,7** ; les trois premières : barres des ventes, lien ventes/marge, chiffre clé des ventes ; les 19 autres tables identiques (cliquet). Moyenne des 20 tables **93,4 -> 93,9**.
+- **Testé** : `dev-tests/test-advice-insights.js` (`relationBonus` : 0 jusqu'à 0,8, 0,3 à 0,9, 0,6 à 1, sens indifférent, plafonné, la note d'un lien inchangée) ; `dev-tests/test-advice.js` bloc 12 (produits : lien au rang 2, boîte de la marge gardée ; sur six niveaux de bruit, r de 0,998 à 0,671, nuage ET barres + courbe : `score = a priori + 4 x (note - 0,4) + bonus` avec la formule écrite dans l'essai, à 0,012 près parce que le module arrondit le score à 2 décimales ; la note reste |r| sur les 8 liens du corpus). **Fautes volontaires : 10 vues sur 10** (bonus retiré du nuage, non reporté, retiré des barres + courbe ; seuil à 0,5 ; sens du lien pris en compte ; marche au lieu de pente ; coefficient 0,3 ; coefficient 1,2 ; non plafonné ; note abîmée).
+- **Un essai déplacé** : `dev-tests/test-advice-complete.js` (« un manque réel passe devant une tuile plus forte ») exigeait 0,5 point d'écart entre la barre de la marge (9,38) et la carte qui comble le manque (le nuage ventes/marge, passé de 8,35 à 8,95 avec le bonus) ; l'écart exigé est 0,3 (il vaut 0,43). Le principe testé (un manque réel passe devant une tuile plus forte) ne change pas, et la faute « bonus de manque à 0 » y est toujours vue.
+- **Limites** : le bonus ne distingue pas un lien trivial (une mesure et sa part de la même colonne) d'un lien utile ; il suppose que |r| >= 0,8 sur au moins 6 groupes (les portes de `correlationStats` et de la barre + courbe) ; jamais joué dans un vrai Grist.
 
 ## Prochaines étapes suggérées
 

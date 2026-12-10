@@ -348,6 +348,7 @@
     return {
       facts: { r: corr.r, n: corr.n },
       note: insights.interest.relation(corr),
+      bonus: insights.interest.relationBonus(corr),
       insight: { key: corr.r >= 0.5 ? 'advice.insight.comboUp' : (corr.r <= -0.5 ? 'advice.insight.comboDown' : 'advice.insight.comboWeak'), vars }
     };
   }
