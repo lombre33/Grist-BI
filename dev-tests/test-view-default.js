@@ -20,7 +20,7 @@ const sections = require('../js/widget-sections.js');
 const internalPages = require('../js/internal-pages.js');
 const data = require('../js/data.js');
 const i18n = require('../js/i18n.js');
-const { read, readMain, readI18n } = require('./lib/helpers.js');
+const { read, readApi, readMain, readI18n } = require('./lib/helpers.js');
 
 let checks = 0;
 const ok = (cond, msg) => { checks += 1; assert.ok(cond, msg); };
@@ -420,7 +420,7 @@ function loadApi(doc, sandboxExtra, source) {
       }
     };
   }
-  vm.runInNewContext(source || read('js', 'grist-api.js'), sandbox);
+  vm.runInNewContext(source || readApi(), sandbox);
   return { api: sandbox.GristBI.api, sandbox, order };
 }
 
@@ -610,7 +610,7 @@ const watchdog = setTimeout(() => { console.error('ÉCHEC : l\'essai ne se termi
   await apiChecks();
   console.log('OK js/grist-api.js : démarrage, lecture, écriture, file d\'attente, refus de Grist');
   {
-    const source = read('js', 'grist-api.js');
+    const source = readApi();
     const mutations = [
       ['onOptions branché après ready', "    startViewOptionsWatch();\n    try {\n      const settings", "    try {\n      const settings"],
       ['la page d\'ouverture est lue sans attendre', "    await _viewOptionsReady;\n    return viewDefaultOf(_viewOptions);", "    return viewDefaultOf(_viewOptions);"],
@@ -650,9 +650,9 @@ const watchdog = setTimeout(() => { console.error('ÉCHEC : l\'essai ne se termi
     }
     const ws = read('js', 'widget-sections.js');
     ok(!/\b(window|document|grist|console|localStorage)\b/.test(codeOnly(ws)), 'widget-sections.js reste pur (ni page, ni Grist, ni console)');
-    ok(!/setOption/.test(codeOnly(ws) + codeOnly(read('js', 'grist-api.js'))), 'jamais grist.setOption/setOptions : le widget écrit lui-même, sans « Enregistrer » de Grist');
+    ok(!/setOption/.test(codeOnly(ws) + codeOnly(readApi())), 'jamais grist.setOption/setOptions : le widget écrit lui-même, sans « Enregistrer » de Grist');
     ok(!/RemoveRecord|RemoveTable|RemoveView|AddRecord|AddTable|BulkUpdateRecord/.test(codeOnly(ws)), 'le module ne fait que des UpdateRecord sur une ligne existante');
-    const api = codeOnly(read('js', 'grist-api.js'));
+    const api = codeOnly(readApi());
     ok(/startViewOptionsWatch\(\);\s*try \{\s*const settings/.test(api), 'les options sont écoutées avant grist.ready');
 
     const main = codeOnly(readMain());

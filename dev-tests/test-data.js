@@ -3538,7 +3538,7 @@ Résultats. Le risque cardiovasculaire augmente de façon continue avec le temps
   // grist-api.js : pièces jointes (jeton en lecture seule), colonne ajoutée, écriture — contre un faux `grist` et un faux `fetch`.
   {
     const vm = require('vm');
-    const source = require('fs').readFileSync(require('path').join(__dirname, '..', 'js', 'grist-api.js'), 'utf8');
+    const source = require('./lib/helpers.js').readApi();
     assert.ok(!/\[\s*'(RemoveTable|RemoveColumn|BulkRemoveRecord|ApplyUndoActions)'/.test(source), 'aucune action destructrice de table ou de colonne dans le pont Grist');
     const calls = { actions: [], tokens: [], urls: [], inits: [] };
     let tokenCount = 0;
@@ -4347,7 +4347,7 @@ Résultats. Le risque cardiovasculaire augmente de façon continue avec le temps
     const vm = require('vm');
     const fsG = require('fs');
     const pathG = require('path');
-    const source = fsG.readFileSync(pathG.join(__dirname, '..', 'js', 'grist-api.js'), 'utf8');
+    const source = require('./lib/helpers.js').readApi();
     async function runProbe({ reads, failModify, exists = true }) {
       const calls = [];
       const sandbox = { console: { error() {}, log() {}, warn() {} }, setTimeout: (fn) => { fn(); return 0; } };
@@ -4426,7 +4426,7 @@ Résultats. Le risque cardiovasculaire augmente de façon continue avec le temps
     const fsG = require('fs');
     const pathG = require('path');
     const format = require('../js/format.js');
-    const source = fsG.readFileSync(pathG.join(__dirname, '..', 'js', 'grist-api.js'), 'utf8');
+    const source = require('./lib/helpers.js').readApi();
     async function runRead(fetchTable, tableId) {
       const warns = [];
       const sandbox = { console: { error() {}, log() {}, warn: (...a) => warns.push(a.join(' ')) }, setTimeout: (fn) => { fn(); return 0; } };

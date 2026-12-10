@@ -19,7 +19,7 @@
 'use strict';
 const assert = require('assert');
 const vm = require('vm');
-const { read, readMain } = require('./lib/helpers.js');
+const { read, readApi, readMain } = require('./lib/helpers.js');
 const data = require('../js/data.js');
 const i18n = require('../js/i18n.js');
 
@@ -104,7 +104,7 @@ function loadApi(doc, source) {
   sandbox.GristBI = { data, i18n, state: require('../js/state.js') };
   vm.runInNewContext(read('js', 'config-names.js'), sandbox);
   sandbox.grist = doc.grist;
-  vm.runInNewContext(source || read('js', 'grist-api.js'), sandbox);
+  vm.runInNewContext(source || readApi(), sandbox);
   return { api: sandbox.GristBI.api, warnings, errors };
 }
 
@@ -304,7 +304,7 @@ const FAULTS = [
 ];
 
 // Le câblage lu dans les sources.
-function wiring(api = read('js', 'grist-api.js')) {
+function wiring(api = readApi()) {
   const body = (name) => {
     const start = api.indexOf(`async function ${name}(`);
     assert.ok(start > 0, `${name} existe`);
@@ -332,7 +332,7 @@ function wiring(api = read('js', 'grist-api.js')) {
 }
 
 (async () => {
-  const real = read('js', 'grist-api.js');
+  const real = readApi();
   let n = 0;
   for (const [name, fn] of Object.entries(SCENARIOS)) {
     await fn(real);

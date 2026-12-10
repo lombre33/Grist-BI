@@ -20,7 +20,7 @@
 'use strict';
 const assert = require('assert');
 const vm = require('vm');
-const { read, plain } = require('./lib/helpers.js');
+const { read, readApi, plain } = require('./lib/helpers.js');
 const P = require('../js/internal-pages.js');
 
 const CONFIG = 'BI_Dashboard_Config';
@@ -374,7 +374,7 @@ const antoine = () => world([
       vm.runInNewContext(read('dev-tests', 'grist-stub.js'), sandbox);
       sandbox.GristBI = { data, i18n, state: { DEFAULT_PAGE_ID: 'page_default' }, configNames: require('../js/config-names.js') };
       if (withPlan) vm.runInNewContext(read('js', 'internal-pages.js'), sandbox);
-      vm.runInNewContext(read('js', 'grist-api.js'), sandbox);
+      vm.runInNewContext(readApi(), sandbox);
       return { sandbox, api: sandbox.GristBI.api, warnings };
     }
     const fetch = async (sb, t) => plain(await sb.grist.docApi.fetchTable(t));
@@ -462,7 +462,7 @@ const antoine = () => world([
       const b = html.indexOf(`<script src="${prefix}js/grist-api.js">`);
       assert.ok(a > 0 && b > a, `${file} : js/internal-pages.js se charge avant js/grist-api.js`);
     }
-    const api = read('js', 'grist-api.js');
+    const api = readApi();
     assert.strictEqual((api.match(/organizeInternalPages\(\);/g) || []).length, 3, 'trois appels : création de Config, démarrage (Comments), création de la sonde');
     assert.ok(/AddTable', USER_PROBE_TABLE[\s\S]{0,900}organizeInternalPages\(\);/.test(api), 'après la création de la sonde');
     assert.ok(/async function loadOrCreateComments[\s\S]{0,700}organizeInternalPages\(\);/.test(api), 'au démarrage, via loadOrCreateComments');
