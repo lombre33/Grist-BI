@@ -639,7 +639,7 @@ body[data-mode="edit"] .bar-btn-mode .icon-mode-done { display: inline-block; }
    le filet (`--stripe`), la police des titres, le bouton plein (`--fill`) et les arrondis (`--radius-lg`, `--radius-btn`). La feuille du kit est liée APRÈS celle-ci (index.html) : le préfixe `:root` donne
    à ces règles la spécificité qu'il faut pour passer devant sans toucher au sous-module. Sans ambiance, chaque `var()` retombe sur la valeur du kit : rien ne change. */
 :root .pp-modal-box { border-radius: var(--radius-lg, 8px); background-image: var(--stripe, none); background-size: 100% var(--stripe-h, 0px); background-repeat: no-repeat; }
-:root .pp-modal-header h3 { font-family: var(--font-head, var(--font-ui)); font-weight: var(--fw-head, 700); letter-spacing: var(--ls-head, normal); text-transform: var(--tt-head, none); }
+:root .pp-modal-header h2 { font-family: var(--font-head, var(--font-ui)); font-weight: var(--fw-head, 700); letter-spacing: var(--ls-head, normal); text-transform: var(--tt-head, none); }
 :root .pp-modal-actions button { border-radius: var(--radius-btn, var(--radius-sm)); }
 :root .pp-modal-actions button.pp-modal-primary { background: var(--fill) border-box; border-color: var(--fill-line, var(--accent-solid)); }
 :root .pp-modal-actions button.pp-modal-primary:hover { background: var(--fill-hover) border-box; border-color: var(--fill-line, var(--accent-solid-hover)); }
