@@ -233,7 +233,7 @@ const MUTANTS = [
   ['le numéro de ligne proposé comme colonne', 'const HIDDEN_NAME = /^(id|manualSort|gristHelper_.*)$/;', 'const HIDDEN_NAME = /^$/;'],
   ['une Référence proposée comme colonne', 'const HIDDEN_TYPES = /^(Ref:|RefList:|Attachments$)/;', 'const HIDDEN_TYPES = /^(RefList:|Attachments$)/;'],
   ['un alias nu même quand deux routes mènent à la table', 'const alone = (typeof siblingsOf === \'function\' ? siblingsOf(step.target) : 1) <= 1;', 'const alone = true;'],
-  ['la jointure déjà posée ignorée (alias renommé)', "return (joins || []).find((j) => j.table === step.target && j.primaryColumn === primary && j.secondaryColumn === 'id') || null;", 'return null;'],
+  ['la jointure déjà posée ignorée (alias renommé)', "return (joins || []).find((j) => !isChildrenJoin(j) && j.table === step.target && j.primaryColumn === primary && j.secondaryColumn === 'id') || null;", 'return null;'],
   ['le 2e saut qui ne part pas du 1er', "const primaryColumn = fromAlias ? `${fromAlias}.${step.column}` : step.column;\n      const alone", "const primaryColumn = step.column;\n      const alone"],
   ['une jointure retirée sans ses dépendantes', 'if (j.primaryColumn.indexOf(`${a}.`) === 0) { gone.add(j.alias); grew = true; break; }', 'break;'],
   ['un début de nom pris pour un alias', 'column.indexOf(`${a}.`) === 0', 'column.indexOf(a) === 0'],
@@ -406,7 +406,7 @@ console.log(`OK table-graph — ${seen} versions fautives vues par les vérifica
     ok(/if \(use\.tiles \|\| use\.filters \|\| use\.bookmarks\) \{\s*joinsNoteEl\.textContent = t\('joins\.inUse'/.test(session), 'une jointure encore lue par des tuiles, des filtres ou des vues est refusée, avec ce qui la lit');
     ok(/store\.setJoins\(removal\.joins\);\s*applyBlend\(currentBlend\);/.test(session), 'sinon : la liste change, les lignes sont refaites');
     ok(/const key = JSON\.stringify\(joins\) \+ '\|' \+ GristBI\.i18n\.getLang\(\);\s*if \(key === joinsShownKey\) return;/.test(session), 'la liste n\'est redessinée que si elle change');
-    ok(/escapeHtml\(j\.alias\)/.test(session) && /escapeHtml\(t\('joins\.via'/.test(session), 'alias et colonne écrits échappés');
+    ok(/escapeHtml\(j\.alias\)/.test(session) && /escapeHtml\(j\.kind === 'children' \? t\('joins\.viaChildren'[^)]*\) : t\('joins\.via', \{ column: j\.primaryColumn \}\)\)/.test(session), 'alias et colonne écrits échappés');
     ['joins.title', 'joins.via', 'joins.remove.aria', 'joins.remove.title', 'joins.inUse', 'joins.full'].forEach((k) => {
       assert.ok(i18n.STRINGS[k] && i18n.STRINGS[k].fr && i18n.STRINGS[k].en, `clé ${k} en fr et en`);
     });

@@ -1389,6 +1389,68 @@
     });
   }
 
+  // Résumer les lignes liées (chantier « colonnes de toutes les tables », lot 4a, 10/12/2026) : « pour chaque ligne de `primaryRows`, que disent les lignes
+  // de `childRows` dont la colonne `join.secondaryColumn` vise cette ligne ? ». Le résumé est calculé AVANT la jointure, une seule fois par ligne
+  // liée : chaque ligne de départ reste UNE ligne (jamais multipliée comme le ferait une jointure ordinaire sur une clé qui se répète), et la valeur qu'elle
+  // porte est déjà le total de ses lignes liées — qu'on additionne ensuite sur plusieurs lignes de départ, rien n'est compté deux fois. Chaque résumé
+  // `join.measures` = `{ fn, column }` ajoute la colonne `${alias}.${fn}(${column})` à TOUTES les lignes (même forme partout, comme `blendRows`) :
+  //   - COUNT(*) : le nombre de lignes liées ; 0 quand il n'y en a aucune ;
+  //   - SUM : la somme des nombres de la colonne ; 0 quand il n'y en a aucun (comme `SUM([])` de Grist : « 0 € de commandes ») ;
+  //   - AVERAGE, MIN, MAX : `null` quand il n'y a aucune valeur à résumer, jamais 0 (une moyenne de rien n'est pas 0) ;
+  //   - MIN/MAX lisent aussi des dates ISO `AAAA-MM-JJ` (les colonnes de dates sont déjà lues comme telles, voir `tableToRows`).
+  // Une cellule vide, du texte, un booléen, une liste ou un nombre non fini n'est JAMAIS un nombre : il ne compte ni dans la somme, ni dans la moyenne
+  // (qui divise par le nombre de valeurs LUES, pas de lignes), mais la ligne compte pour COUNT(*). La clé se compare comme une chaîne (`sameValue`) : la
+  // Référence d'un côté et le numéro de ligne de l'autre peuvent ne pas avoir le même type. Une ligne liée dont la clé est vide ou ne vise aucune ligne de
+  // départ ne compte pour personne.
+  function aggregateChildren(primaryRows, childRows, join) {
+    const measures = Array.isArray(join && join.measures) ? join.measures : [];
+    const keyColumn = join && join.secondaryColumn;
+    const perKey = new Map();
+    (childRows || []).forEach((row) => {
+      const raw = row ? row[keyColumn] : undefined;
+      if (raw === null || raw === undefined || raw === '') return;
+      const key = String(raw);
+      let entry = perKey.get(key);
+      if (!entry) { entry = { count: 0, cells: new Array(measures.length).fill(null) }; perKey.set(key, entry); }
+      entry.count += 1;
+      for (let i = 0; i < measures.length; i++) {
+        const fn = measures[i].fn;
+        if (fn === 'COUNT') continue;
+        const v = row[measures[i].column];
+        const isNumber = typeof v === 'number' && Number.isFinite(v);
+        const isDate = !isNumber && (fn === 'MIN' || fn === 'MAX') && parseDateValue(v) !== null;
+        if (!isNumber && !isDate) continue;
+        const cell = entry.cells[i] || (entry.cells[i] = { n: 0, sum: 0, min: null, max: null, dmin: null, dmax: null });
+        if (isNumber) {
+          cell.n += 1;
+          cell.sum += v;
+          if (cell.min === null || v < cell.min) cell.min = v;
+          if (cell.max === null || v > cell.max) cell.max = v;
+        } else {
+          if (cell.dmin === null || v < cell.dmin) cell.dmin = v;
+          if (cell.dmax === null || v > cell.dmax) cell.dmax = v;
+        }
+      }
+    });
+    const summarize = (m, entry, i) => {
+      if (m.fn === 'COUNT') return entry ? entry.count : 0;
+      const cell = entry ? entry.cells[i] : null;
+      if (m.fn === 'SUM') return cell ? cell.sum : 0;
+      if (!cell) return null;
+      if (m.fn === 'AVERAGE') return cell.n ? cell.sum / cell.n : null;
+      if (m.fn === 'MIN') return cell.min !== null ? cell.min : cell.dmin;
+      if (m.fn === 'MAX') return cell.max !== null ? cell.max : cell.dmax;
+      return null;
+    };
+    return (primaryRows || []).map((row) => {
+      const raw = row[join.primaryColumn];
+      const entry = raw === null || raw === undefined || raw === '' ? null : perKey.get(String(raw)) || null;
+      const merged = Object.assign({}, row);
+      measures.forEach((m, i) => { merged[`${join.alias}.${m.fn}(${m.column})`] = summarize(m, entry, i); });
+      return merged;
+    });
+  }
+
   // Plusieurs jointures de suite (js/table-graph.js) : `joins` = `[{ alias, table, primaryColumn, secondaryColumn }]` dans l'ordre où elles se
   // jouent, `tableRows` = `{ [table]: lignes }` (une table illisible est absente ou `null`), `columnsByTable` = `{ [table]: [colonnes] }` pour une
   // table sans ligne. Chaque jointure part des lignes DÉJÀ jointes : le 2e saut d'une route (`Clients.Pays -> Pays`) lit la colonne que le 1er a
@@ -1403,6 +1465,16 @@
       const first = rows[0];
       const missingKey = first && !Object.prototype.hasOwnProperty.call(first, join.primaryColumn);
       if (!Array.isArray(secondary) || missingKey) { failed.push(join.alias); return; }
+      if (join.kind === 'children') {
+        // Un résumé lit des colonnes précises de l'autre table : si l'une a disparu (renommée, supprimée) toutes les lignes se croiraient SANS ligne liée
+        // (« 0 commande » pour tout le monde) — la jointure est sautée et dite, jamais un total faux sans erreur.
+        const child = secondary[0];
+        const lost = child && ([join.secondaryColumn].concat((join.measures || []).filter((m) => m.fn !== 'COUNT').map((m) => m.column)))
+          .some((column) => !Object.prototype.hasOwnProperty.call(child, column));
+        if (lost) { failed.push(join.alias); return; }
+        rows = aggregateChildren(rows, secondary, join);
+        return;
+      }
       rows = blendRows(rows, secondary, join.primaryColumn, join.secondaryColumn, join.alias, columnsByTable ? columnsByTable[join.table] : null);
     });
     return { rows, failed };
@@ -1494,7 +1566,7 @@
     plainTextOf, TEXT_TILE_MAX, DEFAULT_GOOD_PCT, DEFAULT_WARN_PCT, targetProgress, progressRows,
     sparklineValues, sparklineGeometry, TABLE_TILE_MAX_ROWS, TABLE_EXPORT_MAX_ROWS, tableColumnsOf, cellText,
     compareCells, sortRowsBy, moveInOrder, nextSortDir, tableSheet, sanitizeSheetName, buildWorkbookSheets,
-    measureExportSheet, buildWorkbookSheetsAsync, buildExportPagesAsync, blendRows, applyJoins, deriveDateHierarchyColumns,
+    measureExportSheet, buildWorkbookSheetsAsync, buildExportPagesAsync, blendRows, applyJoins, aggregateChildren, deriveDateHierarchyColumns,
     commentsForTile, isAccessRuleRefusal, AGGREGATORS
   };
   api.extend = function extend(factory) {
