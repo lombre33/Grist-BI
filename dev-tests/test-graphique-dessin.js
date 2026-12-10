@@ -18,38 +18,7 @@ const { pathToFileURL } = require('url');
 const DOSSIER = path.join(__dirname, '..', 'js', 'graphique');
 const charger = (nom) => import(pathToFileURL(path.join(DOSSIER, nom)).href);
 
-// --- Un faux ECharts : il note, il ne dessine pas ----------------------------------------------------------------------------------
-function fauxElement() {
-  return { canvases: [{ width: 640, height: 400 }, { width: 640, height: 400 }], querySelectorAll(sel) { return sel === 'canvas' ? this.canvases : []; } };
-}
-function fauxEcharts(options = {}) {
-  const journal = { inits: [], instances: [], rendus: [] };
-  const echarts = {
-    journal,
-    init(element, theme, opts) {
-      if (options.initEchoue) throw new Error('init refusé');
-      if (element.instance) throw new Error('instance déjà initialisée sur cet élément');
-      const i = {
-        element, opts, option: null, options: [], disposes: 0, clears: 0, resizes: 0, handlers: {}, largeur: (opts && opts.width) || 500, hauteur: (opts && opts.height) || 300,
-        setOption(o, sans) { if (options.setOptionEchoue) throw new Error('setOption refusé'); this.option = o; this.options.push([o, sans]); },
-        clear() { this.clears += 1; this.option = null; },
-        dispose() { this.disposes += 1; element.instance = null; },
-        on(nom, f) { this.handlers[nom] = f; },
-        off(nom) { delete this.handlers[nom]; },
-        resize() { this.resizes += 1; },
-        getWidth() { return this.largeur; },
-        getHeight() { return this.hauteur; },
-        getDataURL(o) { this.dernierGetDataURL = o; return 'data:image/png;base64,ECRAN'; },
-        renderToCanvas(o) { const toile = { width: 100, height: 100, options: o, toDataURL: (type) => `data:${type};base64,TOILE` }; journal.rendus.push(toile); return toile; },
-      };
-      element.instance = i;
-      journal.inits.push(i);
-      journal.instances.push(i);
-      return i;
-    },
-  };
-  return echarts;
-}
+const { fauxElement, fauxEcharts } = require('./lib/graphique-faux');
 
 const LIGNES = [
   { Region: 'Nord', Mois: 'Jan', Annee: 2023, Produit: 'A', Montant: 100, Date: '2023-01-15' },
@@ -322,7 +291,7 @@ const barres = (extra = {}) => ({ type: 'bar', dimension: 'Region', measure: 'Mo
   {
     const echarts = fauxEcharts();
     const g = m.creerGraphique({ echarts, langue: 'fr', theme: { texte: '#ffffff', texteDiscret: '#aaaaaa', fond: '#000000', grille: '#333333' } });
-    assert.deepStrictEqual(g.formes, ['bar', 'line', 'pie']);
+    assert.deepStrictEqual(g.formes, ['bar', 'line', 'pie', 'scatter']);
     const element = fauxElement();
     const toiles = element.canvases.slice();
     const r = g.image(barres(), source(), { largeur: 480, hauteur: 300, ratio: 3, element });
@@ -504,7 +473,7 @@ const barres = (extra = {}) => ({ type: 'bar', dimension: 'Region', measure: 'Mo
     assert.strictEqual(office(barres(), { lignes: beaucoup }).modele.categories.length, 3000);
     // Sans équivalent Office : image seule ; pas encore dessiné : dessin ; refus du plan sinon.
     for (const forme of ['treemap', 'sunburst', 'sankey', 'calendar', 'gantt', 'wordcloud', 'kpi', 'gauge', 'progress', 'pivot', 'heatmap', 'table', 'text', 'box']) assert.deepStrictEqual(office({ type: forme }), { ok: false, raison: 'image-seule' }, forme);
-    for (const forme of ['waterfall', 'funnel', 'scatter', 'radar', 'combo', 'histogram']) assert.strictEqual(office({ type: forme }).raison, 'dessin', forme);
+    for (const forme of ['waterfall', 'funnel', 'radar', 'combo', 'histogram']) assert.strictEqual(office({ type: forme }).raison, 'dessin', forme);
     assert.strictEqual(office(barres(), source([])).raison, 'vide');
     assert.strictEqual(office(barres({ dimension: 'Zzz' })).raison, 'colonne');
     assert.strictEqual(office({ v: 1, type: 'bar' }).raison, 'v1');
