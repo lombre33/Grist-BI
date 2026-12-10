@@ -476,8 +476,15 @@ const nuage = (extra = {}) => ({ type: 'scatter', dimension: 'Produit', measure:
       assert.deepStrictEqual(p.calcul.points.map((x) => [x.dimension, x.value]), agg.map((x) => [x.dimension, x.value]), `${JSON.stringify(def)} : ni trié ni retouché`);
       const voulu = data.waterfallSeries(agg);
       const lu = marches(p.calcul.points);
-      if (lu.baseBas !== null) continue; // un cumul sous zéro : voir plus bas, le dessin diffère volontairement
       assert.deepStrictEqual([lu.base, lu.hausse, lu.baisse], [voulu.base, voulu.rise, voulu.fall], JSON.stringify(def));
+      assert.strictEqual(lu.baseBas === null, voulu.below === null, `${JSON.stringify(def)} : le côté négatif n'existe que si le cumul passe sous zéro`);
+    }
+    // Un cumul qui passe sous zéro : les MÊMES séries que Grist BI, des deux côtés de zéro (depuis la correction du bug réel n°70, il n'y a plus de différence voulue).
+    for (const valeurs of [[10, -25, -5, 30], [-5, -5, 20], [0, 0, 7], [3, -3, -3, 3, 8], [1.5, 2.25, -0.75], [-10], [4, -9, 5], [-1, 1, -1, 1]]) {
+      const lu = marches(etapes(valeurs));
+      const voulu = data.waterfallSeries(etapes(valeurs));
+      assert.deepStrictEqual([lu.base, lu.hausse, lu.baisse], [voulu.base, voulu.rise, voulu.fall], JSON.stringify(valeurs));
+      assert.deepStrictEqual(lu.baseBas === null ? null : [lu.baseBas, lu.hausseBas, lu.baisseBas], voulu.below && [voulu.below.base, voulu.below.rise, voulu.below.fall], `${JSON.stringify(valeurs)} : côté négatif`);
     }
     // À la main : +100, -30, -20, +5 (cumul 100, 70, 50, 55).
     const a = marches(etapes([100, -30, -20, 5]));
@@ -607,21 +614,16 @@ const nuage = (extra = {}) => ({ type: 'scatter', dimension: 'Produit', measure:
         const lignes = lignesDe(valeurs);
         const attendu = data.histogramBins(lignes, lignes, 'Prix', demande);
         const lu = calculerHistogramme({ measure: 'Prix', bins: demande }, lignes);
-        // Mêmes classes, au bruit de flottant près sur la dernière borne (le module l'étend au maximum des données : voir serie-histogramme.js).
-        const proche = (a, b) => a === b || Math.abs(a - b) <= 1e-12 * Math.max(1, Math.abs(a), Math.abs(b));
+        // Mêmes classes, au bit près : depuis la correction du bug réel n°71, Grist BI étend lui aussi la dernière classe au maximum des données.
         assert.strictEqual(lu.classes.length, attendu.bins.length, `${nom} bins=${String(demande)} : le nombre de classes`);
-        lu.classes.forEach((c, i) => {
-          const b = attendu.bins[i];
-          assert.ok(proche(c.lo, b.lo) && proche(c.hi, b.hi) && c.count === b.count && c.last === b.last, `${nom} bins=${String(demande)} classe ${i} : ${JSON.stringify(c)} contre ${JSON.stringify(b)}`);
-          if (i > 0 && i < lu.classes.length - 1) assert.deepStrictEqual(c, b, `${nom} classe ${i} : les classes du milieu sont exactement celles de Grist BI`);
-        });
+        lu.classes.forEach((c, i) => assert.deepStrictEqual(c, attendu.bins[i], `${nom} bins=${String(demande)} classe ${i}`));
         assert.deepStrictEqual([lu.pas, lu.total, lu.ignorees], [attendu.step, attendu.total, attendu.ignored], `${nom} bins=${String(demande)} : pas, total, ignorées`);
         compares += 1;
         // Les lignes d'une classe sont celles que son filtre de plage retient, et leur nombre est son compte.
         lu.classes.forEach((classe, i) => {
           const filtre = data.histogramFilter(classe);
-          // (Le filtre de plage de Grist BI laisse passer un booléen que son histogramme ignore : les lignes du module suivent les comptes, un booléen n'est jamais dans une classe.)
-          const voulues = lignes.map((l, r) => (nombreDeCellule(l.Prix) !== null && data.matchesFilter(l.Prix, filtre) ? r : -1)).filter((r) => r >= 0);
+          // (Depuis le bug réel n°71, le filtre de plage de Grist BI ne laisse plus passer un booléen non plus : on compare au filtre seul, sans garde.)
+          const voulues = lignes.map((l, r) => (data.matchesFilter(l.Prix, filtre) ? r : -1)).filter((r) => r >= 0);
           assert.deepStrictEqual(rangsDeLaClasse(lignes, 'Prix', classe), voulues, `${nom} classe ${i} : mêmes lignes que le filtre de plage`);
           assert.strictEqual(voulues.length, classe.count, `${nom} classe ${i} : compte = lignes`);
         });

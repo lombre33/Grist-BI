@@ -138,6 +138,9 @@
     'comments.noReport': { fr: "Le commentaire est écrit, mais ce rapport n'est pas encore enregistré dans le document : il n'est rattaché à aucun rapport. Faites une modification (le tableau de bord s'enregistre tout seul) pour que les prochains le soient.", en: "The comment is written, but this report isn't saved in the document yet, so it isn't attached to any report. Make a change (the dashboard saves itself) so that the next ones are." },
     'comments.tag.title': { fr: 'Taguer une personne', en: 'Tag a person' },
     'comments.tag.noAddress': { fr: "Cette personne n'a pas d'adresse connue : elle ne peut pas être taguée, rien n'a été écrit.", en: "This person has no known address, so they can't be tagged. Nothing was written." },
+    'comments.tag.chooseAnother': { fr: 'Choisir une autre personne', en: 'Choose another person' },
+    'comments.tag.failed': { fr: 'Le choix d’une personne n’a pas abouti : {nom.gfs} n’a pas répondu. Le « @ » reste du texte.', en: 'Choosing a person did not work: {nom.gfs} did not answer. The “@” stays as text.' },
+    'comments.tag.refused': { fr: 'Le choix d’une personne n’est pas disponible ici : {nom.gfs} ne le permet pas à cette app. Le « @ » reste du texte ; vous pouvez écrire le nom à la main.', en: 'Choosing a person is not available here: {nom.gfs} does not allow it for this app. The “@” stays as text; you can type the name by hand.' },
     'comments.addFailed': { fr: "Échec de l'ajout du commentaire — voir la console (F12).", en: 'Failed to add the comment — see the console (F12).' },
 
     // --- Import de la mise en page d'un fichier Power BI (.pbix/.pbit) ---
@@ -305,11 +308,12 @@
     // --- Connexion / statut (js/main.js:bootstrap) ---
     'status.connecting': { fr: 'Connexion…', en: 'Connecting…' },
     'status.noTables': {
-      fr: 'Aucune table dans ce document — choisissez-en une via le sélecteur en haut à gauche, ou créez-en une dans Grist.',
-      en: 'No table in this document — pick one from the selector at the top left, or create one in Grist.'
+      fr: 'Aucune table dans ce document — importez un fichier avec le bouton ci-dessous, ou créez une table dans Grist puis choisissez-la via le sélecteur en haut à gauche.',
+      en: 'No table in this document — import a file with the button below, or create a table in Grist and pick it from the selector at the top left.'
     },
     'status.connectionFailed': { fr: 'Échec de la connexion aux données — voir la console (F12).', en: 'Failed to connect to the data — see the console (F12).' },
     'status.retry': { fr: 'Réessayer', en: 'Retry' },
+    'status.importFile': { fr: 'Importer un fichier…', en: 'Import a file…' },
     // Libellés COURTS de la pastille « Données » (la phrase complète va dans l'état vide, ci-dessous).
     'status.noTables.short': { fr: 'Aucune table', en: 'No table' },
     'status.failed.short': { fr: 'Connexion impossible', en: 'Connection failed' },
@@ -376,12 +380,18 @@
     // --- Extensions de GFS (js/extensions.js, consigne 019) : une fonction d'extension est grisée, jamais masquée ---
     'ext.name.nuage-de-mots': { fr: 'Nuage de mots', en: 'Word cloud' },
     'ext.name.mots-cles-pdf': { fr: 'Mots-clés des PDF', en: 'PDF keywords' },
+    'ext.add': { fr: 'Ajouter l’extension', en: 'Add the extension' },
     'ext.pending.hosted': { fr: 'Pas encore : extension « {extension} » à ajouter', en: 'Not yet: add the “{extension}” extension' },
     'ext.pending.standalone': { fr: 'Pas encore : disponible dans {nom.suite}', en: 'Not yet: available in {nom.suite}' },
     'ext.standalone.title': { fr: 'Cette fonction demande {nom.suite}', en: 'This feature needs {nom.suite}' },
     'ext.standalone.body': {
       fr: '« {feature} » fait partie de l’extension « {extension} », disponible quand Grist BI tourne dans {nom.suite}. Pour l’ajouter sans rien perdre : dans le panneau de droite de Grist, remplacez l’adresse du widget par celle de {nom.suite}. Ne passez pas par la galerie des widgets : elle effacerait les réglages de cette vue. Vos rapports et vos réglages restent tels quels, et vous pourrez revenir à l’adresse de Grist BI à tout moment.',
       en: '“{feature}” is part of the “{extension}” extension, available when Grist BI runs inside {nom.suite}. To add it without losing anything: in Grist’s right panel, replace the widget’s address with the {nom.suite} address. Do not use the widget gallery: it would erase this view’s settings. Your reports and settings stay as they are, and you can switch back to the Grist BI address at any time.'
+    },
+    'ext.install.failed.title': { fr: 'L’extension n’a pas pu être ajoutée', en: 'The extension could not be added' },
+    'ext.install.failed.body': {
+      fr: '{nom.gfs} n’a pas ouvert l’ajout de l’extension « {extension} ». Ouvrez « Apps et extensions » dans {nom.gfs}, choisissez l’extension et ajoutez-la, puis revenez ici : la tuile se dessinera toute seule.',
+      en: '{nom.gfs} did not open the “{extension}” extension. Open “Apps and extensions” in {nom.gfs}, pick the extension and add it, then come back here: the tile will draw itself.'
     },
     'dialog.error.title': { fr: 'Une erreur est survenue', en: 'Something went wrong' },
     'pages.new.title': { fr: 'Nouvel onglet', en: 'New tab' },

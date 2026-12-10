@@ -103,6 +103,10 @@
       while (i < n - 1 && v >= edges[i + 1]) i++;
       counts[i]++;
     });
+    // Le maximum des données porte un bruit de flottant (0,0001 + 39 x 0,00002 = 0,0008800000000000001) : la dernière borne
+    // ARRONDIE peut le laisser 1e-19 au-delà. La dernière classe l'englobe (son libellé ne change pas) : sinon elle compterait
+    // une ligne que son filtre `range` ne retient pas (cliquer la classe filtrait une ligne de moins que son compte, bug réel n°71).
+    if (max > edges[n]) edges[n] = max;
     return {
       bins: counts.map((count, i) => ({ lo: edges[i], hi: edges[i + 1], count, last: i === n - 1 })),
       step,

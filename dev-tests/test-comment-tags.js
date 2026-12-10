@@ -158,10 +158,17 @@ function checkWiring(dlg, idx, harness) {
   ok('le « @ » doit être en début de mot', /GristBI\.commentTags\.atWordStart\(commentTextInput\.value, atIndex\)/.test(dlg));
   ok('choosePerson reçoit le titre traduit', /choosePerson\(\{ titre: t\('comments\.tag\.title'\) \}\)/.test(dlg));
   ok('un seul choix à la fois', /if \(personPickInFlight \|\| !canTagPeople\(\)\) return;/.test(dlg) && /finally \{\s*personPickInFlight = false;/.test(dlg));
-  ok('une fenêtre refermée pendant le choix n\'écrit rien', /if \(commentsModalTileId !== tileId\) return;/.test(dlg));
+  ok('une fenêtre refermée pendant le choix n\'écrit rien', /const stillHere = \(\) => commentsModalTileId === tileId;/.test(dlg) && /if \(!stillHere\(\)\) return;\s*const tag = /.test(dlg));
   ok('la réponse passe par `commentTags.format`', /GristBI\.commentTags\.format\(person\)/.test(dlg));
-  ok('une personne sans adresse est DITE', /why === 'address'\) showNotice\(t\('comments\.tag\.noAddress'\)\)/.test(dlg));
-  ok('rien n\'est écrit quand il n\'y a pas de tag', /if \(!tag\.ok\) \{[^}]*return;/.test(dlg));
+  // Jamais d'impasse (règle 17 du guide des apps de GFS, consigne 039) : une personne sans adresse est DITE avec « Choisir une autre personne » (un second
+  // `choosePerson`), un échec du choix est DIT (un refus : une phrase ; autre échec : « Réessayer »), rien de tout cela seulement dans la console.
+  ok('une personne sans adresse est DITE, avec « Choisir une autre personne »', /why === 'address'\) again = await ask\(t\('comments\.tag\.noAddress'\), t\('comments\.tag\.chooseAnother'\)\)/.test(dlg));
+  ok('le bouton « Choisir une autre personne » relance un second choix (boucle)', /while \(again && stillHere\(\)\) \{\s*again = false;/.test(dlg));
+  ok('la question est une fenêtre à deux boutons (valider = l\'autre geste, Fermer)', /GristBI\.dialogs\.confirm\(\{ title: t\('comments\.tag\.title'\), message, confirmLabel, cancelLabel: t\('dialog\.close'\) \}\)/.test(dlg));
+  ok('un refus du kit (GFS_REFUSE / GFS_INCONNU) est DIT', /e\.code === 'GFS_REFUSE' \|\| e\.code === 'GFS_INCONNU'\)\) await GristBI\.dialogs\.notice\(\{ title: t\('comments\.tag\.title'\), message: t\('comments\.tag\.refused'\) \}\)/.test(dlg));
+  ok('un autre échec est DIT, avec « Réessayer »', /else again = await ask\(t\('comments\.tag\.failed'\), t\('status\.retry'\)\)/.test(dlg));
+  ok('rien n\'est écrit quand il n\'y a pas de tag', /if \(!tag\.ok\) \{[^}]*continue;/.test(dlg));
+  ok('l\'annulation de la personne ne dit rien et ne boucle pas', !/why === 'person'/.test(dlg));
   ok('le tag est posé par `insertTag`', /GristBI\.commentTags\.insertTag\(commentTextInput\.value, atIndex, tag\.text, commentTextInput\.selectionStart\)/.test(dlg));
   ok('un refus du kit laisse le « @ » (avertissement, pas d\'erreur)', /catch \(e\) \{\s*console\.warn\(/.test(dlg));
   ok('aucune lecture de l\'annuaire ni liste gardée', !/directory|annuaire|listPeople|people\s*=\s*\[/.test(dlg.replace(/\/\/.*$/gm, '')));
@@ -170,7 +177,7 @@ function checkWiring(dlg, idx, harness) {
 fail('câblage', checkWiring(dialogs, indexHtml, harnessHtml));
 {
   const strings = i18n.STRINGS || null;
-  ['comments.tag.title', 'comments.tag.noAddress'].forEach((key) => {
+  ['comments.tag.title', 'comments.tag.noAddress', 'comments.tag.chooseAnother', 'comments.tag.failed', 'comments.tag.refused'].forEach((key) => {
     ['fr', 'en'].forEach((lang) => {
       i18n.setLang(lang);
       const text = i18n.t(key);
@@ -233,8 +240,13 @@ const wiringFaults = {
   'un kit sans choosePerson plante au lieu de laisser le « @ »': mutate(dialogs, " && typeof S.gfsLink.choosePerson === 'function'", ''),
   'plusieurs choix à la fois': mutate(dialogs, 'if (personPickInFlight || !canTagPeople()) return;', 'if (!canTagPeople()) return;'),
   'le choix reste « en cours » après une erreur': mutate(dialogs, '      personPickInFlight = false;\n', ''),
-  'la fenêtre refermée reçoit quand même le tag': mutate(dialogs, 'if (commentsModalTileId !== tileId) return; // la fenêtre', '// la fenêtre'),
-  'une personne sans adresse n\'est pas dite': mutate(dialogs, "if (tag.why === 'address') showNotice(t('comments.tag.noAddress'));", ''),
+  'la fenêtre refermée reçoit quand même le tag': mutate(dialogs, 'if (!stillHere()) return;\n        const tag', 'const tag'),
+  'une personne sans adresse n\'est pas dite': mutate(dialogs, "if (tag.why === 'address') again = await ask(t('comments.tag.noAddress'), t('comments.tag.chooseAnother'));", ''),
+  'une personne sans adresse : plus de « Choisir une autre personne »': mutate(dialogs, "if (tag.why === 'address') again = await ask(t('comments.tag.noAddress'), t('comments.tag.chooseAnother'));", "if (tag.why === 'address') await ask(t('comments.tag.noAddress'), t('dialog.close'));"),
+  'le second choix n\'est pas relancé': mutate(dialogs, 'while (again && stillHere()) {', 'while (false) {'),
+  'un échec du choix reste dans la console': mutate(dialogs, "else again = await ask(t('comments.tag.failed'), t('status.retry'));", ''),
+  'un refus du kit reste dans la console': mutate(dialogs, "await GristBI.dialogs.notice({ title: t('comments.tag.title'), message: t('comments.tag.refused') });", ';'),
+  'le « Réessayer » n\'offre plus d\'essai': mutate(dialogs, "else again = await ask(t('comments.tag.failed'), t('status.retry'));", "else await ask(t('comments.tag.failed'), t('status.retry'));"),
   'un tag sans adresse est écrit': mutate(dialogs, 'if (!tag.ok) {', 'if (false) {'),
   'le titre n\'est pas passé': mutate(dialogs, "choosePerson({ titre: t('comments.tag.title') })", 'choosePerson({})'),
   'le tag est écrit sans passer par `format`': mutate(dialogs, 'GristBI.commentTags.format(person)', '{ ok: true, text: String(person && person.nom) }'),

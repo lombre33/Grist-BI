@@ -14,7 +14,7 @@
     csvImportConfirmEl, csvImportConfirmNoBtn, csvImportConfirmTextEl, csvImportConfirmYesBtn, csvImportCreateBtn,
     csvImportFileInput, csvImportPreviewEl, csvImportStatusEl, csvImportTableNameInput, detailCloseBtn, detailModal,
     detailModalEmptyEl, detailModalTableWrapEl, detailModalTitleEl, detailModalTruncatedEl, genTileId,
-    openPbixImportBtn, pbixImportCloseBtn, pbixImportCreateBtn, pbixImportFileInput, pbixImportModal,
+    importFileConnectBtn, openPbixImportBtn, pbixImportCloseBtn, pbixImportCreateBtn, pbixImportFileInput, pbixImportModal,
     pbixImportResultsEl, pbixImportStatusEl, settingsBtn, settingsCloseBtn, settingsModal, showError, showNotice,
     store
   } = parts;
@@ -25,7 +25,7 @@
     'refreshTablePicker', 'reloadWorkingTable', 'switchTable', 'commentReportId'
   );
   Object.assign(parts, {
-    currentReportAuthorLabel, openCommentsModal, openDetailModal, renderCommentsModal, renderDetailModal
+    currentReportAuthorLabel, openCommentsModal, openDetailModal, openFileImport, renderCommentsModal, renderDetailModal
   });
 
   S.currentTableId = null;
@@ -125,7 +125,10 @@
   // Taguer une personne (consigne GFS 031, point 3) : un « @ » tapé en début de mot ouvre le choix d'une personne de GFS (`GfsLink.choosePerson`, du kit) et se
   // remplace par `@[Nom](adresse)`. Hors de GFS, ou avec un kit d'avant la 0.32.0 qui ne sait pas `choosePerson`, le « @ » reste du texte : rien ne s'ouvre, rien ne se perd.
   // Le kit rend la MÊME promesse à deux appels identiques pendant un choix : sans `personPickInFlight`, deux « @ » tapés vite poseraient deux fois la même personne.
-  // Annulé, refusé ou sans adresse : le « @ » reste du texte ; une personne sans adresse est DITE (jamais un tag sans adresse). Un seul choix à la fois.
+  // Jamais d'impasse (règle 17 du guide des apps de GFS, consigne 039) : une personne sans adresse est DITE avec le bouton « Choisir une autre personne » (un second
+  // `choosePerson`, jamais un tag sans adresse) ; un échec du choix est DIT à la personne (refus : une phrase, aucun autre essai n'y changerait rien ; autre échec :
+  // « Réessayer »), plus seulement écrit dans la console. Annulé par la personne : le « @ » reste du texte, sans rien dire. Un seul choix à la fois, d'un bout à l'autre
+  // (`personPickInFlight` reste levé pendant les fenêtres de question, pour qu'un « @ » tapé entre-temps n'ouvre pas un second choix).
   let personPickInFlight = false;
   function canTagPeople() {
     return !!(S.gfsLink && S.gfsLink.hosted && typeof S.gfsLink.choosePerson === 'function');
@@ -134,19 +137,32 @@
     if (personPickInFlight || !canTagPeople()) return;
     personPickInFlight = true;
     const tileId = commentsModalTileId;
+    const stillHere = () => commentsModalTileId === tileId; // la fenêtre a été refermée (ou changée de tuile) pendant le choix
+    const ask = (message, confirmLabel) => GristBI.dialogs.confirm({ title: t('comments.tag.title'), message, confirmLabel, cancelLabel: t('dialog.close') });
     try {
-      const person = await S.gfsLink.choosePerson({ titre: t('comments.tag.title') });
-      if (commentsModalTileId !== tileId) return; // la fenêtre a été refermée (ou changée de tuile) pendant le choix
-      const tag = GristBI.commentTags.format(person);
-      if (!tag.ok) {
-        if (tag.why === 'address') showNotice(t('comments.tag.noAddress'));
-        return;
+      let again = true;
+      while (again && stillHere()) {
+        again = false;
+        let person;
+        try {
+          person = await S.gfsLink.choosePerson({ titre: t('comments.tag.title') });
+        } catch (e) {
+          console.warn('[GristBI] choix d\'une personne à taguer impossible', e);
+          if (!stillHere()) return;
+          if (e && (e.code === 'GFS_REFUSE' || e.code === 'GFS_INCONNU')) await GristBI.dialogs.notice({ title: t('comments.tag.title'), message: t('comments.tag.refused') });
+          else again = await ask(t('comments.tag.failed'), t('status.retry'));
+          continue;
+        }
+        if (!stillHere()) return;
+        const tag = GristBI.commentTags.format(person);
+        if (!tag.ok) {
+          if (tag.why === 'address') again = await ask(t('comments.tag.noAddress'), t('comments.tag.chooseAnother'));
+          continue;
+        }
+        const next = GristBI.commentTags.insertTag(commentTextInput.value, atIndex, tag.text, commentTextInput.selectionStart);
+        commentTextInput.value = next.text;
+        commentTextInput.setSelectionRange(next.caret, next.caret);
       }
-      const next = GristBI.commentTags.insertTag(commentTextInput.value, atIndex, tag.text, commentTextInput.selectionStart);
-      commentTextInput.value = next.text;
-      commentTextInput.setSelectionRange(next.caret, next.caret);
-    } catch (e) {
-      console.warn('[GristBI] choix d\'une personne à taguer impossible', e);
     } finally {
       personPickInFlight = false;
       if (commentsModalTileId === tileId) commentTextInput.focus();
@@ -438,23 +454,28 @@
     });
   }
 
+  // Ouvre la fenêtre d'import (menu Données, bouton de l'état « aucune table », bouton de la fenêtre d'un modèle refusé : règle 17 du guide des apps de GFS,
+  // consigne 039) : mise en page d'un fichier Power BI et, surtout, le CSV qui crée une table APRÈS la confirmation de la personne (CLAUDE.md §8).
+  function openFileImport() {
+    if (!pbixImportModal) return;
+    pbixImportSuggestions = [];
+    pbixImportResultsEl.innerHTML = '';
+    pbixImportStatusEl.textContent = '';
+    pbixImportCreateBtn.hidden = true;
+    pbixImportFileInput.value = '';
+    csvImportParsed = null;
+    csvImportPendingTableName = null;
+    csvImportStatusEl.textContent = '';
+    csvImportPreviewEl.hidden = true;
+    csvImportConfirmEl.hidden = true;
+    csvImportFileInput.value = '';
+    pbixImportModal.hidden = false;
+  }
   if (openPbixImportBtn && pbixImportModal && pbixImportCloseBtn) {
-    openPbixImportBtn.addEventListener('click', () => {
-      pbixImportSuggestions = [];
-      pbixImportResultsEl.innerHTML = '';
-      pbixImportStatusEl.textContent = '';
-      pbixImportCreateBtn.hidden = true;
-      pbixImportFileInput.value = '';
-      csvImportParsed = null;
-      csvImportPendingTableName = null;
-      csvImportStatusEl.textContent = '';
-      csvImportPreviewEl.hidden = true;
-      csvImportConfirmEl.hidden = true;
-      csvImportFileInput.value = '';
-      pbixImportModal.hidden = false;
-    });
+    openPbixImportBtn.addEventListener('click', openFileImport);
     pbixImportCloseBtn.addEventListener('click', () => { pbixImportModal.hidden = true; });
   }
+  if (importFileConnectBtn) importFileConnectBtn.addEventListener('click', openFileImport);
 
   if (pbixImportFileInput) {
     pbixImportFileInput.addEventListener('change', () => handlePbixImportFile(pbixImportFileInput.files[0]));

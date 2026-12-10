@@ -1882,6 +1882,42 @@ const SAMPLE_TIME_SERIES = [
   assert.deepStrictEqual(fall, [0, 4, 0, 0]);
   console.log('OK data.waterfallSeries (cumul correct, hausse/baisse/zéro décomposés, ordre préservé)');
 }
+// Un cumul qui passe SOUS zéro (bug réel n°70) : ECharts empile les valeurs positives au-dessus de zéro et les
+// négatives en dessous, chacune de son côté ; une baisse sous zéro se dessinait donc AU-DESSUS (base négative +
+// baisse positive : deux piles opposées). Chaque marche est répartie des deux côtés ; tant que le cumul reste
+// positif `below` vaut null et les trois séries du dessus sont celles d'avant.
+{
+  const etapes = (valeurs) => valeurs.map((value, i) => ({ dimension: `e${i}`, value }));
+  assert.strictEqual(data.waterfallSeries(etapes([100, -30, -20, 5])).below, null, 'cumul toujours positif : aucun côté bas');
+  const a = data.waterfallSeries(etapes([10, -25, -5, 30])); // cumul 10, -15, -20, 10
+  assert.deepStrictEqual([a.base, a.rise, a.fall], [[0, 0, 0, 0], [10, 0, 0, 10], [0, 10, 0, 0]]);
+  assert.deepStrictEqual([a.below.base, a.below.rise, a.below.fall], [[0, 0, -15, 0], [0, 0, 0, -20], [0, -15, -5, 0]]);
+  // Pour chaque marche, ce qui est visible couvre exactement [cumul avant ; cumul après], des deux côtés de zéro.
+  for (const valeurs of [[10, -25, -5, 30], [-5, -5, 20], [0, 0, 7], [3, -3, -3, 3, 8], [1.5, 2.25, -0.75], [-10], [4, -9, 5]]) {
+    const r = data.waterfallSeries(etapes(valeurs));
+    let cumul = 0;
+    valeurs.forEach((v, i) => {
+      const bas = Math.min(cumul, cumul + v);
+      const haut = Math.max(cumul, cumul + v);
+      const visibleHaut = r.rise[i] + r.fall[i];
+      const visibleBas = r.below ? r.below.rise[i] + r.below.fall[i] : 0;
+      const ou = `marche ${i} de ${JSON.stringify(valeurs)}`;
+      if (visibleHaut > 0) {
+        assert.ok(Math.abs(r.base[i] - Math.max(0, bas)) < 1e-9, `${ou} : bas du côté positif`);
+        assert.ok(Math.abs(r.base[i] + visibleHaut - Math.max(0, haut)) < 1e-9, `${ou} : haut du côté positif`);
+      } else assert.ok(haut <= 1e-9, `${ou} : rien au-dessus de zéro alors que la marche y monte`);
+      if (visibleBas < 0) {
+        assert.ok(Math.abs(r.below.base[i] - Math.min(0, haut)) < 1e-9, `${ou} : haut du côté négatif`);
+        assert.ok(Math.abs(r.below.base[i] + visibleBas - Math.min(0, bas)) < 1e-9, `${ou} : bas du côté négatif`);
+      } else assert.ok(bas >= -1e-9, `${ou} : rien sous zéro alors que la marche y descend`);
+      // une hausse ne remplit jamais la série « baisse » et inversement, des deux côtés
+      if (v >= 0) assert.ok(r.fall[i] === 0 && (!r.below || r.below.fall[i] === 0), `${ou} : hausse dans la série baisse`);
+      else assert.ok(r.rise[i] === 0 && (!r.below || r.below.rise[i] === 0), `${ou} : baisse dans la série hausse`);
+      cumul += v;
+    });
+  }
+  console.log('OK data.waterfallSeries — cumul sous zéro réparti de part et d\'autre de zéro (7 jeux, intervalle exact), côté bas absent tant que le cumul reste positif');
+}
 {
   const { base, rise, fall } = data.waterfallSeries([]);
   assert.deepStrictEqual(base, []);
@@ -2740,7 +2776,7 @@ const SAMPLE_TIME_SERIES = [
       hosted: o.hosted, ready: o.ready,
       library: (id) => o.libs[id] || null,
       onExtensions: (fn) => { o.onExt = fn; },
-      install: async (id) => { o.installs.push(id); if (o.reject) throw new Error('annulé'); return []; },
+      install: async (id) => { o.installs.push(id); if (o.reject) throw (o.reject instanceof Error ? o.reject : new Error('refusé')); return []; },
       _o: o
     };
   };
@@ -2799,7 +2835,12 @@ const SAMPLE_TIME_SERIES = [
       assert.strictEqual(await ext.requestInstall('nuage-de-mots'), 'inactive');
       assert.deepStrictEqual(hosted._o.installs, ['nuage-de-mots'], 'un clic ouvre « Apps et extensions » sur la ligne de l\'extension');
       hosted._o.reject = true;
-      assert.strictEqual(await ext.requestInstall('nuage-de-mots'), 'inactive', 'installation annulée : pas d\'exception');
+      // Règle 17 du guide des apps de GFS (consigne 039) : un refus ou un échec de GFS ne reste pas muet (l'appelant le dit : `'refused'`), jamais une exception ;
+      // seule une annulation de la personne (`GFS_ANNULE`) ne se dit pas.
+      assert.strictEqual(await ext.requestInstall('nuage-de-mots'), 'refused', 'installation refusée ou en échec : pas d\'exception, mais dite à l\'appelant');
+      hosted._o.reject = Object.assign(new Error('annulé'), { code: 'GFS_ANNULE' });
+      assert.strictEqual(await ext.requestInstall('nuage-de-mots'), 'inactive', 'annulée par la personne : rien à dire');
+      hosted._o.reject = false;
 
       // l'extension est ajoutée pendant que l'app est ouverte : l'événement réveille l'abonné, la bibliothèque se charge
       hosted._o.libs['d3-cloud'] = SRC;
@@ -5008,6 +5049,32 @@ Résultats. Le risque cardiovasculaire augmente de façon continue avec le temps
             });
             assert.strictEqual(hh.bins.reduce((a, b) => a + b.count, 0), 400);
           }
+          // Bug réel n°71 : le maximum d'une colonne à décimales porte un bruit de flottant (0,0001 + 39 x 0,00002 = 0,0008800000000000001)
+          // que la dernière borne arrondie (0,00088) laissait au-delà : la classe comptait la ligne, son filtre non.
+          const bruit = Array.from({ length: 40 }, (_, i) => ({ v: 0.0001 + i * 0.00002 }));
+          assert.ok(bruit[39].v > 0.00088, 'le jeu a bien un maximum au-delà de sa borne arrondie');
+          const hb = data.histogramBins(bruit, bruit, 'v', 60);
+          hb.bins.forEach((b) => {
+            const kept = data.applyFilters(bruit, [Object.assign({ column: 'v' }, data.histogramFilter(b))]).length;
+            assert.strictEqual(kept, b.count, 'classe [' + b.lo + ' ; ' + b.hi + '] : le filtre retient autant de lignes que le compte');
+          });
+          assert.strictEqual(hb.bins[hb.bins.length - 1].hi, bruit[39].v, 'la dernière classe englobe le maximum');
+          assert.strictEqual(hb.bins.reduce((a, b) => a + b.count, 0), 40);
+          // Les bruits de flottant de plusieurs jeux décimaux : toujours autant de lignes que de compte.
+          for (const [debut, pas, n] of [[0.1, 0.1, 37], [0.0001, 0.00002, 61], [1.1, 0.7, 23], [0.07, 0.013, 90]]) {
+            const rs = Array.from({ length: n }, (_, i) => ({ v: debut + i * pas }));
+            data.histogramBins(rs, rs, 'v', 60).bins.forEach((b) => {
+              assert.strictEqual(data.applyFilters(rs, [Object.assign({ column: 'v' }, data.histogramFilter(b))]).length, b.count, `${debut} + i x ${pas} : classe [${b.lo} ; ${b.hi}]`);
+            });
+          }
+          // Un booléen n'est pas une valeur d'une plage (l'histogramme l'ignore : `ignored`), pas plus que 0 ou 1.
+          assert.strictEqual(data.matchesFilter(true, { type: 'range', min: 0, max: 5 }), false);
+          assert.strictEqual(data.matchesFilter(false, { type: 'range', min: -1, max: 1 }), false);
+          assert.strictEqual(data.matchesFilter(1, { type: 'range', min: 0, max: 5 }), true);
+          const avecBool = [{ v: true }, { v: false }, { v: 3 }, { v: 4 }];
+          const hbool = data.histogramBins(avecBool, avecBool, 'v');
+          assert.strictEqual(hbool.ignored, 2);
+          hbool.bins.forEach((b) => assert.strictEqual(data.applyFilters(avecBool, [Object.assign({ column: 'v' }, data.histogramFilter(b))]).length, b.count, 'un booléen ne passe pas le filtre d\'une classe'));
           // matchesFilter : cellule vide jamais prise pour 0 ; borne haute exclue seulement avec maxExclusive.
           assert.strictEqual(data.matchesFilter(null, { type: 'range', min: -1, max: 1 }), false);
           assert.strictEqual(data.matchesFilter('', { type: 'range', min: -1, max: 1 }), false);

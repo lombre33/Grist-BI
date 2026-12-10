@@ -93,7 +93,12 @@
   async function requestInstall(extensionId) {
     const state = stateOf(extensionId);
     if (state !== 'inactive') return state;
-    try { await link.install(extensionId); } catch (e) { console.warn('[GristBI] installation de l\'extension refusée ou annulée', e); }
+    try { await link.install(extensionId); } catch (e) {
+      console.warn('[GristBI] installation de l\'extension refusée ou annulée', e);
+      // Règle 17 du guide des apps de GFS (consigne 039) : un clic qui n'aboutit pas ne reste pas muet. Seule une annulation de la personne ne se dit pas ;
+      // un refus ou un échec de GFS (`GFS_REFUSE`, `GFS_INCONNU`, pas de réponse…) rend `'refused'` et l'appelant le dit.
+      if (!(e && e.code === 'GFS_ANNULE')) return 'refused';
+    }
     return 'inactive';
   }
 
