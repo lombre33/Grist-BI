@@ -71,6 +71,11 @@
       en: 'Summarizes, for each row, the rows of “{table}” that point to it',
     },
     'joins.viaChildren': { fr: 'lignes liées par {column}', en: 'rows linked by {column}' },
+    'joins.pick.hintList': {
+      fr: 'Résume, pour chaque ligne, les lignes de « {table} » de sa liste',
+      en: 'Summarizes, for each row, the rows of “{table}” in its list',
+    },
+    'joins.viaList': { fr: 'lignes de la liste {column}', en: 'rows listed in {column}' },
     'joins.agg.count': { fr: 'nombre de lignes', en: 'number of rows' },
     'joins.agg.sum': { fr: '{column} (somme)', en: '{column} (sum)' },
     'joins.agg.average': { fr: '{column} (moyenne)', en: '{column} (average)' },
@@ -83,6 +88,10 @@
     'joins.pick.doneChildren': {
       fr: 'Lignes de « {tables} » résumées pour chaque ligne, toutes les lignes de la table comprises : les filtres du tableau de bord ne s\'y appliquent pas. Pour retirer le résumé : menu des données, en haut, rubrique « Tables liées ».',
       en: 'Rows of “{tables}” summarized for each row, counting every row of that table: the dashboard filters do not apply to them. To remove the summary: data menu at the top, “Linked tables”.',
+    },
+    'joins.pick.doneList': {
+      fr: 'Lignes de « {tables} » résumées pour chaque liste de la ligne, doublons comptés une fois : les filtres du tableau de bord ne s\'y appliquent pas. Pour retirer le résumé : menu des données, en haut, rubrique « Tables liées ».',
+      en: 'Rows of “{tables}” summarized for each row\'s list, a duplicate counted once: the dashboard filters do not apply to them. To remove the summary: data menu at the top, “Linked tables”.',
     },
     'joins.pick.done': {
       fr: 'Table « {tables} » reliée. Pour la délier : menu des données, en haut, rubrique « Tables liées ».',

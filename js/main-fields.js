@@ -118,11 +118,13 @@
     // Les résumés se nomment dans la langue de l'interface (« Montant (somme) »), jamais par l'identifiant technique de la colonne (`SUM(Montant)`).
     const summaries = graph.measureIndex(joins);
     virtual.forEach((v) => { if (v.aggregate) summaries.set(v.id, { alias: v.alias, fn: v.aggregate.fn, column: v.aggregate.column }); });
+    // Un résumé peut porter sur les lignes qui visent la table (lot 4a) ou sur les lignes d'une LISTE de références de la table (lot 4b) : l'infobulle le dit.
+    const listed = new Set(virtual.filter((v) => v.aggregate && v.aggregate.list).map((v) => v.id));
     return graph.groupColumns(plain, virtual, joins, S.currentTableId || '').map((o) => {
       if (typeof o !== 'object') return o;
       const named = summaries.has(o.value) ? Object.assign({}, o, { label: summaryLabel(summaries.get(o.value)) }) : o;
       if (!o.pending) return named;
-      return Object.assign({}, named, { title: t(o.aggregate ? 'joins.pick.hintChildren' : 'joins.pick.hint', { table: o.table }), kind: graph.kindOfType(typeOf.get(o.value)) });
+      return Object.assign({}, named, { title: t(o.aggregate ? (listed.has(o.value) ? 'joins.pick.hintList' : 'joins.pick.hintChildren') : 'joins.pick.hint', { table: o.table }), kind: graph.kindOfType(typeOf.get(o.value)) });
     });
   }
 
