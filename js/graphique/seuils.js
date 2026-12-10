@@ -4,6 +4,7 @@
 //  - `secteurs` : un camembert se dessine en temps QUADRATIQUE (placement des étiquettes) : 5 000 parts en 0,46 s, 20 000 en 8 s, 50 000 en 49 s ; 2 000 parts en ~0,1 s.
 //  - `points` : un nuage de points ou de bulles (un point par catégorie ; avec « aucun », un point par ligne, échantillonné au-delà de `echantillon`). Le coût est linéaire : 20 000 points en 73 ms, 50 000 en 147 ms,
 //    100 000 en 287 ms ; le plafond est celui des catégories (50 000), au-delà de quoi un nuage n'est plus lisible non plus.
+//  - `axes` : un radar (un axe par catégorie ou par colonne) : plafond de LISIBILITÉ, pas de coût (cent noms d'axe ne se lisent plus) ; la définition elle-même n'accepte que 24 colonnes d'axes.
 //  - `plafond` : le nombre de lignes de la source (1 000 000, le double du pire cas annoncé de 500 000) ; 500 000 lignes agrégées : 75 à 500 ms selon la forme.
 // Un objet exporté et modifiable : les essais le resserrent pour montrer les refus.
-export const SEUILS_VOLUME = { echantillon: 5000, categories: 50000, secteurs: 2000, points: 50000, plafond: 1000000 };
+export const SEUILS_VOLUME = { echantillon: 5000, categories: 50000, secteurs: 2000, points: 50000, axes: 100, plafond: 1000000 };

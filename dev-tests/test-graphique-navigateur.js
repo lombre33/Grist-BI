@@ -86,9 +86,13 @@ const TUILES = [
   ['histogramme des quantités en 6 classes, palette verte (entiers)', { type: 'histogram', measure: 'Quantite', bins: 6, palette: 'green' }],
   ['histogramme des écarts (négatifs), bornes compactes', { type: 'histogram', measure: 'Ecart', numberFormat: { mode: 'custom', decimals: 'auto', notation: 'compact' } }],
   ['histogramme des années (échelle d\'entiers en toutes lettres)', { type: 'histogram', measure: 'Annee' }],
+  ['radar des montants par région (un polygone)', { type: 'radar', dimension: 'Region', measure: 'Montant', aggFn: 'sum' }],
+  ['radar en colonnes, une région comparée à la moyenne du groupe', { type: 'radar', radarAxisMode: 'columns', radarAxes: ['Quantite', 'Ecart', 'Annee'], radarEntityColumn: 'Region', radarEntityValue: 'Nord', radarCompareAverage: true, title: 'Profil' }],
+  ['radar des quantités moyennes par mois, un produit seul', { type: 'radar', dimension: 'Mois', measure: 'Quantite', aggFn: 'avg', radarEntityColumn: 'Produit', radarEntityValue: 'Widget A' }],
+  ['radar des montants moyens par produit, une région comparée, palette verte', { type: 'radar', dimension: 'Produit', measure: 'Montant', aggFn: 'avg', radarEntityColumn: 'Region', radarEntityValue: 'Sud', radarCompareAverage: true, palette: 'green' }],
 ];
-// Les tuiles rejouées avec l'agrégation par DuckDB côté Grist BI : barres, séries, pile, courbe, aire, camembert, les bulles à une couleur par produit, puis les barres + courbe, les Pareto, l'entonnoir, la cascade et un histogramme (qui reste en JS côté Grist BI : un calcul à tout volume).
-const TUILES_DUCKDB = [0, 3, 4, 5, 6, 8, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21];
+// Les tuiles rejouées avec l'agrégation par DuckDB côté Grist BI : barres, séries, pile, courbe, aire, camembert, les bulles à une couleur par produit, puis les barres + courbe, les Pareto, l'entonnoir, la cascade, un histogramme (qui reste en JS côté Grist BI : un calcul à tout volume) et les quatre radars.
+const TUILES_DUCKDB = [0, 3, 4, 5, 6, 8, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 25, 26, 27, 28];
 
 // Ce que la page exécute : tout y vit (le module, ECharts, le harnais de Grist BI).
 const DANS_LA_PAGE = {};

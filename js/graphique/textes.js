@@ -1,8 +1,8 @@
 // Les quelques mots que le dessin écrit lui-même (pas ceux de l'hôte) et l'échappement du texte qui passe dans une infobulle. La langue est celle que l'hôte donne : le module ne la devine pas.
 // Une langue inconnue retombe sur le français, jamais sur une clé affichée telle quelle.
 const TEXTES = {
-  fr: { base: 'Base (cumul)', hausse: 'Hausse', baisse: 'Baisse', total: 'Total', serieVide: '(vide)', categorieVide: '-', taille: 'taille', cumul: 'Part cumulée', partPremiere: 'de la 1re étape', lignes: 'Lignes', sum: 'Somme', avg: 'Moyenne', count: 'Comptage', min: 'Min', max: 'Max' },
-  en: { base: 'Base (running total)', hausse: 'Increase', baisse: 'Decrease', total: 'Total', serieVide: '(empty)', categorieVide: '-', taille: 'size', cumul: 'Cumulative share', partPremiere: 'of the first stage', lignes: 'Rows', sum: 'Sum', avg: 'Average', count: 'Count', min: 'Min', max: 'Max' },
+  fr: { base: 'Base (cumul)', hausse: 'Hausse', baisse: 'Baisse', total: 'Total', serieVide: '(vide)', categorieVide: '-', taille: 'taille', cumul: 'Part cumulée', partPremiere: 'de la 1re étape', lignes: 'Lignes', moyenneDuGroupe: 'Moyenne du groupe', sum: 'Somme', avg: 'Moyenne', count: 'Comptage', min: 'Min', max: 'Max' },
+  en: { base: 'Base (running total)', hausse: 'Increase', baisse: 'Decrease', total: 'Total', serieVide: '(empty)', categorieVide: '-', taille: 'size', cumul: 'Cumulative share', partPremiere: 'of the first stage', lignes: 'Rows', moyenneDuGroupe: 'Group average', sum: 'Sum', avg: 'Average', count: 'Count', min: 'Min', max: 'Max' },
 };
 
 export function texte(langue, cle) {

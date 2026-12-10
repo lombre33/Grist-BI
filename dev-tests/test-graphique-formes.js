@@ -751,5 +751,348 @@ const nuage = (extra = {}) => ({ type: 'scatter', dimension: 'Produit', measure:
     console.log(`OK histogramme — ${compares} calculs comparés à js/data.js (classes, pas, total, ignorées, lignes de chaque classe), calculs à la main, valeurs sales, libellés d'échelle entière, infobulle au pluriel de la langue, comptage sans devise, refus (vide, colonne, genre), 300 000 lignes, clic avec sa plage, modèle Office`);
   }
 
+  // --- Radar -----------------------------------------------------------------------------------------------------------------------
+  {
+    const blanc = (texteLu) => texteLu.replace(/\s/g, ' ');
+    const NOTES = [
+      { id: 1, Eleve: 'Ana', Annee: 2023, Matiere: 'Maths', Note: 12, Oral: 14, Ecrit: 10, Projet: 8 },
+      { id: 2, Eleve: 'Ana', Annee: 2023, Matiere: 'Français', Note: 15, Oral: 16, Ecrit: 13, Projet: 12 },
+      { id: 3, Eleve: 'Ana', Annee: 2024, Matiere: 'Histoire', Note: 9, Oral: 11, Ecrit: 7, Projet: 12 },
+      { id: 4, Eleve: 'Bob', Annee: 2024, Matiere: 'Maths', Note: 18, Oral: 12, Ecrit: 19, Projet: 15 },
+      { id: 5, Eleve: 'Bob', Annee: 2024, Matiere: 'Français', Note: 6, Oral: 8, Ecrit: 5, Projet: 9 },
+      { id: 6, Eleve: 'Cléo', Annee: 2023, Matiere: 'Maths', Note: 10, Oral: 10, Ecrit: 11, Projet: 10 },
+      { id: 7, Eleve: 'Cléo', Annee: 2023, Matiere: 'Sport', Note: 17, Oral: 15, Ecrit: 14, Projet: 16 },
+    ];
+    const COL = [
+      { id: 'id', genre: 'number' }, { id: 'Eleve', genre: 'text' }, { id: 'Annee', genre: 'number' }, { id: 'Matiere', genre: 'text' },
+      { id: 'Note', genre: 'number' }, { id: 'Oral', genre: 'number' }, { id: 'Ecrit', genre: 'number' }, { id: 'Projet', genre: 'number' },
+    ];
+    const src = (lignes = NOTES, extra = {}) => ({ lignes, colonnes: COL, reglages: { locale: 'fr-FR', currency: 'EUR' }, ...extra });
+    const dim = (extra = {}) => ({ type: 'radar', dimension: 'Matiere', measure: 'Note', aggFn: 'avg', ...extra });
+    const cols = (extra = {}) => ({ type: 'radar', radarAxisMode: 'columns', radarAxes: ['Oral', 'Ecrit', 'Projet'], ...extra });
+    const plan = (def, s = src(), langue = 'fr') => { const p = preparer(def, s, langue); assert.strictEqual(p.ok, true, JSON.stringify(p)); return p; };
+    const option = (def, s = src(), langue = 'fr', taille = { largeur: 480, hauteur: 300 }, mesurer) => construireOption(plan(def, s, langue), { theme: THEME_CLAIR, ...taille, mesurer, animer: true });
+    const { calculerRadar, rangsDeLEntite } = await charger('serie-radar.js');
+    const { dispositionRadar, placeDuNomDAxe, nomTronque } = await charger('geometrie-radar.js');
+    const { optionRadar } = await charger('option-radar.js');
+    const { estimerTexte, mesureur } = await charger('mesure.js');
+
+    // Ce que dessine Grist BI (la branche `radar` de renderChart) pour la même tuile, à partir de js/data.js : axes, polygones (un axe que l'entité n'a pas vaut 0 chez lui), échelle commune.
+    const biRadar = (def, lignes = NOTES) => {
+      const colonnes = def.radarAxisMode === 'columns';
+      const sommet = colonnes ? (def.radarAxes || []).filter(Boolean) : null;
+      const groupe = colonnes ? null : data.groupByAggregate(lignes, def.dimension, def.measure, def.aggFn);
+      const axes = colonnes ? sommet : groupe.map((d) => String(d.dimension));
+      const valeursDuGroupe = colonnes ? sommet.map((c) => data.aggregateSingle(lignes, c, 'avg')) : groupe.map((d) => d.value);
+      const lignesEntite = def.radarEntityColumn && def.radarEntityValue ? lignes.filter((l) => data.sameValue(l[def.radarEntityColumn], def.radarEntityValue)) : null;
+      const avecEntite = !!(lignesEntite && lignesEntite.length);
+      const nomDuGroupe = colonnes ? (avecEntite ? 'Moyenne du groupe' : def.title) : def.measure;
+      let series = [{ name: nomDuGroupe, value: valeursDuGroupe }];
+      if (avecEntite) {
+        let valeursEntite;
+        if (colonnes) valeursEntite = sommet.map((c) => data.aggregateSingle(lignesEntite, c, 'avg'));
+        else {
+          const parNom = new Map(data.groupByAggregate(lignesEntite, def.dimension, def.measure, def.aggFn).map((d) => [String(d.dimension), d.value]));
+          valeursEntite = axes.map((n) => (parNom.has(n) ? parNom.get(n) : 0));
+        }
+        const entite = { name: String(def.radarEntityValue), value: valeursEntite };
+        series = def.radarCompareAverage ? [entite, series[0]] : [entite];
+      }
+      const toutes = series.reduce((a, s) => a.concat(s.value), []);
+      return { axes, series, max: Math.max(0, ...toutes), min: Math.min(0, ...toutes) };
+    };
+    const lu = (def, s = src()) => {
+      const c = plan(def, s).calcul;
+      return { axes: c.axes, series: c.series.map((x) => ({ name: x.nom, value: x.valeurs.map((v) => (v === null ? 0 : v)) })), max: c.max, min: c.min };
+    };
+
+    // --- Axes, polygones et échelle : les mêmes que ceux de Grist BI, dans les deux modes, avec et sans entité, avec et sans comparaison.
+    const entites = [
+      {},
+      { radarEntityColumn: 'Eleve', radarEntityValue: 'Ana' },
+      { radarEntityColumn: 'Eleve', radarEntityValue: 'Bob', radarCompareAverage: true },
+      { radarEntityColumn: 'Eleve', radarEntityValue: 'Cléo', radarCompareAverage: true },
+      { radarEntityColumn: 'Annee', radarEntityValue: '2024', radarCompareAverage: true },
+      { radarEntityColumn: 'Annee', radarEntityValue: '2023' },
+      { radarEntityColumn: 'Eleve', radarEntityValue: 'Zoé', radarCompareAverage: true },
+      { radarEntityColumn: 'Eleve', radarCompareAverage: true },
+      { radarEntityValue: 'Ana', radarCompareAverage: true },
+    ];
+    let compares = 0;
+    for (const agregat of ['sum', 'avg', 'count', 'min', 'max']) {
+      for (const e of entites) {
+        const d = dim({ aggFn: agregat, ...e });
+        assert.deepStrictEqual(lu(d), biRadar(d), `dimension ${agregat} ${JSON.stringify(e)}`);
+        compares += 1;
+      }
+    }
+    for (const e of entites) {
+      for (const titre of [{}, { title: 'Compétences' }]) {
+        const d = cols({ ...e, ...titre });
+        // Sans titre, le polygone du groupe s'appelle « Moyenne du groupe » (Grist BI écrit le titre automatique de la tuile, que le module ne connaît pas).
+        const attendu = biRadar({ title: 'Moyenne du groupe', ...d, ...titre });
+        const obtenu = lu(d);
+        assert.deepStrictEqual(obtenu, attendu, `colonnes ${JSON.stringify(e)} ${JSON.stringify(titre)}`);
+        compares += 1;
+      }
+    }
+    // Valeurs négatives ou nulles : l'échelle inclut toujours 0 (de part et d'autre), et un graphique de zéros garde un maximum de 1 (jamais un axe d'étendue nulle).
+    const NEG = NOTES.map((l) => ({ ...l, Note: -l.Note, Oral: -l.Oral }));
+    for (const agregat of ['sum', 'min', 'max', 'avg']) assert.deepStrictEqual(lu(dim({ aggFn: agregat }), src(NEG)), biRadar(dim({ aggFn: agregat }), NEG), `négatifs ${agregat}`);
+    assert.deepStrictEqual(lu(cols(), src(NEG)), biRadar({ title: 'Moyenne du groupe', ...cols() }, NEG), 'colonnes avec une colonne négative');
+    const cn = plan(dim({ aggFn: 'sum' }), src(NEG)).calcul;
+    assert.deepStrictEqual([cn.max, cn.min], [0, -40], 'tous négatifs : de -40 à 0');
+    const ZEROS = NOTES.map((l) => ({ ...l, Note: 0 }));
+    assert.deepStrictEqual(option(dim(), src(ZEROS)).radar.indicator.map((x) => [x.max, x.min]), [[1, 0], [1, 0], [1, 0], [1, 0]], 'des zéros : maximum 1');
+    // Les axes d'un radar « colonnes » : l'ordre choisi, les noms vides ou qui n'en sont pas écartés ; la dimension et la mesure ne servent à rien.
+    assert.deepStrictEqual(plan(cols({ radarAxes: ['Projet', '', null, 'Oral', 7, 'Ecrit'], dimension: 'Matiere', measure: 'Note', aggFn: 'sum' })).calcul.axes, ['Projet', 'Oral', 'Ecrit']);
+    // Calculs à la main : la moyenne de l'Oral (14+16+11+12+8+10+15)/7 = 86/7, celle des notes de Maths (12+18+10)/3 = 40/3 ; échelle commune de 0 au plus haut de tous les axes.
+    const c0 = plan(cols()).calcul;
+    assert.deepStrictEqual(c0.series[0].valeurs, [86 / 7, 79 / 7, 82 / 7]);
+    assert.strictEqual(c0.max, 86 / 7);
+    assert.strictEqual(c0.min, 0);
+    assert.deepStrictEqual(plan(dim({ aggFn: 'avg' })).calcul.series[0].valeurs, [40 / 3, 10.5, 9, 17]);
+    assert.deepStrictEqual(plan(dim({ aggFn: 'avg' })).calcul.axes, ['Maths', 'Français', 'Histoire', 'Sport']);
+    // L'entité Bob n'a ni Histoire ni Sport : ces axes valent `null` chez nous (jamais 0 : l'infobulle dit « – »), 0 chez Grist BI ; ses autres axes sont ceux de js/data.js.
+    const cb = plan(dim({ radarEntityColumn: 'Eleve', radarEntityValue: 'Bob' })).calcul;
+    assert.deepStrictEqual(cb.series[0].valeurs, [18, 6, null, null]);
+    assert.deepStrictEqual([cb.series[0].nom, cb.series[0].role, cb.series.length], ['Bob', 'entite', 1]);
+    // Une entité qui n'a aucune ligne : la comparaison disparaît, le groupe seul est dessiné (comme Grist BI).
+    const cz = plan(dim({ radarEntityColumn: 'Eleve', radarEntityValue: 'Zoé', radarCompareAverage: true })).calcul;
+    assert.deepStrictEqual([cz.series.length, cz.series[0].role], [1, 'groupe']);
+    // Les rangs de l'entité : les lignes dont la valeur écrite est celle choisie (2023 de la table et « 2023 » de la définition sont la même entité).
+    assert.deepStrictEqual(rangsDeLEntite({ radarEntityColumn: 'Annee', radarEntityValue: '2023' }, NOTES), [0, 1, 5, 6]);
+    assert.deepStrictEqual(rangsDeLEntite({ radarEntityColumn: 'Annee', radarEntityValue: 2023 }, NOTES), [0, 1, 5, 6]);
+    assert.deepStrictEqual(rangsDeLEntite({ radarEntityColumn: 'Annee' }, NOTES), []);
+    assert.deepStrictEqual(rangsDeLEntite({ radarEntityValue: 'Ana' }, NOTES), []);
+    // Cellules vides : une colonne sans aucune valeur a une moyenne `null` (jamais 0), la moyenne ignore les cellules vides (Grist BI les compte pour 0 et divise par toutes les lignes).
+    const VIDES = NOTES.map((l) => (l.Eleve === 'Cléo' ? { ...l, Oral: null, Projet: '' } : l));
+    const cv = plan(cols({ radarEntityColumn: 'Eleve', radarEntityValue: 'Cléo', radarCompareAverage: true }), src(VIDES)).calcul;
+    assert.deepStrictEqual(cv.series[0].valeurs, [null, 12.5, null], 'Cléo : Oral et Projet vides = null, Écrit = (11+14)/2');
+    assert.deepStrictEqual(cv.series[1].valeurs, [(14 + 16 + 11 + 12 + 8) / 5, 79 / 7, (8 + 12 + 12 + 15 + 9) / 5]);
+    assert.notStrictEqual(cv.series[1].valeurs[0], data.aggregateSingle(VIDES, 'Oral', 'avg'), 'Grist BI divise par les 7 lignes, comptant les vides pour 0');
+    assert.strictEqual(data.aggregateSingle(VIDES, 'Oral', 'avg'), 61 / 7);
+    assert.strictEqual(cv.max, Math.max(...cv.series[1].valeurs, 12.5));
+    // Un nom de catégorie vide s'écrit « - » (chaque graphique du module le fait ; Grist BI écrit « null » sur un radar).
+    const SANSNOM = NOTES.concat([{ id: 8, Eleve: 'Dan', Annee: 2024, Matiere: null, Note: 3, Oral: 1, Ecrit: 1, Projet: 1 }]);
+    assert.deepStrictEqual(plan(dim(), src(SANSNOM)).calcul.axes.slice(-1), ['-']);
+    assert.deepStrictEqual(biRadar(dim(), SANSNOM).axes.slice(-1), ['null']);
+    // Le nom du polygone du groupe : la mesure ; en « colonnes » le titre, ou « Moyenne du groupe » / « Group average » quand le titre manque ou quand une entité est comparée.
+    assert.strictEqual(plan(dim()).calcul.series[0].nom, 'Note');
+    assert.strictEqual(plan(cols({ title: 'Compétences' })).calcul.series[0].nom, 'Compétences');
+    assert.strictEqual(plan(cols(), src(), 'en').calcul.series[0].nom, 'Group average');
+    assert.strictEqual(plan(cols({ title: 'Compétences', radarEntityColumn: 'Eleve', radarEntityValue: 'Ana', radarCompareAverage: true })).calcul.series[1].nom, 'Moyenne du groupe');
+    assert.strictEqual(plan(cols({ title: 'Compétences', radarEntityColumn: 'Eleve', radarEntityValue: 'Ana', radarCompareAverage: true }), src(), 'en').calcul.series[1].nom, 'Group average');
+    assert.strictEqual(calculerRadar(dim({ measure: undefined }), NOTES, {}, 'fr').series[0].nom, 'Lignes');
+
+    // Une catégorie VIDE est un axe « - » pour le groupe comme pour l'entité : l'entité y a sa valeur (alignée par nom écrit, pas par la valeur brute), jamais un trou.
+    const AVEC_VIDE = [{ id: 1, Eleve: 'Ana', Annee: 2023, Matiere: 'Maths', Note: 12 }, { id: 2, Eleve: 'Ana', Annee: 2023, Matiere: null, Note: 5 }, { id: 3, Eleve: 'Bob', Annee: 2023, Matiere: null, Note: 9 }, { id: 4, Eleve: 'Bob', Annee: 2023, Matiere: 'Maths', Note: 8 }];
+    const vide = calculerRadar(dim({ radarEntityColumn: 'Eleve', radarEntityValue: 'Ana', radarCompareAverage: true }), AVEC_VIDE, {}, 'fr');
+    assert.deepStrictEqual(vide.axes, ['Maths', '-']);
+    assert.deepStrictEqual(vide.series.map((x) => [x.role, x.valeurs]), [['entite', [12, 5]], ['groupe', [10, 7]]]);
+
+    // --- La géométrie en pixels est celle de Grist BI (radarLayout, radarNameRoom), pour toutes les tailles et tous les nombres d'axes.
+    let geometries = 0;
+    for (const largeur of [60, 150, 224, 270, 330, 480, 640, 900]) {
+      for (const hauteur of [40, 120, 224, 300, 520]) {
+        for (const legende of [false, true]) {
+          assert.deepStrictEqual(dispositionRadar(largeur, hauteur, legende), format.radarLayout(largeur, hauteur, legende), `disposition ${largeur}x${hauteur} ${legende}`);
+          for (const nombre of [1, 2, 3, 4, 5, 6, 7, 8, 12, 24, 36, 60, 100]) { // 36 et plus : des axes presque à la verticale (sin entre 0,1 et 0,2) ne sont ni « du haut » ni « du bas »
+            for (let i = 0; i < nombre; i += 1) {
+              assert.strictEqual(placeDuNomDAxe(largeur, hauteur, legende, i, nombre), format.radarNameRoom(largeur, hauteur, legende, i, nombre), `place ${largeur}x${hauteur} ${legende} ${i}/${nombre}`);
+              geometries += 1;
+            }
+          }
+        }
+      }
+    }
+    assert.strictEqual(placeDuNomDAxe(300, 200, false, -3.7, 0), format.radarNameRoom(300, 200, false, -3.7, 0), 'index et nombre aberrants : mêmes bornes');
+    // Un nom coupé tient dans sa place (avec la mesure donnée), garde au moins un signe et se termine par « … » ; un nom qui tient reste tel quel.
+    const mesure = (t, taille) => t.length * taille * 0.5;
+    assert.strictEqual(nomTronque('Maths', 100, 12, mesure), 'Maths');
+    assert.strictEqual(nomTronque('Éducation physique et sportive', 100, 12, mesure), 'Éducation physi…');
+    assert.strictEqual(mesure('Éducation physi…', 12) <= 100 && mesure('Éducation physiq…', 12) > 100, true, 'le plus long qui tienne');
+    assert.strictEqual(nomTronque('Éducation physique', 1, 12, mesure), 'É…', 'au moins un signe, même dans une place minuscule');
+    assert.strictEqual(nomTronque('abcd', 24, 12, mesure), 'abcd', 'un nom qui occupe exactement sa place tient');
+    assert.strictEqual(nomTronque('abcde', 24, 12, mesure), 'abc…', 'un signe de plus ne tient plus (4 x 6 px)');
+    assert.strictEqual(nomTronque(null, 100, 12, mesure), '');
+
+    // --- L'option : sans légende (un polygone) le rayon est de 62 % ; avec une légende (deux polygones) légende compacte et polygone placé en pixels.
+    const seul = option(dim());
+    assert.strictEqual(seul.legend, undefined);
+    assert.strictEqual(seul.radar.radius, '62%');
+    assert.strictEqual(seul.radar.center, undefined);
+    assert.deepStrictEqual(seul.radar.indicator, ['Maths', 'Français', 'Histoire', 'Sport'].map((name) => ({ name, max: 17, min: 0 })));
+    assert.deepStrictEqual(seul.series.map((s) => [s.type, s.data]), [['radar', [{ name: 'Note', value: [40 / 3, 10.5, 9, 17] }]]]);
+    assert.deepStrictEqual(seul.color, plan(dim()).palette);
+    assert.strictEqual(seul.animation, undefined, 'animée sur l\'écran');
+    assert.strictEqual(construireOption(plan(dim()), { theme: THEME_CLAIR, largeur: 480, hauteur: 300, animer: false }).animation, false);
+    const deux = option(dim({ radarEntityColumn: 'Eleve', radarEntityValue: 'Ana', radarCompareAverage: true }));
+    const L = format.radarLayout(480, 300, true);
+    assert.deepStrictEqual([deux.legend.top, deux.legend.type, deux.legend.itemWidth, deux.legend.itemHeight, deux.legend.itemGap, deux.legend.textStyle.fontSize, deux.legend.data], [2, 'scroll', 14, 8, 14, 11, ['Ana', 'Note']]);
+    assert.deepStrictEqual([deux.radar.radius, deux.radar.center, deux.radar.axisNameGap], [L.r, [L.cx, L.cy], L.gap]);
+    assert.deepStrictEqual(deux.series[0].data.map((d) => d.name), ['Ana', 'Note']);
+    // Sans taille connue (le conteneur n'est pas encore mesuré) : rayon en pourcentage, noms coupés à 16 signes comme Grist BI.
+    const sansTaille = optionRadar({ axes: ['Éducation physique et sportive', 'Maths', 'Dix-sept signes !!'], series: [{ nom: 'a', role: 'groupe', valeurs: [1, 2, 3] }, { nom: 'b', role: 'entite', valeurs: [1, 2, 3] }], max: 3, min: 0 },
+      { formateurs: plan(dim()).formateurs, palette: ['#000'], langue: 'fr' }, { largeur: 0, hauteur: 0, mesurer: estimerTexte });
+    assert.deepStrictEqual(sansTaille.radar.indicator.map((x) => x.name), ['Éducation physi…', 'Maths', 'Dix-sept signes…']);
+    assert.strictEqual(sansTaille.radar.radius, '62%');
+    assert.strictEqual(sansTaille.radar.center, undefined);
+    // Les thèmes : noms d'axe, traits et cercles aux couleurs du thème, plus de bandes claires.
+    assert.deepStrictEqual([seul.radar.axisName.color, seul.radar.axisLine.lineStyle.color, seul.radar.splitLine.lineStyle.color, seul.radar.splitArea.show], [THEME_CLAIR.texteDiscret, THEME_CLAIR.grille, THEME_CLAIR.grille, false]);
+    // Les noms d'axe sont coupés à la place de chacun (estimation de la largeur d'un texte) et jamais plus : ils tiennent tous, et aucun nom qui tient n'est touché.
+    const LONGS = ['Éducation physique et sportive', 'Sciences de la vie et de la Terre', 'Maths', 'Histoire-géographie et éducation civique', 'Arts', 'Langues vivantes étrangères'];
+    const lignesLongues = LONGS.map((m, i) => ({ id: i + 1, Eleve: 'x', Annee: 2024, Matiere: m, Note: 10 + i, Oral: 1, Ecrit: 1, Projet: 1 }));
+    // Avec une légende (deux polygones) la place est celle de `radarNameRoom(…, true, …)`, qui n'est pas celle d'un radar sans légende.
+    const avecLegendeDef = dim({ radarEntityColumn: 'Eleve', radarEntityValue: 'x', radarCompareAverage: true });
+    let placesDifferentes = 0;
+    for (const legende of [false, true]) for (const [largeur, hauteur] of [[224, 224], [270, 224], [330, 220], [480, 300], [640, 400], [150, 150]]) {
+      const o = option(legende ? avecLegendeDef : dim(), src(lignesLongues), 'fr', { largeur, hauteur });
+      assert.strictEqual(o.legend !== undefined, legende);
+      o.radar.indicator.forEach((x, i) => {
+        const place = format.radarNameRoom(largeur, hauteur, legende, i, LONGS.length);
+        if (legende && place !== format.radarNameRoom(largeur, hauteur, false, i, LONGS.length)) placesDifferentes += 1;
+        const attendu = estimerTexte(LONGS[i], 12) <= place ? LONGS[i] : null;
+        if (attendu) assert.strictEqual(x.name, attendu, `${largeur}x${hauteur} axe ${i} : un nom qui tient n'est pas touché`);
+        else {
+          const garde = x.name.length - 1;
+          assert.ok(x.name.endsWith('…') && LONGS[i].startsWith(x.name.slice(0, -1)) && (estimerTexte(x.name, 12) <= place || garde === 1), `${largeur}x${hauteur} axe ${i} : ${x.name} dans ${place} px`);
+          if (garde > 1) assert.ok(estimerTexte(`${LONGS[i].slice(0, garde + 1)}…`, 12) > place, `${largeur}x${hauteur} axe ${i} : un signe de plus ne tiendrait pas`);
+        }
+      });
+    }
+    assert.ok(placesDifferentes > 0, 'l\'essai voit des axes dont la place change avec la légende');
+    // Les colonnes des axes : des noms seulement (un nom vide, un nombre ou `null` n'est pas un axe), dans l'ordre choisi.
+    const { colonnesDesAxes } = await charger('serie-radar.js');
+    assert.deepStrictEqual(colonnesDesAxes({ radarAxes: ['Oral', '', null, 3, undefined, 'Ecrit', {}] }), ['Oral', 'Ecrit']);
+    assert.deepStrictEqual(colonnesDesAxes({}), []);
+    // La mesure vient d'ECharts quand l'hôte la donne : une police plus large coupe davantage, une mesure qui échoue ou qui n'est pas un nombre retombe sur l'estimation.
+    const noms = (echartsFaux) => {
+      const e = echartsFaux;
+      const monte = m.creerGraphique({ echarts: e }).monter(fauxElement(), { definition: dim(), source: src(lignesLongues) });
+      assert.strictEqual(monte.ok, true, JSON.stringify(monte));
+      return e.journal.instances[0].option.radar.indicator.map((x) => x.name);
+    };
+    const etroite = noms(fauxEcharts({ largeurDuSigne: 0.3 }));
+    const large = noms(fauxEcharts({ largeurDuSigne: 0.9 }));
+    assert.ok(etroite.every((n, i) => n.length >= large[i].length) && etroite.some((n, i) => n.length > large[i].length), 'une police plus large coupe davantage');
+    const estimes = option(dim(), src(lignesLongues), 'fr', { largeur: 500, hauteur: 300 }).radar.indicator.map((x) => x.name);
+    assert.deepStrictEqual(noms(fauxEcharts({ mesureEchoue: true })), estimes, 'mesure qui échoue : l\'estimation');
+    assert.deepStrictEqual(noms(fauxEcharts({ mesureFausse: true })), estimes, 'mesure qui n\'est pas un nombre : l\'estimation');
+    const sansFormat = fauxEcharts();
+    delete sansFormat.format;
+    assert.deepStrictEqual(noms(sansFormat), estimes, 'ECharts sans mesure de texte : l\'estimation');
+    // mesureur : la police du thème à la taille demandée, `sans-serif` à défaut, jamais d'exception.
+    const fe = fauxEcharts();
+    assert.strictEqual(mesureur(fe, 'Arial')('abcd', 10), 20);
+    mesureur(fe)('abcd', 10);
+    assert.deepStrictEqual(fe.journal.mesures, [['abcd', '10px Arial'], ['abcd', '10px sans-serif']]);
+    assert.strictEqual(mesureur({}, 'Arial')('abcd', 10), estimerTexte('abcd', 10));
+    assert.strictEqual(mesureur(null)('abcd', 10), estimerTexte('abcd', 10));
+    assert.strictEqual(mesureur(fauxEcharts({ mesureEchoue: true }))('abcd', 10), estimerTexte('abcd', 10));
+    assert.strictEqual(mesureur(fauxEcharts({ mesureFausse: true }))('abcd', 10), estimerTexte('abcd', 10));
+    assert.ok(Math.abs(estimerTexte('abcd', 10) - 22.8) < 1e-9, 'quatre signes de 0,57 fois la taille');
+    assert.strictEqual(estimerTexte(null, 10), estimerTexte('null', 10), 'null s\'écrit « null » (quatre signes)');
+
+    // --- L'infobulle : une ligne par axe au format de la mesure (ou de la colonne en mode « colonnes »), noms échappés, « – » pour un axe sans valeur ; le titre est le nom du polygone.
+    const fNote = format.forTile({ aggFn: 'avg' }, 'Note', 'fr');
+    const infobulle = (def, s, dataIndex, p) => blanc(option(def, s).tooltip.formatter({ dataIndex, name: p.name, value: p.value }));
+    const ox = infobulle(dim(), src(), 0, { name: 'Note', value: [40 / 3, 10.5, 9, 17] });
+    assert.strictEqual(ox, blanc(`<b>Note</b><br/>Maths : ${fNote.format(40 / 3)}<br/>Français : ${fNote.format(10.5)}<br/>Histoire : ${fNote.format(9)}<br/>Sport : ${fNote.format(17)}`));
+    const entiteBob = dim({ radarEntityColumn: 'Eleve', radarEntityValue: 'Bob', radarCompareAverage: true });
+    const ob = infobulle(entiteBob, src(), 0, { name: 'Bob', value: [18, 6, 0, 0] });
+    assert.strictEqual(ob, blanc(`<b>Bob</b><br/>Maths : ${fNote.format(18)}<br/>Français : ${fNote.format(6)}<br/>Histoire : –<br/>Sport : –`), 'un axe que l\'entité n\'a pas : « – » (le polygone, lui, passe par 0)');
+    assert.deepStrictEqual(option(entiteBob).series[0].data[0].value, [18, 6, 0, 0], 'le polygone d\'une entité sans valeur sur un axe passe par 0');
+    const oc = option(cols({ radarEntityColumn: 'Eleve', radarEntityValue: 'Ana' }), src());
+    const fmt = (colonne) => format.forTile({ aggFn: 'avg' }, colonne, 'fr');
+    assert.strictEqual(blanc(oc.tooltip.formatter({ dataIndex: 0, name: 'Ana', value: [41 / 3, 10, 32 / 3] })), blanc(`<b>Ana</b><br/>Oral : ${fmt('Oral').format(41 / 3)}<br/>Ecrit : ${fmt('Ecrit').format(10)}<br/>Projet : ${fmt('Projet').format(32 / 3)}`));
+    // Ce qui vient de la table est échappé, titre compris ; l'infobulle d'un polygone qui n'existe pas ne casse pas et reprend les valeurs d'ECharts.
+    const piege = [{ id: 1, Eleve: 'x', Annee: 1, Matiere: '<img src=x onerror=1>', Note: 5, Oral: 1, Ecrit: 1, Projet: 1 }, { id: 2, Eleve: 'x', Annee: 1, Matiere: 'a&b', Note: 3, Oral: 1, Ecrit: 1, Projet: 1 }];
+    const op = option(dim({ radarEntityColumn: 'Eleve', radarEntityValue: 'x' }), src(piege));
+    const infoPiege = op.tooltip.formatter({ dataIndex: 0, name: '<b>x</b>', value: [5, 3] });
+    assert.ok(infoPiege.startsWith('<b>&lt;b&gt;x&lt;/b&gt;</b>') && !infoPiege.includes('<img'), infoPiege);
+    assert.ok(infoPiege.includes('&lt;img src=x onerror=1&gt; : ') && infoPiege.includes('a&amp;b : '), infoPiege);
+    assert.ok(op.tooltip.formatter({ dataIndex: 9, name: 'zz', value: [1, 2] }).includes('a&amp;b : '), 'polygone inconnu : les valeurs d\'ECharts');
+    assert.ok(op.tooltip.formatter({ dataIndex: 9, name: undefined, value: 'pas un tableau' }).startsWith('<b></b>'));
+    // Deux langues : seul le nom « Moyenne du groupe » change.
+    assert.strictEqual(option(cols({ radarEntityColumn: 'Eleve', radarEntityValue: 'Ana', radarCompareAverage: true }), src(), 'en').legend.data[1], 'Group average');
+
+    // --- Refus à codes stables : un réglage dont le sens serait changé (un axe par ligne, un cumul), une colonne absente ou de texte, rien à dessiner, trop d'axes.
+    const refus = (def, s = src()) => preparer(def, s, 'fr');
+    assert.strictEqual(refus(dim({ aggFn: 'none' })).champ, 'aggFn');
+    assert.strictEqual(refus(dim({ aggFn: 'none' })).raison, 'dessin');
+    assert.strictEqual(refus(cols({ aggFn: 'none' })).ok, true, 'en mode « colonnes » l\'agrégat n\'est pas lu');
+    assert.strictEqual(refus(dim({ dimension: undefined })).champ, 'dimension');
+    assert.strictEqual(refus(dim({ measure: undefined })).champ, 'measure');
+    assert.strictEqual(refus(dim({ measureMode: 'ytd' })).champ, 'measureMode');
+    assert.strictEqual(refus(cols({ measureMode: 'ytd' })).champ, 'measureMode');
+    assert.strictEqual(refus(cols({ radarAxes: ['Oral', 'Absente'] })).colonne, 'Absente');
+    const texteAxe = refus(cols({ radarAxes: ['Oral', 'Matiere'] }));
+    assert.deepStrictEqual([texteAxe.raison, texteAxe.detail, texteAxe.colonne], ['colonne', 'genre', 'Matiere']);
+    assert.strictEqual(refus(dim({ measure: 'Matiere' })).detail, 'genre');
+    assert.strictEqual(refus(dim({ radarEntityColumn: 'Absente', radarEntityValue: 'x' })).colonne, 'Absente');
+    const sansAxe = refus(cols({ radarAxes: [] }));
+    assert.deepStrictEqual([sansAxe.ok, sansAxe.raison, sansAxe.detail], [false, 'vide', 'axes']);
+    assert.strictEqual(refus(cols({ radarAxes: undefined })).detail, 'axes');
+    assert.strictEqual(refus(dim(), src([])).raison, 'vide');
+    const avantSeuils = { ...SEUILS_VOLUME };
+    const nombreux = Array.from({ length: 120 }, (_, i) => ({ id: i + 1, Eleve: 'x', Annee: 1, Matiere: `m${i}`, Note: i, Oral: 1, Ecrit: 1, Projet: 1 }));
+    const trop = refus(dim(), src(nombreux));
+    assert.deepStrictEqual([trop.ok, trop.raison, trop.detail, trop.nombre, trop.plafond], [false, 'volume', 'axes', 120, SEUILS_VOLUME.axes]);
+    assert.strictEqual(refus(dim(), src(nombreux.slice(0, 100))).ok, true, 'cent axes sont encore dessinés');
+    try {
+      SEUILS_VOLUME.axes = 3;
+      assert.strictEqual(refus(dim(), src()).raison, 'volume', 'le plafond se règle (4 axes > 3)');
+      assert.strictEqual(refus(cols(), src()).ok, true, '3 axes passent');
+    } finally { Object.assign(SEUILS_VOLUME, avantSeuils); }
+    assert.strictEqual(refus({ type: 'radar', radarAxisMode: 'columns', radarAxes: Array.from({ length: 30 }, () => 'Oral') }).ok, true, 'la définition tient les axes à 24 : le reste est ignoré, jamais un refus');
+
+    // --- Clic, redimensionnement, Office : ce que la vue fait d'un radar.
+    const echarts = fauxEcharts();
+    const g = m.creerGraphique({ echarts, langue: 'fr' });
+    assert.ok(g.formes.includes('radar'));
+    const monte = g.monter(fauxElement(), { definition: dim({ radarEntityColumn: 'Eleve', radarEntityValue: 'Ana', radarCompareAverage: true }), source: src() });
+    assert.strictEqual(monte.ok, true, JSON.stringify(monte));
+    const recus = [];
+    monte.vue.surMarque((marque) => recus.push(marque));
+    const clic = (dataIndex, extra = {}) => echarts.journal.instances[0].handlers.click({ componentType: 'series', seriesType: 'radar', seriesIndex: 0, dataIndex, name: 'x', value: [0], ...extra });
+    clic(0);
+    clic(1);
+    clic(7);
+    assert.deepStrictEqual(recus.map((x) => [x.rangs, x.categorie, x.valeur, x.serie]), [
+      [[0, 1, 2], 'Ana', [12, 15, 9, null], undefined],
+      [[0, 1, 2, 3, 4, 5, 6], 'Note', [40 / 3, 10.5, 9, 17], undefined],
+    ], 'le polygone de l\'entité : ses lignes ; la moyenne du groupe : toutes ; un polygone inconnu : rien');
+    clic(0, { componentType: 'legend' });
+    assert.strictEqual(recus.length, 2, 'un clic hors d\'une série n\'est pas une marque');
+    // La hauteur entre dans la géométrie (rayon, noms) : une autre hauteur reconstruit l'option ; la largeur aussi.
+    const i0 = echarts.journal.instances[0];
+    const n0 = i0.options.length;
+    i0.hauteur = 120;
+    monte.vue.redimensionner();
+    assert.strictEqual(i0.options.length, n0 + 1, 'une autre hauteur replace le polygone');
+    assert.strictEqual(i0.option.radar.radius, format.radarLayout(500, 120, true).r);
+    i0.largeur = 260;
+    monte.vue.redimensionner();
+    assert.strictEqual(i0.options.length, n0 + 2, 'une autre largeur aussi');
+    assert.deepStrictEqual(i0.option.radar.center, [130, format.radarLayout(260, 120, true).cy]);
+    // Un autre thème (police) refait la mesure des noms : la police du nouveau thème est celle qu'on demande à ECharts.
+    const avant = echarts.journal.mesures.length;
+    assert.strictEqual(monte.vue.mettre({ theme: { texte: '#111111', texteDiscret: '#666666', fond: '#ffffff', grille: '#dddddd', police: 'Georgia' } }).ok, true);
+    assert.ok(echarts.journal.mesures.slice(avant).some(([, police]) => /Georgia$/.test(police)), 'la mesure des noms utilise la police du thème');
+    // Office : un radar n'a pas de modèle neutre ; l'image reste possible.
+    assert.deepStrictEqual(g.modeleOffice(dim(), src()), { ok: false, raison: 'image-seule' });
+    assert.deepStrictEqual(g.modeleOffice(cols(), src()), { ok: false, raison: 'image-seule' });
+    assert.strictEqual(g.modeleOffice(dim({ measure: 'Absente' }), src()).raison, 'colonne');
+    // L'image hors écran mesure les noms avec la police de son thème, à la taille demandée (jamais celle de l'écran).
+    const avantImage = echarts.journal.mesures.length;
+    const image = g.image(cols({ radarEntityColumn: 'Eleve', radarEntityValue: 'Ana', radarCompareAverage: true }), src(), { largeur: 320, hauteur: 240, ratio: 1, element: fauxElement(), theme: { texte: '#111111', texteDiscret: '#222222', fond: '#fafafa', grille: '#dddddd', police: 'Courier' } });
+    assert.strictEqual(image.ok, true, JSON.stringify(image));
+    assert.ok(echarts.journal.mesures.slice(avantImage).length > 0 && echarts.journal.mesures.slice(avantImage).every(([, police]) => /Courier$/.test(police)), 'noms mesurés avec la police du thème de l\'image');
+    const dernierInit = echarts.journal.inits[echarts.journal.inits.length - 1];
+    assert.deepStrictEqual(dernierInit.option.radar.center, [160, format.radarLayout(320, 240, true).cy], 'le polygone est placé pour la taille de l\'image');
+    console.log(`OK radar — ${compares} calculs comparés à Grist BI (deux modes, cinq agrégats, entité seule ou comparée à la moyenne), ${geometries} places de noms et dispositions comparées à js/format.js, noms coupés à leur place (mesure d'ECharts ou estimation), infobulle échappée (« – » pour un axe sans valeur), refus, plafond d'axes, clic (polygone de l'entité ou du groupe), redimensionnement, pas de modèle Office`);
+  }
+
   console.log('\nTous les essais des formes du module graphique sont passés.');
 })().catch((e) => { console.error(e); process.exit(1); });

@@ -6,6 +6,7 @@
 import { FORMES_DESSINEES, preparer, rangsDeLaMarque, versLaSource } from './plan.js';
 import { formeDe } from './registre.js';
 import { construireOption } from './option.js';
+import { mesureur } from './mesure.js';
 import { modeleOffice } from './office.js';
 import { THEME_CLAIR, themeComplet } from './habillage.js';
 
@@ -71,7 +72,7 @@ function imageHorsEcran(base, definition, source, options) {
   let toiles = [];
   try {
     instance = base.echarts.init(demande.element, null, { renderer: 'canvas', width: taille.largeur, height: taille.hauteur, devicePixelRatio: taille.ratio });
-    instance.setOption(construireOption(plan, { theme, largeur: taille.largeur, hauteur: taille.hauteur, animer: false }), true);
+    instance.setOption(construireOption(plan, { theme, largeur: taille.largeur, hauteur: taille.hauteur, animer: false, mesurer: mesureur(base.echarts, theme.police) }), true);
     toiles = toilesDe(demande.element);
     return { ok: true, url: pngDe(instance, taille.ratio, theme.fond, true), ...taille, ...mentions(plan) };
   } catch (erreur) {
@@ -105,7 +106,7 @@ function dessiner(etat) {
   }
   etat.largeur = etat.instance.getWidth();
   etat.hauteur = etat.instance.getHeight();
-  etat.instance.setOption(construireOption(plan, { theme: etat.theme, largeur: etat.largeur, hauteur: etat.hauteur, animer: true }), true);
+  etat.instance.setOption(construireOption(plan, { theme: etat.theme, largeur: etat.largeur, hauteur: etat.hauteur, animer: true, mesurer: etat.mesurer }), true);
   return plan;
 }
 
@@ -143,7 +144,7 @@ function creerVue(etat) {
       if (possede(c, 'definition')) etat.definition = c.definition;
       if (possede(c, 'source')) etat.source = c.source;
       if (possede(c, 'langue')) etat.langue = langueSure(c.langue);
-      if (possede(c, 'theme')) { etat.themeBrut = c.theme; etat.theme = themeComplet(c.theme); }
+      if (possede(c, 'theme')) { etat.themeBrut = c.theme; etat.theme = themeComplet(c.theme); etat.mesurer = mesureur(etat.moteur, etat.theme.police); }
       return memesEntrees(avant, entrees(etat)) ? reponseDe(etat.plan) : reponseDe(dessiner(etat));
     },
     surMarque(rappel) {
@@ -186,9 +187,10 @@ function monter(base, element, parametres) {
   const p = parametres && typeof parametres === 'object' ? parametres : {};
   const themeBrut = p.theme || base.themeBrut;
   const etat = {
-    element, definition: p.definition, source: p.source, langue: langueSure(p.langue || base.langue),
-    themeBrut, theme: themeComplet(themeBrut), plan: null, instance: null, abonnes: [], largeur: 0, hauteur: 0,
+    element, moteur: base.echarts, definition: p.definition, source: p.source, langue: langueSure(p.langue || base.langue),
+    themeBrut, theme: themeComplet(themeBrut), mesurer: null, plan: null, instance: null, abonnes: [], largeur: 0, hauteur: 0,
   };
+  etat.mesurer = mesureur(base.echarts, etat.theme.police);
   const plan = preparer(etat.definition, etat.source, etat.langue);
   if (!plan.ok) return plan;
   try {

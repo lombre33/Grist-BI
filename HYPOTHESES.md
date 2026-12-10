@@ -4701,6 +4701,20 @@ Demande d'Antoine (03/12/2026), carte de décision : « Comme Publipostage+ : Sy
 
 **Pas vérifié** : un vrai Grist, le vrai GFS, Firefox et Safari ; la forme du modèle Office d'un histogramme (proposé : un `bar` à une série « Lignes », largeur d'espace nulle côté Office à convenir avec Publipostage+).
 
+## Module graphique commun : le radar (10/12/2026)
+
+**Fait** : `js/graphique/` dessine `radar` (`forme-radar.js`, `serie-radar.js`, `option-radar.js`, `geometrie-radar.js`, `mesure.js`) : un polygone par série sur des axes qui sont soit les valeurs d'une dimension (`radarAxisMode` absent), soit des colonnes numériques (`columns`, moyenne de chaque colonne), avec une entité optionnelle seule ou comparée à la moyenne du groupe. Sixième forme ajoutée par le registre ; `sansDimension` y devient une fonction de la définition (un radar en mode colonnes n'a pas de dimension). Premier module qui MESURE du texte : les noms d'axe se coupent à la place que leur laisse le polygone (`radarNameRoom`), donc l'hôte passe ECharts, que le module interroge par `echarts.format.getTextRect` (police du thème), avec une estimation en repli.
+
+**Choix** : port fidèle de la branche `radar` (échelle commune à tous les axes zéro compris, rayon de 62 % ou placé en pixels sous la légende, noms d'axe coupés à leur place, légende compacte défilante), géométrie comparée à `js/format.js` sur 21 440 combinaisons de taille, de légende et de nombre d'axes.
+
+**Écarts voulus avec Grist BI** : (1) une cellule vide n'est jamais 0 (Grist BI compte les vides pour 0 et divise la moyenne par toutes les lignes) ; un axe que l'entité n'a pas vaut `null`, l'infobulle écrit « – » ; (2) une catégorie vide s'écrit « - » (Grist BI : « null ») ; (3) l'agrégat « aucun » est refusé en mode dimension (un axe par ligne n'a pas de sens ici) ; (4) un clic sur un polygone rend ses lignes (Grist BI n'a aucune interaction sur le radar) ; (5) en mode colonnes sans titre, le polygone du groupe s'appelle « Moyenne du groupe » dès qu'une entité est comparée ; (6) la coupe d'un nom d'axe est mesurée par ECharts, Grist BI le mesure par un canvas : le point de coupure peut différer d'un signe pour une même police.
+
+**Un vrai bug trouvé par l'essai, avant publication** : `vue.mettre({ theme })` levait `ReferenceError: base is not defined` (la mesure du texte se refaisait avec une variable hors de portée) ; corrigé (la vue garde le moteur et refait sa mesure), joué par la section « redimensionnement, thème et police ».
+
+**Mesuré** (Chromium sous Linux) : 0 pixel de différence avec Grist BI sur quatre tuiles (mode dimension à un polygone, entité comparée à la moyenne avec légende, mode colonnes, noms longs dans une petite tuile) à 3 000 lignes en JS et à 8 000 lignes avec l'agrégation DuckDB de Grist BI ; 500 `image()` de suite sans fuite (tas 13,2 -> 13,7 Mo). `node dev-tests/test-graphique-formes.js` : **41 fautes volontaires vues sur 42** ; la 42e (l'infobulle teste `null` ET `undefined` avant d'écrire « – ») est équivalente, le formateur rend du vide pour les deux. Le plafond de 100 axes n'est pas mesuré dans un navigateur (un radar de plus de quelques dizaines d'axes est illisible dans une tuile de 224 px).
+
+**Pas vérifié** : un vrai Grist, le vrai GFS, Firefox et Safari ; la forme du modèle Office d'un radar (`image-seule` pour l'instant, à convenir avec Publipostage+ : PowerPoint sait faire un radar, ce n'est pas dans leur `chart-office.js`).
+
 ## Suggestions de tuiles : le nombre passe en première mesure quand rien ne s'additionne (lot E du suivi, 10/12/2026)
 
 Premier des trois écarts repris le 10/12/2026 (candidatures 88,4, produits 88,4, organisation 88,4, boutique 84,8). Sur `candidatures` (une clé par candidat, un statut, une source, un poste, une date et UNE mesure, la note d'entretien qu'on MOYENNE), « note d'entretien moyenne » (chiffre clé, courbe, barres) passait devant le nombre de candidatures, la quantité que la table existe pour compter.
