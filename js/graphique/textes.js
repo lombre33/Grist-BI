@@ -1,8 +1,8 @@
 // Les quelques mots que le dessin écrit lui-même (pas ceux de l'hôte) et l'échappement du texte qui passe dans une infobulle. La langue est celle que l'hôte donne : le module ne la devine pas.
 // Une langue inconnue retombe sur le français, jamais sur une clé affichée telle quelle.
 const TEXTES = {
-  fr: { total: 'Total', serieVide: '(vide)', categorieVide: '-' },
-  en: { total: 'Total', serieVide: '(empty)', categorieVide: '-' },
+  fr: { total: 'Total', serieVide: '(vide)', categorieVide: '-', taille: 'taille' },
+  en: { total: 'Total', serieVide: '(empty)', categorieVide: '-', taille: 'size' },
 };
 
 export function texte(langue, cle) {

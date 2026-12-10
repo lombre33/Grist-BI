@@ -3,7 +3,8 @@
 //  - `image(definition, source, { largeur, hauteur, ratio, element, theme?, langue? })` -> `{ ok, url, largeur, hauteur, ratio }` : le PNG, dessiné dans un élément DÉTACHÉ que l'hôte donne, jamais gardé.
 //  - `modeleOffice(definition, source, { langue? })` -> `{ ok, modele }` : le modèle neutre d'un graphique Word, PowerPoint ou Excel.
 // Un refus a toujours la forme `{ ok: false, raison }` avec un code stable (`dessin`, `invalide`, `v1`, `colonne`, `moteur`, `vide`, `volume`, `element`) : l'hôte grise avec son texte, le module n'écrit pas de message.
-import { FORMES_DESSINEES, preparer, rangsDeLaMarque } from './plan.js';
+import { FORMES_DESSINEES, preparer, rangsDeLaMarque, versLaSource } from './plan.js';
+import { formeDe } from './registre.js';
 import { construireOption } from './option.js';
 import { modeleOffice } from './office.js';
 import { THEME_CLAIR, themeComplet } from './habillage.js';
@@ -70,7 +71,7 @@ function imageHorsEcran(base, definition, source, options) {
   let toiles = [];
   try {
     instance = base.echarts.init(demande.element, null, { renderer: 'canvas', width: taille.largeur, height: taille.hauteur, devicePixelRatio: taille.ratio });
-    instance.setOption(construireOption(plan, { theme, largeur: taille.largeur, animer: false }), true);
+    instance.setOption(construireOption(plan, { theme, largeur: taille.largeur, hauteur: taille.hauteur, animer: false }), true);
     toiles = toilesDe(demande.element);
     return { ok: true, url: pngDe(instance, taille.ratio, theme.fond, true), ...taille, ...mentions(plan) };
   } catch (erreur) {
@@ -103,16 +104,32 @@ function dessiner(etat) {
     return plan;
   }
   etat.largeur = etat.instance.getWidth();
-  etat.instance.setOption(construireOption(plan, { theme: etat.theme, largeur: etat.largeur, animer: true }), true);
+  etat.hauteur = etat.instance.getHeight();
+  etat.instance.setOption(construireOption(plan, { theme: etat.theme, largeur: etat.largeur, hauteur: etat.hauteur, animer: true }), true);
   return plan;
+}
+
+// Ce qu'un clic dit : la marque propre à la forme (un point d'un nuage), sinon la marque par catégorie (indice de catégorie et de série). Les rangs sont ceux de `source.lignes`, échantillon compris.
+function marqueDuClic(plan, params) {
+  const forme = formeDe(plan.definition.type);
+  if (forme.marque) {
+    const marque = forme.marque(plan, params);
+    return marque ? { ...marque, rangs: versLaSource(plan, marque.rangs) } : null;
+  }
+  const marque = { rangs: rangsDeLaMarque(plan, params.dataIndex, params.seriesIndex), categorie: plan.calcul.categories[params.dataIndex], valeur: params.value };
+  if (plan.definition.seriesColumn) marque.serie = params.seriesName;
+  return marque;
 }
 
 function surClic(etat, params) {
   if (!etat.plan || !etat.plan.ok || params.componentType !== 'series') return;
-  const rangs = rangsDeLaMarque(etat.plan, params.dataIndex, params.seriesIndex);
-  const marque = { rangs, categorie: etat.plan.calcul.categories[params.dataIndex], valeur: params.value };
-  if (etat.plan.definition.seriesColumn) marque.serie = params.seriesName;
-  etat.abonnes.slice().forEach((rappel) => rappel(marque));
+  const marque = marqueDuClic(etat.plan, params);
+  if (marque) etat.abonnes.slice().forEach((rappel) => rappel(marque));
+}
+
+function changementDeTaille(etat) {
+  if (etat.instance.getWidth() !== etat.largeur) return true;
+  return !!formeDe(etat.plan.definition.type).sensibleALaHauteur && etat.instance.getHeight() !== etat.hauteur;
 }
 
 function creerVue(etat) {
@@ -138,8 +155,8 @@ function creerVue(etat) {
       const gele = detruite();
       if (gele) return gele;
       etat.instance.resize();
-      // La largeur entre dans l'option (largeur d'un nom de catégorie) : un changement de largeur la reconstruit.
-      if (etat.plan && etat.plan.ok && etat.instance.getWidth() !== etat.largeur) dessiner(etat);
+      // La largeur entre dans l'option (largeur d'un nom de catégorie) : un changement de largeur la reconstruit ; la hauteur aussi pour une forme qui en dépend (la taille des bulles).
+      if (etat.plan && etat.plan.ok && changementDeTaille(etat)) dessiner(etat);
       return { ok: true };
     },
     image(options) {
@@ -170,7 +187,7 @@ function monter(base, element, parametres) {
   const themeBrut = p.theme || base.themeBrut;
   const etat = {
     element, definition: p.definition, source: p.source, langue: langueSure(p.langue || base.langue),
-    themeBrut, theme: themeComplet(themeBrut), plan: null, instance: null, abonnes: [], largeur: 0,
+    themeBrut, theme: themeComplet(themeBrut), plan: null, instance: null, abonnes: [], largeur: 0, hauteur: 0,
   };
   const plan = preparer(etat.definition, etat.source, etat.langue);
   if (!plan.ok) return plan;
