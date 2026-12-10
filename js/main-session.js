@@ -601,7 +601,7 @@
     joinsNoteEl.textContent = '';
     joinsBarEl.hidden = joins.length === 0;
     GristBI.safeHtml.setHtml(joinsListEl, joins.map((j) => `<li class="views-item joins-item">
-        <span class="views-item-name joins-item-name">${escapeHtml(j.alias)}<small class="joins-item-via"> ${escapeHtml(j.kind === 'children' ? t('joins.viaChildren', { column: j.secondaryColumn }) : t('joins.via', { column: j.primaryColumn }))}</small></span>
+        <span class="views-item-name joins-item-name">${escapeHtml(j.alias)}<small class="joins-item-via"> ${escapeHtml(j.kind === 'children' ? t('joins.viaChildren', { column: j.secondaryColumn }) : j.kind === 'list' ? t('joins.viaList', { column: j.primaryColumn }) : t('joins.via', { column: j.primaryColumn }))}</small></span>
         <button type="button" class="views-item-delete" data-alias="${escapeHtml(j.alias)}"
                 aria-label="${escapeHtml(t('joins.remove.aria', { alias: j.alias }))}" title="${escapeHtml(t('joins.remove.title'))}">
           <svg class="icon icon-close" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M4 4l8 8M12 4l-8 8"/></svg>
@@ -730,7 +730,7 @@
     const graph = GristBI.tableGraph;
     const hasColumn = () => { const first = store.getState().rows[0]; return !!first && Object.prototype.hasOwnProperty.call(first, id); };
     const plans = []; // ce que CET appel a changé aux jointures, pour le défaire si la colonne n'arrive pas
-    let summarized = false;
+    let noteKey = 'joins.pick.done';
     for (let attempt = 0; attempt < 3 && !hasColumn(); attempt++) {
       const state = store.getState();
       if (!state.rows.length || !(S.linkSchema instanceof Map)) break;
@@ -745,14 +745,14 @@
       if (plan.changed) {
         store.setJoins(plan.joins);
         plans.push(plan);
-        if (virtual.aggregate && plan.created.length) summarized = true;
+        if (virtual.aggregate && plan.created.length) noteKey = virtual.aggregate.list ? 'joins.pick.doneList' : 'joins.pick.doneChildren';
       }
       await applyBlend(currentBlend);
     }
     const created = [].concat(...plans.map((p) => p.created));
     if (hasColumn()) {
       if (created.length && noteEl) {
-        noteEl.textContent = t(summarized ? 'joins.pick.doneChildren' : 'joins.pick.done', { tables: created.join(', ') });
+        noteEl.textContent = t(noteKey, { tables: created.join(', ') });
         noteEl.hidden = false;
       }
       return true;

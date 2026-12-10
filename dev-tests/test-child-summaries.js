@@ -97,7 +97,7 @@ function graphChecks(g) {
   eq(cols.filter((c) => c.alias === 'Commandes').length, 13, 'treize résumés pour Commandes');
   eq(cols[0], {
     id: 'Commandes.COUNT(*)', column: '*', table: 'Commandes', alias: 'Commandes', type: 'Int', route: 'children:Commandes.Client', joined: false, steps: [],
-    aggregate: { fn: 'COUNT', column: '*', via: 'Client' }
+    aggregate: { fn: 'COUNT', column: '*', via: 'Client', list: false }
   }, 'une entrée : mêmes champs qu\'une colonne virtuelle, plus de quoi poser la jointure');
   ok(cols.every((c) => c.steps.length === 0 && c.joined === false), 'aucune étape : le résumé n\'est pas une route vers l\'avant');
   ok(!cols.some((c) => /\(id\)|\(Statut\)|\(Notes\)|\(Tags\)|\(Livreur\)|\(Client\)/.test(c.id)), 'jamais id, texte, pièce jointe, liste, Référence ni la colonne du lien');
@@ -204,7 +204,7 @@ function graphChecks(g) {
   ok(!g.sameJoins(a, [Object.assign({}, good, { measures: [good.measures[0]] })]), 'un résumé de moins : autre liste');
   ok(!g.sameJoins(a, [Object.assign({}, good, { measures: [good.measures[0], { fn: 'MAX', column: 'Montant' }] })]), 'un autre résumé : autre liste');
   ok(!g.sameJoins([{ alias: 'Commandes', table: 'Commandes', primaryColumn: 'id', secondaryColumn: 'Client' }], a), 'un résumé n\'est pas une jointure ordinaire');
-  ok(g.isChildrenJoin(good) && !g.isChildrenJoin({ alias: 'x' }) && !g.isChildrenJoin(null) && !g.isChildrenJoin({ kind: 'children' }), 'ce qui est un résumé');
+  ok(g.isSummaryJoin(good) && !g.isSummaryJoin({ alias: 'x' }) && !g.isSummaryJoin(null) && !g.isSummaryJoin({ kind: 'children' }), 'ce qui est un résumé');
 
   // Les jointures vers l'avant n'en sont pas troublées : la jointure déjà posée est cherchée parmi les ordinaires seulement ; ajouter n'écrase pas un résumé.
   const added = g.addJoin([good], null, 'Pays', 'Pays');
@@ -223,7 +223,7 @@ console.log(`OK résumés — routes inverses, résumés possibles, alias stable
 // ---- 2. Versions FAUTIVES de js/table-graph.js ----------------------------------------------------------------------------------------------
 const GRAPH_MUTANTS = [
   ['une liste de références suivie en sens inverse', 'if (refTarget(col.type) !== workingTable) continue;', "if (!String(col.type).endsWith(':' + workingTable)) continue;"],
-  ['plus de plafond de routes inverses', 'if (routes.length >= MAX_ROUTES) return routes;\n      }\n    }\n    return routes;\n  }\n\n  /**\n   * Les résumés', 'if (false) return routes;\n      }\n    }\n    return routes;\n  }\n\n  /**\n   * Les résumés'],
+  ['plus de plafond de routes inverses', 'if (routes.length >= MAX_ROUTES) return routes;\n      }\n    }\n    return routes;\n  }\n\n  /**\n   * Les listes', 'if (false) return routes;\n      }\n    }\n    return routes;\n  }\n\n  /**\n   * Les listes'],
   ['le nombre de lignes oublié', "const out = [{ fn: 'COUNT', column: COUNT_COLUMN, type: 'Int' }];", 'const out = [];'],
   ['la colonne du lien résumée', 'if (col.id === via || HIDDEN_NAME.test(col.id) || HIDDEN_TYPES.test(col.type)) return;', 'if (HIDDEN_NAME.test(col.id) || HIDDEN_TYPES.test(col.type)) return;'],
   ['le texte résumé', "if (kind === 'number') {\n        out.push({ fn: 'SUM'", "if (kind !== 'date') {\n        out.push({ fn: 'SUM'"],
@@ -238,22 +238,22 @@ const GRAPH_MUTANTS = [
   ['plus de plafond de résumés', "if (existing.measures.length >= MAX_MEASURES) return Object.assign({}, unchanged, { full: 'measures' });", ''],
   ['plus de plafond de jointures pour un résumé', "if ((allCount || 0) + 1 > MAX_JOINS) return Object.assign({}, unchanged, { full: 'joins' });", ''],
   ['la liste d\'entrée modifiée par un second résumé', 'existing.measures.concat([{ fn: a.fn, column: a.column }])', '(existing.measures.push({ fn: a.fn, column: a.column }), existing.measures)'],
-  ['la jointure d\'un résumé posée sans genre', "const join = { alias: virtual.alias, table: virtual.table, kind: 'children', primaryColumn: 'id'", 'const join = { alias: virtual.alias, table: virtual.table, primaryColumn: \'id\''],
+  ['la jointure d\'un résumé posée sans genre', ": { alias: virtual.alias, table: virtual.table, kind: 'children', primaryColumn: 'id'", ": { alias: virtual.alias, table: virtual.table, primaryColumn: 'id'"],
   ['le résumé ajouté pas retiré au retour en arrière', "if (plan.measure && (plan.created || []).indexOf(plan.measure.alias) === -1) out = removeMeasure(out, plan.measure.alias, plan.measure.fn, plan.measure.column);", ''],
   ['une jointure sans résumé gardée', 'if (measures.length) out.push(Object.assign({}, j, { measures }));', 'out.push(Object.assign({}, j, { measures }));'],
-  ['un résumé retiré de toutes les jointures', 'if (j.alias !== alias || !isChildrenJoin(j)) { out.push(j); return; }', 'if (!isChildrenJoin(j)) { out.push(j); return; }'],
+  ['un résumé retiré de toutes les jointures', 'if (j.alias !== alias || !isSummaryJoin(j)) { out.push(j); return; }', 'if (!isSummaryJoin(j)) { out.push(j); return; }'],
   ['COUNT sur une colonne accepté', "if ((m.fn === 'COUNT') !== (m.column === COUNT_COLUMN)) return;", ''],
   ['un résumé en double gardé', 'if (seen.has(key)) return;', ''],
   ['plus de plafond de résumés à la lecture', 'if (out.length >= MAX_MEASURES || !isObject(m) ||', 'if (!isObject(m) ||'],
   ['un résumé inconnu gardé', 'MEASURE_FUNCTIONS.indexOf(m.fn) === -1 ||', ''],
-  ['une jointure sans résumé valide gardée', 'if (!measures.length) continue;', ''],
-  ['le genre perdu à la lecture', "out.push({ alias: j.alias, table: j.table, kind: 'children', primaryColumn", 'out.push({ alias: j.alias, table: j.table, primaryColumn'],
-  ['l\'objet de la configuration gardé pour un résumé', "out.push({ alias: j.alias, table: j.table, kind: 'children', primaryColumn: j.primaryColumn, secondaryColumn: j.secondaryColumn, measures });", 'out.push(j);'],
-  ['les résumés oubliés en comparant deux listes', '(!isChildrenJoin(j) || sameMeasures(j.measures, b[i].measures))', 'true'],
-  ['un résumé pris pour une jointure ordinaire en comparant', 'isChildrenJoin(j) === isChildrenJoin(b[i]) &&', ''],
-  ['l\'index des résumés qui lit aussi les jointures ordinaires', "if (!isChildrenJoin(j)) return;\n      j.measures.forEach", "j.measures.forEach"],
+  ['une jointure sans résumé valide gardée', "if (!measures.length || (j.kind === 'list'", "if (false || (j.kind === 'list'"],
+  ['le genre perdu à la lecture', "out.push({ alias: j.alias, table: j.table, kind: j.kind, primaryColumn", 'out.push({ alias: j.alias, table: j.table, primaryColumn'],
+  ['l\'objet de la configuration gardé pour un résumé', "out.push({ alias: j.alias, table: j.table, kind: j.kind, primaryColumn: j.primaryColumn, secondaryColumn: j.secondaryColumn, measures });", 'out.push(j);'],
+  ['les résumés oubliés en comparant deux listes', '(!isSummaryJoin(j) || (j.kind === b[i].kind && sameMeasures(j.measures, b[i].measures)))', 'true'],
+  ['un résumé pris pour une jointure ordinaire en comparant', 'isSummaryJoin(j) === isSummaryJoin(b[i]) &&', ''],
+  ['l\'index des résumés qui lit aussi les jointures ordinaires', "if (!isSummaryJoin(j)) return;\n      j.measures.forEach", "j.measures.forEach"],
   ['la marque de résumé perdue au rangement', 'if (v.aggregate) entry.aggregate = true;', ''],
-  ['un genre sans tableau de résumés pris pour un résumé', "const isChildrenJoin = (j) => isObject(j) && j.kind === 'children' && Array.isArray(j.measures);", "const isChildrenJoin = (j) => isObject(j) && j.kind === 'children';"]
+  ['un genre sans tableau de résumés pris pour un résumé', "const isSummaryJoin = (j) => isObject(j) && SUMMARY_KINDS.indexOf(j.kind) !== -1 && Array.isArray(j.measures);", "const isSummaryJoin = (j) => isObject(j) && SUMMARY_KINDS.indexOf(j.kind) !== -1;"]
 ];
 let graphSeen = 0;
 GRAPH_MUTANTS.forEach(([label, from, to]) => {
@@ -408,14 +408,14 @@ const DATA_MUTANTS = [
   ['un maximum qui garde le plus petit', 'if (cell.max === null || v > cell.max) cell.max = v;', 'if (cell.max === null || v < cell.max) cell.max = v;'],
   ['la date la plus récente prise pour la plus ancienne', 'if (cell.dmin === null || v < cell.dmin) cell.dmin = v;', 'if (cell.dmin === null || v > cell.dmin) cell.dmin = v;'],
   ['les lignes de départ modifiées', "const merged = Object.assign({}, row);\n      measures.forEach", "const merged = row;\n      measures.forEach"],
-  ['des colonnes de résumé seulement sur les clients qui en ont', "merged[`${join.alias}.${m.fn}(${m.column})`] = summarize(m, entry, i);", "if (entry) merged[`${join.alias}.${m.fn}(${m.column})`] = summarize(m, entry, i);"],
-  ['un résumé inconnu qui lève', "      return null;\n    };\n    return (primaryRows", "      throw new Error('inconnu');\n    };\n    return (primaryRows"],
-  ['le genre `children` jamais lu', "if (join.kind === 'children') {", 'if (false) {'],
+  ['des colonnes de résumé seulement sur les clients qui en ont', "merged[`${join.alias}.${m.fn}(${m.column})`] = summaryValue(m, entry, i);", "if (entry) merged[`${join.alias}.${m.fn}(${m.column})`] = summaryValue(m, entry, i);"],
+  ['un résumé inconnu qui lève', "    return null;\n  }\n\n  // Résumer les lignes liées", "    throw new Error('inconnu');\n  }\n\n  // Résumer les lignes liées"],
+  ['le genre `children` jamais lu', "if (join.kind === 'children' || join.kind === 'list') {", 'if (false) {'],
   ['une colonne de départ qui manque non vue', '|| missingKey) { failed.push(join.alias); return; }', '|| false) { failed.push(join.alias); return; }'],
   ['une colonne disparue prise pour « 0 commande »', 'if (lost) { failed.push(join.alias); return; }', ''],
   ['la colonne du lien jamais vérifiée', '([join.secondaryColumn].concat(', '([].concat('],
   ['COUNT qui cherche une colonne « * »', ".filter((m) => m.fn !== 'COUNT')", ''],
-  ['le résumé n\'est pas rendu après', 'rows = aggregateChildren(rows, secondary, join);\n        return;', 'aggregateChildren(rows, secondary, join);\n        return;']
+  ['le résumé n\'est pas rendu après', "rows = join.kind === 'list' ? aggregateListed(rows, secondary, join) : aggregateChildren(rows, secondary, join);\n        return;", "(join.kind === 'list' ? aggregateListed(rows, secondary, join) : aggregateChildren(rows, secondary, join));\n        return;"]
 ];
 let dataSeen = 0;
 DATA_MUTANTS.forEach(([label, from, to]) => {
@@ -463,15 +463,15 @@ const configDone = (async () => {
   ok(/const summaries = graph\.measureIndex\(joins\);/.test(fields) && /summaries\.set\(v\.id, \{ alias: v\.alias, fn: v\.aggregate\.fn, column: v\.aggregate\.column \}\)/.test(fields),
     'un résumé se nomme qu\'il soit déjà posé ou à poser');
   ok(/t\('joins\.agg\.' \+ summary\.fn\.toLowerCase\(\), \{ column: summary\.column \}\)/.test(fields), 'le nom d\'un résumé est dans la langue de l\'interface, jamais l\'identifiant technique');
-  ok(/o\.aggregate \? 'joins\.pick\.hintChildren' : 'joins\.pick\.hint'/.test(fields), 'l\'infobulle d\'un résumé dit ce qu\'il fait');
+  ok(/o\.aggregate \? \(listed\.has\(o\.value\) \? 'joins\.pick\.hintList' : 'joins\.pick\.hintChildren'\) : 'joins\.pick\.hint'/.test(fields), 'l\'infobulle d\'un résumé dit ce qu\'il fait');
   ok(/graph\.virtualColumns\(S\.linkSchema, S\.currentTableId, all, present\)\.concat\(graph\.childColumns\(S\.linkSchema, S\.currentTableId, all, present\)\)\s*\.find\(\(v\) => v\.id === id\)/.test(session),
     'joinColumn retrouve la colonne choisie parmi les deux sortes');
   ok(/const plan = graph\.planChoice\(state\.joins, virtual, all\.length\);/.test(session) && /store\.setJoins\(plan\.joins\);/.test(session), 'le choix passe par planChoice');
   ok(/plan\.full === 'measures' \? t\('joins\.fullMeasures', \{ max: graph\.MAX_MEASURES \}\) : t\('joins\.full', \{ max: graph\.MAX_JOINS \}\)/.test(session), 'un plafond atteint est dit, avec le bon nombre');
   ok(/plans\.slice\(\)\.reverse\(\)\.forEach\(\(plan\) => \{ joins = graph\.undoChoice\(joins, plan\); \}\);/.test(session), 'si la colonne n\'arrive pas, chaque choix est défait, le dernier d\'abord, sur la liste courante');
-  ok(/t\(summarized \? 'joins\.pick\.doneChildren' : 'joins\.pick\.done', \{ tables: created\.join\(', '\) \}\)/.test(session), 'la phrase dit que les filtres du tableau de bord ne s\'appliquent pas aux lignes résumées');
-  ok(/if \(virtual\.aggregate && plan\.created\.length\) summarized = true;/.test(session), 'la phrase du résumé seulement quand une jointure de résumé est née');
-  ok(/escapeHtml\(j\.kind === 'children' \? t\('joins\.viaChildren', \{ column: j\.secondaryColumn \}\) : t\('joins\.via', \{ column: j\.primaryColumn \}\)\)/.test(session),
+  ok(/t\(noteKey, \{ tables: created\.join\(', '\) \}\)/.test(session) && /let noteKey = 'joins\.pick\.done';/.test(session), 'la phrase dit que les filtres du tableau de bord ne s\'appliquent pas aux lignes résumées');
+  ok(/if \(virtual\.aggregate && plan\.created\.length\) noteKey = virtual\.aggregate\.list \? 'joins\.pick\.doneList' : 'joins\.pick\.doneChildren';/.test(session), 'la phrase du résumé seulement quand une jointure de résumé est née');
+  ok(/escapeHtml\(j\.kind === 'children' \? t\('joins\.viaChildren', \{ column: j\.secondaryColumn \}\) : j\.kind === 'list' \? t\('joins\.viaList', \{ column: j\.primaryColumn \}\) : t\('joins\.via', \{ column: j\.primaryColumn \}\)\)/.test(session),
     'la liste « Tables liées » dit, pour un résumé, la colonne qui lie les lignes (échappée)');
   ok(/GristBI\.tableGraph\.sanitizeJoins\(saved\.joins/.test(main), 'un rapport relu passe par le nettoyage');
   // Le menu Filtre, « Que faire avec cette colonne ? » et la table plate n'ont rien de plus à faire : ils passent par columnOptions et joinColumn.
