@@ -48,7 +48,7 @@
     } else if (tile.type === 'pivot') {
       return renderPivot(tile, rows, state, container);
     } else if (tile.type === 'text') {
-      return renderText(tile, container);
+      return renderText(tile, rows, container);
     } else if (tile.type === 'table') {
       return renderTable(tile, rows, container);
     } else if (tile.type === 'progress') {

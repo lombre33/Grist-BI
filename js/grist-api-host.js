@@ -212,6 +212,24 @@
     throw new Error(`Pièce jointe ${attachmentId} : accès refusé par Grist.`);
   }
 
+  // Ce que Grist sait des pièces jointes du document (`_grist_Attachments`, lisible avec l'accès `full` comme les autres tables système que ce widget
+  // lit) : `Map` numéro -> `{ name, type (MIME), size, deleted }`, pour que la tuile « Texte et image » choisisse une image sans télécharger un PDF.
+  // Les colonnes (`fileName`, `fileType`, `fileSize`, `timeDeleted`) sont celles du schéma de grist-core (`sandbox/grist/schema.py`), relues dans la source ;
+  // jamais rejouées dans un vrai Grist depuis cette session. `null` quand la lecture échoue (droits, version de Grist) : l'appelant se rabat alors sur le
+  // numéro de pièce jointe seul, le type étant vérifié sur les octets au téléchargement. Jamais d'exception.
+  async function readAttachmentsMeta() {
+    try {
+      const t = await grist.docApi.fetchTable('_grist_Attachments');
+      const meta = new Map();
+      (t.id || []).forEach((id, i) => {
+        meta.set(id, { name: String((t.fileName || [])[i] || ''), type: String((t.fileType || [])[i] || ''), size: Number((t.fileSize || [])[i]) || 0, deleted: Number((t.timeDeleted || [])[i]) > 0 });
+      });
+      return meta;
+    } catch (e) {
+      return null;
+    }
+  }
+
   // La table de travail telle que Grist la rend (format colonnaire, sans conversion de dates) : sert à
   // choisir les lignes à compléter, pas à l'affichage.
   async function fetchRawTable(tableId) {
@@ -297,7 +315,7 @@
 
   Object.assign(GristBI.api, {
     init, readViewDefault, currentViewDefault, onViewDefaultChange, writeViewDefault,
-    checkAttachmentAccess, getAttachmentBytes, fetchRawTable, addTextColumn, writeColumnValues, safeAttachmentBase,
+    checkAttachmentAccess, getAttachmentBytes, readAttachmentsMeta, fetchRawTable, addTextColumn, writeColumnValues, safeAttachmentBase,
     namesPort, readDocumentSchema, documentOwnerProof
   });
 })(window);

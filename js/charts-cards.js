@@ -14,14 +14,17 @@
   const levelColor = (...args) => parts.levelColor(...args);
   const { CATEGORICAL_PALETTE, useDuckDb, bumpSeq, chartInstances, chartTheme, clamp, computeAggregateSingle, computeGroupBy, computePivot, fmtFor, isStale, liveTile, measureText, trackLoading } = parts;
 
-  // Tuile Texte : aucune donnée, aucune instance ECharts (donc rien à disposer ni à redimensionner). Le contenu
-  // n'est reconstruit que s'il change : la tuile est mise en cache et re-rendue à chaque render() (js/main.js).
-  // `renderTextHtml` échappe tout (js/data.js) : jamais d'HTML saisi par une personne dans le DOM.
-  function renderText(tile, container) {
-    const el = container.querySelector(`[data-tile-id="${tile.id}"] .tile-text-body`);
-    if (!el) return;
+  // Tuile Texte : aucune instance ECharts (donc rien à disposer ni à redimensionner). Le contenu n'est reconstruit que s'il change : la tuile est
+  // mise en cache et re-rendue à chaque render() (js/main.js). `renderTextHtml` échappe tout (js/data.js) : jamais d'HTML saisi par une personne dans
+  // le DOM. Son image éventuelle (« Texte et image », colonne de pièces jointes des lignes affichées) se pose par js/image-tile.js, qui rend la
+  // promesse du dessin.
+  function renderText(tile, rows, container) {
+    const root = container.querySelector(`[data-tile-id="${tile.id}"]`);
+    const el = root && root.querySelector('.tile-text-body');
+    if (!el) return undefined;
     const html = GristBI.data.renderTextHtml(tile.text);
     if (el.dataset.html !== html) { GristBI.safeHtml.setHtml(el, html); el.dataset.html = html; }
+    return GristBI.imageTile ? GristBI.imageTile.render(tile, rows, root) : undefined;
   }
 
   // Table plate (type 'table') : une table HTML dans `.tile-chart` (comme le tableau croisé), colonnes choisies dans

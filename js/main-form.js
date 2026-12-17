@@ -33,7 +33,7 @@
     tileColumnsList, tileLinkNoteEl, tileTextField, tileTextInput, tileTitleInput, tileTypeSelect, trendDimensionSelect, trendField,
     updateDrillLevelsUI, updateNumberFormatUI, updatePaletteSwatch, updateRadarAxesUI, updateRadarEntityValueOptions,
     updateSuggestDateHierarchyVisibility, valueLabelsCheckbox, valueLabelsField, warnPctInput, wordCloudSplitCheckbox,
-    wordCloudSplitField
+    wordCloudSplitField, fillImageForm, imageColumnSelect, readImageForm, updateImageFields
   } = parts;
   // Définies dans un fichier chargé plus tard : liaison tardive, résolue à l'appel.
   const {
@@ -137,6 +137,7 @@
     binsField.hidden = !isHistogram;
     thresholdField.hidden = !isHistogram;
     tileTextField.hidden = !isText;
+    updateImageFields(isText);
     tileColumnsField.hidden = !isTable;
     // Objectif et seuils : la carte KPI (facultatif) et la tuile Progression (obligatoire). La courbe de la carte KPI
     // n'a de sens qu'avec une dimension de tendance (ce sont ses points).
@@ -318,6 +319,7 @@
     // (voir formHasNoDimension/isRadarColumnsMode).
     measureModeSelect.value = tile.measureMode || 'brut';
     dateColumnSelect.value = tile.dateColumn || '';
+    fillImageForm(tile);
     setRadarAxes(tile.radarAxes);
     stackPercentCheckbox.checked = !!tile.stackPercent;
     smallMultiplesCheckbox.checked = !!tile.smallMultiples;
@@ -401,6 +403,8 @@
     updateFormFieldsForType();
   });
   targetColumnSelect.addEventListener('change', updateFormFieldsForType);
+
+  imageColumnSelect.addEventListener('change', updateFormFieldsForType);
 
   radarModeSelect.addEventListener('change', updateFormFieldsForType);
 
@@ -528,7 +532,8 @@
     // Une autre table que celle de travail : tant qu'elle n'est pas lue (ou si elle est illisible), ses colonnes ne sont pas connues — pas de tuile
     // qui la nomme sans pouvoir la lire.
     if (!isText && S.formTable && GristBI.data.tableRowsStatus(store.getState(), S.formTable) !== 'ready') fail('tile-table', 'tileForm.error.tableUnreadable', { table: S.formTable });
-    if (isText && !textValue.trim()) fail('tile-text', 'tileForm.error.textRequired');
+    const image = readImageForm(isText);
+    if (isText && !textValue.trim() && !image.imageColumn) fail('tile-text', 'tileForm.error.textRequired');
     if (isTable && !tableColumns.length) fail('tile-columns', 'tileForm.error.columnsRequired');
     if (usesTarget && target !== undefined && !(Number.isFinite(target) && target > 0)) fail('tile-target', 'tileForm.error.targetPositive');
     else if (isProgress && target === undefined && !targetColumn) fail('tile-target', 'tileForm.error.targetRequired');
@@ -591,7 +596,7 @@
     // voir i18n.js:tileTitle) pour que l'en-tête de tuile suive la langue de l'interface au lieu de
     // rester figé dans celle de sa création.
     const auto = autoTileTitle({
-      isText, isTable, isProgress, isCombo, comboPareto, isHistogram, isBox, isSankey, isSunburst, drillDimensions, isGantt, isCalendar: type === 'calendar', isBubble: isScatter && !!measureSizeSelect.value, measureSize: measureSizeSelect.value, measureY: measureYSelect.value, tableColumns, isPivot, isHeatmap, isRadarColumns, isWordCloudSplit, hasDimension, measureMode,
+      isText, imageOnly: isText && !textValue.trim(), isTable, isProgress, isCombo, comboPareto, isHistogram, isBox, isSankey, isSunburst, drillDimensions, isGantt, isCalendar: type === 'calendar', isBubble: isScatter && !!measureSizeSelect.value, measureSize: measureSizeSelect.value, measureY: measureYSelect.value, tableColumns, isPivot, isHeatmap, isRadarColumns, isWordCloudSplit, hasDimension, measureMode,
       measure, dimension, columnDimension, aggFn, radarAxes, seriesColumn
     });
     const customTitle = tileTitleInput.value.trim();
@@ -614,6 +619,7 @@
     tileData.endColumn = isGantt ? endColumnSelect.value : undefined;
     tileData.bins = isHistogram ? binsValue : undefined;
     tileData.text = isText ? textValue : undefined;
+    Object.assign(tileData, image);
     tileData.columns = isTable ? tableColumns : undefined;
     // Nuage de mots "découpage de cellule" : mesure/agrégat ignorés par le rendu (voir
     // js/charts.js), effacés ici plutôt que laissés à une valeur fantôme du formulaire — même

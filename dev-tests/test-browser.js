@@ -4857,6 +4857,358 @@ async function gaugeHistScenario(browser, origin, { framed }) {
   return { problems, verified };
 }
 
+// « Texte et image » (17/12/2026) : l'image d'une tuile Texte vient d'une colonne « Pièces jointes » de la table de travail. Le geste réel, de bout en bout :
+// le formulaire (la liste n'offre QUE les colonnes de pièces jointes, jugées sur le TYPE Grist, jamais une liste de références de même forme), un texte ou une
+// image est exigé, une image seule est enregistrée sans champ inutile, l'aperçu vivant, le rendu (adresse `data:` : la politique de sécurité ne change pas),
+// l'image qui change avec un VRAI clic sur une barre d'une autre tuile, chaque échec dit en une phrase, une grande image réduite, les quatre places et le
+// cadrage, « Modifier », la photographie de l'export, un contexte sans jeton de lecture, une table sans colonne de pièces jointes. Ce que ça ne prouve pas :
+// un VRAI Grist (la forme de `_grist_Attachments` vient de la source de grist-core, jamais d'un document ouvert) ni GFS (aucun faux hôte ici).
+const IMAGE_COLORS = { red: [220, 30, 30], blue: [30, 60, 220], green: [30, 170, 60], violet: [200, 0, 200] };
+function imageFixture({ withAttachments = true } = {}) {
+  const fiches = {
+    id: [1, 2, 3, 4, 5],
+    Nom: ['Alpha', 'Bravo', 'Charlie', 'Delta', 'Echo'],
+    Region: ['Nord', 'Sud', 'Est', 'Ouest', 'Centre'],
+    Amis: [['L', 2], ['L', 3], null, ['L', 1, 2], ['L', 4]],
+    Montant: [100, 200, 300, 400, 500]
+  };
+  const defs = [['Nom', 'Text'], ['Region', 'Text'], ['Amis', 'RefList:Fiches'], ['Montant', 'Numeric']];
+  if (withAttachments) {
+    // Nord : une image ; Sud : un PDF PUIS une image (le PDF est passé) ; Est : une pièce SUPPRIMÉE puis une image ; Ouest : un PDF seul ; Centre : rien.
+    fiches.Photo = [['L', 11], ['L', 13, 12], ['L', 15, 14], ['L', 13], null];
+    // Une pièce par cas d'échec : 404, pas une image, image abîmée, grande image, trop lourde.
+    fiches.Autre = [['L', 20], ['L', 21], ['L', 22], ['L', 23], ['L', 24]];
+    defs.push(['Photo', 'Attachments'], ['Autre', 'Attachments']);
+  }
+  const meta = { id: [1], tableId: ['Fiches'] };
+  const columns = { id: [], parentId: [], colId: [], type: [], widgetOptions: [] };
+  defs.forEach(([colId, type]) => {
+    columns.id.push(columns.id.length + 1); columns.parentId.push(1); columns.colId.push(colId); columns.type.push(type); columns.widgetOptions.push('');
+  });
+  const files = [[11, 'rouge.png', 'image/png', 0], [12, 'bleu.png', 'image/png', 0], [13, 'note.pdf', 'application/pdf', 0], [14, 'vert.png', 'image/png', 0],
+    [15, 'ancienne.png', 'image/png', 1700000000], [20, 'absente.png', 'image/png', 0], [21, 'texte.png', 'image/png', 0], [22, 'abimee.png', 'image/png', 0],
+    [23, 'grande.png', 'image/png', 0], [24, 'lourde.png', 'image/png', 0]];
+  const attachments = { id: files.map((f) => f[0]), fileName: files.map((f) => f[1]), fileType: files.map((f) => f[2]), fileSize: files.map(() => 1000), timeDeleted: files.map((f) => f[3]) };
+  return { Fiches: fiches, _grist_Tables: meta, _grist_Tables_column: columns, _grist_Attachments: attachments };
+}
+
+// Ouvre l'app (page directe ou cadre isolé) sur un faux document `fixture`, avec de vraies pièces jointes servies par `bytesOf` (id -> octets) :
+// les adresses de téléchargement du faux Grist sont interceptées, chaque identifiant demandé est noté dans `downloads`. Les erreurs vont dans `problems`
+// (le 404 VOULU de la pièce 20 et sa console sont tolérés).
+async function openImagePage(browser, origin, { framed, fixture, noToken, bytesOf, downloads, problems }) {
+  const context = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+  await context.addInitScript((f) => { window.__gristStubPreseed = f; }, fixture);
+  if (noToken) await context.addInitScript(() => { window.__gristStubNoToken = true; });
+  await context.addInitScript(() => {
+    document.addEventListener('securitypolicyviolation', (e) => { console.error('[CSP] ' + e.violatedDirective + ' bloqué : ' + (e.blockedURI || e.sample || '')); });
+  });
+  await context.route((u) => u.hostname !== '127.0.0.1', (route) => {
+    const u = new URL(route.request().url());
+    if (u.hostname === 'docs.getgrist.com' && u.pathname === '/grist-plugin-api.js') route.fulfill({ status: 200, contentType: 'text/javascript', body: gristApiBody() });
+    else { problems.push('requête vers un autre site : ' + u.origin + u.pathname); route.abort(); }
+  });
+  // Le cadre isolé a une origine « null » : sans `access-control-allow-origin` la lecture d'une pièce serait refusée.
+  await context.route('**/_stub/api/docs/stub/attachments/*/download**', (route) => {
+    const url = new URL(route.request().url());
+    const id = Number((url.pathname.match(/attachments\/(\d+)\/download/) || [])[1]);
+    downloads.push(id);
+    const headers = { 'access-control-allow-origin': '*' };
+    if (!bytesOf[id]) route.fulfill({ status: 404, contentType: 'application/json', headers, body: '{"error":"pas de pièce jointe"}' });
+    else route.fulfill({ status: 200, contentType: 'application/octet-stream', headers, body: bytesOf[id] });
+  });
+  const page = await context.newPage();
+  page.on('console', (m) => { if (m.type() === 'error' && !/404/.test(m.text())) problems.push('console : ' + m.text().slice(0, 240)); });
+  page.on('pageerror', (e) => problems.push('exception de page : ' + String(e.message || e).slice(0, 240)));
+  page.on('requestfailed', (r) => {
+    if (new URL(r.url()).hostname !== '127.0.0.1') return;
+    const text = (r.failure() && r.failure().errorText) || 'cause inconnue';
+    if (text !== 'net::ERR_ABORTED') problems.push('requête échouée : ' + r.url().replace(origin, '') + ' (' + text + ')');
+  });
+  page.on('response', (r) => { if (r.status() >= 400 && !/attachments\/20\/download/.test(r.url())) problems.push('réponse ' + r.status() + ' : ' + r.url().replace(origin, '')); });
+  await page.goto(origin + (framed ? '/__frame.html' : '/index.html'), { waitUntil: 'load' });
+  let frame = page.mainFrame();
+  if (framed) { await page.waitForSelector('#app'); frame = await (await page.$('#app')).contentFrame(); }
+  await frame.waitForFunction(() => window.GristBI && GristBI.store && GristBI.store.getState().rows.length === 5 && GristBI.format.getColumnInfo('Nom'), null, { timeout: 25000 });
+  await frame.evaluate(() => { GristBI.i18n.setLang('fr'); if (document.body.dataset.mode !== 'edit') document.getElementById('mode-toggle').click(); });
+  return { context, page, frame };
+}
+
+async function imageTileScenario(browser, origin, { framed }) {
+  const problems = [];
+  const verified = [];
+  const { solidPng, truncatedPng } = require('./lib/png.js');
+  const downloads = [];
+  const bytesOf = {
+    11: solidPng(40, 20, IMAGE_COLORS.red), 12: solidPng(40, 20, IMAGE_COLORS.blue), 13: Buffer.from('%PDF-1.7\n% pas une image'), 14: solidPng(40, 20, IMAGE_COLORS.green),
+    21: Buffer.from('Bonjour, ceci est du texte et non une image.'), 22: truncatedPng(40, 20, IMAGE_COLORS.red), 23: solidPng(2400, 1200, IMAGE_COLORS.violet),
+    24: Buffer.alloc(15 * 1024 * 1024 + 512, 7)
+  };
+  let main = null;
+  try {
+    main = await openImagePage(browser, origin, { framed, fixture: imageFixture(), bytesOf, downloads, problems });
+    const { frame } = main;
+    const settle = async () => { await frame.evaluate(async () => { await GristBI.charts.whenSettled(); }); await frame.waitForTimeout(500); };
+    const pickColumn = async (id, text) => { await frame.click('#' + id); await frame.press('#' + id, 'Control+A'); await frame.type('#' + id, text); await frame.press('#' + id, 'Enter'); };
+    // Ce que montre la carte : zone, note, image (adresse, taille réelle, couleur du centre, description), place, cadrage.
+    const readCard = (id) => frame.evaluate(async (tileId) => {
+      const root = tileId === '__preview__' ? document.getElementById('tile-preview') : document.querySelector('.tile[data-tile-id="' + tileId + '"]');
+      const wrap = root && root.querySelector('.tile-text-wrap');
+      const box = root && root.querySelector('.tile-image-box');
+      if (!box) return null;
+      const img = box.querySelector('img');
+      const note = box.querySelector('.tile-image-note');
+      const out = { boxHidden: box.hidden, note: note && !note.hidden ? note.textContent : '', pos: wrap.dataset.pos, fit: wrap.dataset.fit, alt: '', src: '', visible: false, natural: null, center: null, fitCss: '' };
+      if (img && !img.hidden && img.getAttribute('src')) {
+        out.visible = true; out.src = img.getAttribute('src').slice(0, 22); out.alt = img.alt; out.fitCss = getComputedStyle(img).objectFit;
+        await img.decode().catch(() => {});
+        out.natural = [img.naturalWidth, img.naturalHeight];
+        const canvas = document.createElement('canvas'); canvas.width = img.naturalWidth; canvas.height = img.naturalHeight;
+        const ctx = canvas.getContext('2d', { willReadFrequently: true }); ctx.drawImage(img, 0, 0);
+        out.center = Array.from(ctx.getImageData(Math.floor(canvas.width / 2), Math.floor(canvas.height / 2), 1, 1).data).slice(0, 3);
+      }
+      return out;
+    }, id);
+    const near = (got, want) => !!got && got.every((v, i) => Math.abs(v - want[i]) <= 12);
+    const colorName = (c) => Object.keys(IMAGE_COLORS).find((k) => near(c, IMAGE_COLORS[k])) || JSON.stringify(c);
+    // Attend que la carte montre une image (`img`) ou une phrase définitive (`note`, jamais « Chargement… »).
+    const waitCard = (id, kind) => frame.waitForFunction((a) => {
+      const root = document.querySelector('.tile[data-tile-id="' + a.id + '"]');
+      const box = root && root.querySelector('.tile-image-box');
+      if (!box) return false;
+      if (a.kind === 'img') return !!box.querySelector('img:not([hidden])');
+      const note = box.querySelector('.tile-image-note:not([hidden])');
+      return !!note && !/Chargement/.test(note.textContent);
+    }, { id, kind }, { timeout: 8000 }).then(() => true, () => false);
+    const visible = (id) => frame.evaluate((i) => { const e = document.getElementById(i); return !!e && !e.hidden; }, id);
+
+    // ---- Le formulaire ----------------------------------------------------------------------------------------------------------------------------
+    await frame.evaluate(() => { GristBI.openTilePanel({ type: 'text' }); });
+    await frame.waitForSelector('#tile-text', { state: 'visible', timeout: 8000 });
+    if (!(await visible('tile-image-column-field'))) problems.push('formulaire : le champ « Image » est absent d\'une tuile Texte');
+    if (await visible('tile-image-options')) problems.push('formulaire : place, cadrage et description sont visibles sans colonne choisie');
+    const typeOption = await frame.evaluate(() => (document.querySelector('#tile-type option[value="text"]') || {}).textContent || '');
+    if (!/Texte et image/.test(typeOption)) problems.push('formulaire : l\'option de type dit « ' + typeOption + ' » au lieu de « Texte et image »');
+    await frame.click('#tile-image-column');
+    const choices = await frame.evaluate(() => Array.from(document.getElementById('tile-image-column').parentElement.querySelectorAll('.combobox-option')).map((o) => o.textContent.trim()));
+    const wantChoices = ['Photo', 'Autre'];
+    if (!wantChoices.every((c) => choices.includes(c)) || choices.some((c) => !wantChoices.includes(c) && !/aucun|aucune/i.test(c))) problems.push('liste d\'images : « ' + choices.join(', ') + ' » au lieu des seules colonnes de pièces jointes (Photo, Autre) : une liste de références a la même forme de cellule');
+    await frame.press('#tile-image-column', 'Escape');
+    verified.push('la liste d\'images ne propose que les colonnes de type Pièces jointes (jamais la liste de références Amis ni Nom, Montant)');
+
+    // Ni texte ni image : refusé, et la phrase le dit.
+    await frame.fill('#tile-text', '   ');
+    await frame.click('#submit-tile');
+    const refused = await frame.evaluate(() => ({ tiles: GristBI.store.getState().tiles.length, error: Array.from(document.querySelectorAll('#add-tile-form .field-error')).map((n) => n.textContent).join('|') }));
+    if (refused.tiles !== 0 || !/texte ou choisissez une image/i.test(refused.error)) problems.push('sans texte ni image : ' + refused.tiles + ' tuile(s) posée(s), erreur « ' + refused.error + ' »');
+    verified.push('ni texte ni image : refusé avec la phrase « Saisissez un texte ou choisissez une image. »');
+
+    // L'image seule : colonne Photo, place à gauche, une description. Le cadrage reste « image entière » : rien d'écrit pour lui.
+    await frame.fill('#tile-text', '');
+    await pickColumn('tile-image-column', 'Photo');
+    if (!(await visible('tile-image-options'))) problems.push('formulaire : place, cadrage et description restent cachés une fois la colonne choisie');
+    await frame.selectOption('#tile-image-pos', 'left');
+    await frame.fill('#tile-image-alt', 'Photo de la fiche');
+    // L'aperçu vivant (rendu par le MÊME code que la tuile) montre la première image des lignes : celle de Nord, en rouge.
+    const previewOk = await frame.waitForFunction(() => { const i = document.querySelector('#tile-preview .tile-image-box img:not([hidden])'); return !!i && !!i.getAttribute('src'); }, null, { timeout: 8000 }).then(() => true, () => false);
+    if (!previewOk) problems.push('aperçu : l\'image n\'apparaît pas dans l\'aperçu du panneau');
+    else {
+      const pv = await readCard('__preview__');
+      if (colorName(pv.center) !== 'red' || pv.pos !== 'left') problems.push('aperçu : couleur « ' + colorName(pv.center) + ' » et place « ' + pv.pos + ' » au lieu de rouge et gauche');
+      else verified.push('l\'aperçu du panneau montre la 1re image des lignes (rouge), à gauche');
+    }
+    await frame.click('#submit-tile');
+    const added = await frame.waitForFunction(() => GristBI.store.getState().tiles.some((tl) => tl.type === 'text'), null, { timeout: 8000 }).then(() => true, () => false);
+    if (!added) { problems.push('l\'image seule n\'a pas été ajoutée'); return { problems, verified }; }
+    const saved = await frame.evaluate(() => JSON.parse(JSON.stringify(GristBI.store.getState().tiles.find((tl) => tl.type === 'text'))));
+    const extra = Object.keys(saved).filter((k) => ['imageFit'].includes(k));
+    if (saved.imageColumn !== 'Photo' || saved.imagePos !== 'left' || saved.imageAlt !== 'Photo de la fiche' || extra.length) problems.push('tuile posée : ' + JSON.stringify(saved));
+    if (saved.titleKey !== 'tileTitle.image' || saved.title !== 'Image') problems.push('titre automatique : « ' + saved.title + ' » (' + saved.titleKey + ') au lieu de « Image »');
+    if (saved.text) problems.push('tuile posée : un texte « ' + saved.text + ' » est écrit pour une image seule');
+    verified.push('un vrai clic pose l\'image seule : colonne, place et description écrites, cadrage par défaut jamais écrit, titre « Image »');
+    await settle();
+    const first = await waitCard(saved.id, 'img');
+    const card1 = first ? await readCard(saved.id) : null;
+    if (!card1) problems.push('rendu : la tuile n\'a pas dessiné son image');
+    else {
+      if (!/^data:image\/png/.test(card1.src)) problems.push('rendu : l\'adresse de l\'image commence par « ' + card1.src + ' » (attendu data:image/png : la politique de sécurité n\'accepte rien d\'autre)');
+      if (colorName(card1.center) !== 'red' || card1.alt !== 'Photo de la fiche' || card1.pos !== 'left') problems.push('rendu : couleur « ' + colorName(card1.center) + ' », description « ' + card1.alt + ' », place « ' + card1.pos + ' »');
+      if (card1.fitCss !== 'contain') problems.push('rendu : cadrage « ' + card1.fitCss + ' » au lieu de contain');
+      verified.push('la tuile montre l\'image de Nord (pixel central rouge), en adresse data:, avec sa description');
+    }
+    if (downloads.slice().sort().join() !== '11') problems.push('téléchargements : ' + downloads.join() + ' au lieu de 11 seul (l\'aperçu et la tuile partagent le cache)');
+
+    // ---- Un VRAI clic sur une barre d'une autre tuile change l'image ---------------------------------------------------------------------------------
+    await frame.evaluate(() => GristBI.store.addTile({ id: 'img-bars', type: 'bar', title: 'Par région', dimension: 'Region', measure: 'Montant', aggFn: 'sum' }));
+    await settle();
+    await frame.waitForTimeout(1500); // l'animation d'entrée des barres : un clic visé pendant qu'elles montent tombe à côté
+    // La hauteur d'une barre est le montant de sa région (une ligne par région) : le clic vise un point un peu sous le sommet, donc DANS la barre.
+    const HEIGHT = { Nord: 100, Sud: 200, Est: 300, Ouest: 400, Centre: 500 };
+    const clickBar = async (category) => {
+      const pt = await frame.evaluate(({ category: cat, value: val }) => {
+        const inst = echarts.getInstanceByDom(document.querySelector('.tile[data-tile-id="img-bars"] .tile-chart'));
+        const [x, y] = inst.convertToPixel({ xAxisIndex: 0, yAxisIndex: 0 }, [cat, val]);
+        return { x, y: y + 6 };
+      }, { category, value: HEIGHT[category] });
+      await frame.click('.tile[data-tile-id="img-bars"] .tile-chart', { position: pt });
+    };
+    // Une carte qui montre déjà une image n'est pas « à jour » : on attend la couleur voulue (ou la note) en relisant la carte, au plus 8 s.
+    const shown = async (kind, wantColor) => {
+      await settle();
+      let card = null;
+      for (let i = 0; i < 32; i++) {
+        card = await readCard(saved.id);
+        const done = kind === 'note' ? !!card && !card.visible && !!card.note && !/Chargement/.test(card.note) : !!card && card.visible && (!wantColor || colorName(card.center) === wantColor);
+        if (done) break;
+        await frame.waitForTimeout(250);
+      }
+      return card;
+    };
+    await clickBar('Sud');
+    let c = await shown('img', 'blue');
+    if (!c || colorName(c.center) !== 'blue') problems.push('clic sur Sud : l\'image est « ' + (c && colorName(c.center)) + ' » au lieu de bleu (le PDF placé avant doit être passé)');
+    else verified.push('un vrai clic sur la barre Sud montre l\'image bleue : le PDF qui la précède est passé');
+    await clickBar('Sud'); // le même clic lève le filtre
+    await clickBar('Est');
+    c = await shown('img', 'green');
+    if (!c || colorName(c.center) !== 'green') problems.push('clic sur Est : l\'image est « ' + (c && colorName(c.center)) + ' » au lieu de vert (la pièce supprimée doit être passée)');
+    else verified.push('un vrai clic sur Est montre l\'image verte : la pièce supprimée est passée');
+    await clickBar('Est');
+    await clickBar('Ouest');
+    c = await shown('note');
+    if (!c || c.visible || !/Aucune image/.test(c.note)) problems.push('clic sur Ouest (un PDF seul) : note « ' + (c && c.note) + ' », image visible ' + (c && c.visible) + ' au lieu de « Aucune image dans les lignes affichées »');
+    else verified.push('un vrai clic sur Ouest (un PDF seul) dit « Aucune image dans les lignes affichées. », jamais une tuile vide muette');
+    await clickBar('Ouest');
+    if (downloads.includes(13)) problems.push('téléchargements : le PDF (13) a été téléchargé');
+    if (downloads.includes(15)) problems.push('téléchargements : la pièce supprimée (15) a été téléchargée');
+    await shown('img', 'red');
+    const before = downloads.length;
+    await clickBar('Nord');
+    c = await shown('img', 'red');
+    await clickBar('Nord');
+    await shown('img', 'red');
+    if (!c || colorName(c.center) !== 'red') problems.push('retour sur Nord : l\'image est « ' + (c && colorName(c.center)) + ' » au lieu de rouge');
+    if (downloads.length !== before) problems.push('téléchargements : revenir à une image déjà vue a relu ' + (downloads.length - before) + ' fichier(s) (le cache doit les garder)');
+    verified.push('revenir à une image déjà vue ne relit rien (cache), ni le PDF ni la pièce supprimée ne sont téléchargés');
+
+    // ---- Texte + image : les quatre places et le cadrage --------------------------------------------------------------------------------------------
+    await frame.evaluate((id) => GristBI.store.updateTile(id, { text: 'Bonjour **la** fiche', imagePos: undefined }), saved.id);
+    await settle();
+    const rects = (id) => frame.evaluate((tileId) => {
+      const root = document.querySelector('.tile[data-tile-id="' + tileId + '"]');
+      const r = (sel) => { const e = root.querySelector(sel); const b = e.getBoundingClientRect(); return { x: b.x, y: b.y, w: b.width, h: b.height, hidden: e.hidden }; };
+      return { box: r('.tile-image-box'), body: r('.tile-text-body'), bodyText: root.querySelector('.tile-text-body').textContent };
+    }, id);
+    for (const pos of ['above', 'below', 'left', 'right']) {
+      await frame.evaluate(({ id, pos: p }) => GristBI.store.updateTile(id, { imagePos: p === 'above' ? undefined : p }), { id: saved.id, pos });
+      await settle();
+      const r = await rects(saved.id);
+      const ok = pos === 'above' ? r.box.y + r.box.h <= r.body.y + 1 : pos === 'below' ? r.body.y + r.body.h <= r.box.y + 1 : pos === 'left' ? r.box.x + r.box.w <= r.body.x + 1 : r.body.x + r.body.w <= r.box.x + 1;
+      if (!ok || !/Bonjour/.test(r.bodyText) || r.box.w < 20 || r.box.h < 20) problems.push('place « ' + pos + ' » : image ' + JSON.stringify(r.box) + ' et texte ' + JSON.stringify(r.body));
+    }
+    verified.push('texte et image : l\'image est au-dessus, sous, à gauche et à droite du texte (rectangles mesurés), le texte reste lu');
+    await frame.evaluate((id) => GristBI.store.updateTile(id, { imageColumn: undefined }), saved.id);
+    await settle();
+    const textOnly = await rects(saved.id);
+    if (!textOnly.box.hidden) problems.push('sans colonne d\'image : la zone de l\'image reste visible');
+    await frame.evaluate((id) => GristBI.store.updateTile(id, { imageColumn: 'Photo', imagePos: undefined }), saved.id);
+    await settle();
+
+    // ---- « Modifier » : les champs reviennent, le cadrage se change, la colonne se retire ---------------------------------------------------------
+    await frame.evaluate((id) => { GristBI.closeTilePanel(false); document.querySelector('.tile[data-tile-id="' + id + '"] .tile-edit').click(); }, saved.id);
+    await frame.waitForSelector('#tile-image-column', { state: 'visible', timeout: 8000 });
+    const form = await frame.evaluate(() => ({ column: document.getElementById('tile-image-column').value, pos: document.getElementById('tile-image-pos').value, fit: document.getElementById('tile-image-fit').value, alt: document.getElementById('tile-image-alt').value, text: document.getElementById('tile-text').value, options: !document.getElementById('tile-image-options').hidden }));
+    if (form.column !== 'Photo' || form.pos !== 'above' || form.fit !== 'contain' || form.alt !== 'Photo de la fiche' || !/Bonjour/.test(form.text) || !form.options) problems.push('Modifier : le formulaire relit ' + JSON.stringify(form));
+    await frame.selectOption('#tile-image-fit', 'cover');
+    await frame.click('#submit-tile');
+    await settle();
+    const covered = await readCard(saved.id);
+    if (!covered || covered.fitCss !== 'cover' || covered.fit !== 'cover') problems.push('Modifier : le cadrage « Remplir la zone » donne object-fit « ' + (covered && covered.fitCss) + ' »');
+    const stored = await frame.evaluate((id) => GristBI.store.getState().tiles.find((tl) => tl.id === id), saved.id);
+    if (stored.imageFit !== 'cover') problems.push('Modifier : imageFit « ' + stored.imageFit + ' » au lieu de cover');
+    verified.push('Modifier relit colonne, place, cadrage et description ; « Remplir la zone » donne object-fit: cover');
+
+    // ---- Chaque échec se dit en une phrase ----------------------------------------------------------------------------------------------------------
+    await frame.evaluate((id) => GristBI.store.updateTile(id, { imageColumn: 'Autre', imageFit: undefined, text: '' }), saved.id);
+    await settle();
+    const failures = [['Sud', /pas une image/, 21, 'une pièce qui n\'est pas une image'], ['Est', /abîmée/, 22, 'une image abîmée'], ['Nord', /ne la trouve pas/, 20, 'une pièce introuvable (404)'], ['Centre', /15 Mo/, 24, 'une image trop lourde']];
+    for (const [region, re, attachment, label] of failures) {
+      await clickBar(region);
+      await waitCard(saved.id, 'note');
+      await settle();
+      const f = await readCard(saved.id);
+      if (!f || f.visible || !re.test(f.note)) problems.push(label + ' (' + region + ') : note « ' + (f && f.note) + ' », image visible ' + (f && f.visible));
+      const role = await frame.evaluate((id) => { const n = document.querySelector('.tile[data-tile-id="' + id + '"] .tile-image-note'); return n && n.getAttribute('role'); }, saved.id);
+      if (role !== 'status') problems.push(label + ' : la note n\'est pas annoncée (role « ' + role + ' »)');
+      await clickBar(region);
+      if (!downloads.includes(attachment)) problems.push(label + ' : la pièce ' + attachment + ' n\'a jamais été demandée');
+    }
+    verified.push('pas une image, image abîmée, pièce introuvable (404), image de plus de 15 Mo : une phrase chacune, annoncée (role=status)');
+    // Une grande image (2400 x 1200) est réduite à 1600 px de large : la tuile n'en garde pas 8 Mo en mémoire.
+    await clickBar('Ouest');
+    await waitCard(saved.id, 'img');
+    await settle();
+    const big = await readCard(saved.id);
+    if (!big || !big.visible || big.natural[0] !== 1600 || big.natural[1] !== 800 || colorName(big.center) !== 'violet') problems.push('grande image : ' + JSON.stringify(big && { natural: big.natural, couleur: colorName(big.center) }) + ' au lieu de 1600 x 800, violette');
+    else verified.push('une image de 2400 x 1200 px est réduite à 1600 x 800 px, ses couleurs restent');
+    await clickBar('Ouest');
+
+    // ---- L'export photographie la tuile : l'image y est -----------------------------------------------------------------------------------------
+    await frame.evaluate((id) => GristBI.store.updateTile(id, { imageColumn: 'Photo', text: 'Légende' }), saved.id);
+    await settle();
+    await waitCard(saved.id, 'img');
+    const shot = await frame.evaluate(async (id) => {
+      const res = await GristBI.snapshot.captureTile(id, { scale: 1 });
+      const ctx = res.canvas.getContext('2d', { willReadFrequently: true });
+      const data = ctx.getImageData(0, 0, res.canvas.width, res.canvas.height).data;
+      let red = 0;
+      for (let i = 0; i < data.length; i += 4) if (data[i] > 170 && data[i + 1] < 90 && data[i + 2] < 90) red++;
+      return { width: res.width, red };
+    }, saved.id);
+    if (shot.red < 200) problems.push('photographie de la tuile (export) : ' + shot.red + ' pixel(s) rouge(s) : l\'image n\'y est pas');
+    else verified.push('la photographie de la tuile (celle de l\'export) contient l\'image : ' + shot.red + ' pixels rouges');
+
+    // ---- Enregistré avec le rapport ------------------------------------------------------------------------------------------------------------------------
+    await frame.evaluate(async () => { await GristBI.mainParts.flushPendingSave(); });
+    const config = await frame.evaluate(async () => { const t = await grist.docApi.fetchTable('BI_Dashboard_Config'); return (t.ConfigJSON || []).join('\n'); });
+    if (!/"imageColumn":"Photo"/.test(config) || /"imageFit":"contain"|"imagePos":"above"/.test(config)) problems.push('enregistrement : la configuration ne porte pas imageColumn seul : ' + config.slice(0, 300));
+    else verified.push('la configuration enregistrée porte imageColumn, sans les valeurs par défaut');
+  } catch (e) {
+    problems.push('exception du scénario : ' + String(e && e.message || e).slice(0, 300));
+  } finally {
+    if (main) await main.context.close();
+  }
+
+  // ---- Deux contextes à part : sans jeton de lecture, et une table sans colonne de pièces jointes -----------------------------------------------------
+  let noToken = null;
+  try {
+    noToken = await openImagePage(browser, origin, { framed, fixture: imageFixture(), noToken: true, bytesOf, downloads: [], problems });
+    const frame = noToken.frame;
+    await frame.evaluate(() => GristBI.store.addTile({ id: 'img-solo', type: 'text', imageColumn: 'Photo' }));
+    const said = await frame.waitForFunction(() => { const n = document.querySelector('.tile[data-tile-id="img-solo"] .tile-image-note:not([hidden])'); return !!n && !/Chargement/.test(n.textContent) ? n.textContent : false; }, null, { timeout: 8000 }).then((h) => h.jsonValue(), () => '');
+    if (!/accès aux pièces jointes est refusé/.test(said)) problems.push('sans jeton de lecture : la tuile dit « ' + said + ' » au lieu de « l\'accès aux pièces jointes est refusé »');
+    else verified.push('sans jeton de lecture (accès refusé à l\'hôte) : la tuile le dit, sans image ni erreur de console');
+  } catch (e) {
+    problems.push('exception (sans jeton) : ' + String(e && e.message || e).slice(0, 300));
+  } finally {
+    if (noToken) await noToken.context.close();
+  }
+  let plain = null;
+  try {
+    plain = await openImagePage(browser, origin, { framed, fixture: imageFixture({ withAttachments: false }), bytesOf, downloads: [], problems });
+    const frame = plain.frame;
+    await frame.evaluate(() => { GristBI.openTilePanel({ type: 'text' }); });
+    await frame.waitForSelector('#tile-text', { state: 'visible', timeout: 8000 });
+    const hint = await frame.evaluate(() => ({ text: document.getElementById('tile-image-column-hint').textContent, options: Array.from(document.getElementById('tile-image-column').parentElement.querySelectorAll('.combobox-option')).length }));
+    if (!/Aucune colonne de pièces jointes/.test(hint.text)) problems.push('table sans pièces jointes : l\'aide dit « ' + hint.text + ' »');
+    else verified.push('une table sans colonne de pièces jointes : l\'aide du champ le dit, jamais une liste de références prise pour des images');
+  } catch (e) {
+    problems.push('exception (sans colonne de pièces jointes) : ' + String(e && e.message || e).slice(0, 300));
+  } finally {
+    if (plain) await plain.context.close();
+  }
+  return { problems, verified };
+}
+
 // L'export Excel de bout en bout (rouvert pour la bêta, 10/12/2026) : un VRAI clic sur Exporter > Excel, le fichier arrive par un vrai téléchargement
 // (dans le cadre isolé : `sandbox="allow-scripts allow-downloads"`), puis il est relu avec le vrai ExcelJS : deux onglets du tableau de bord, donc deux
 // feuilles « tableau de bord » avec une image PNG par tuile et deux feuilles de données en tableaux Excel nommés. Aucune erreur de console. Ce que ça ne
@@ -5512,6 +5864,12 @@ async function appearanceHostedScenario(browser, origin) {
       report('jauge avec objectif et seuil d\'histogramme (cadre isolé)', await gaugeHistScenario(browser, origin, { framed: true }), { violations: 'aucune erreur de console' });
       await browser.close(); server.close(); process.exit(failed ? 1 : 0);
     }
+    // `TEST_BROWSER_ONLY=image` : seulement la tuile « Texte et image » (colonne de pièces jointes, 17/12/2026). Jamais pour fusionner.
+    if (process.env.TEST_BROWSER_ONLY === 'image') {
+      report('texte et image (page directe)', await imageTileScenario(browser, origin, { framed: false }), { violations: 'aucune erreur de console' });
+      report('texte et image (cadre isolé)', await imageTileScenario(browser, origin, { framed: true }), { violations: 'aucune erreur de console' });
+      await browser.close(); server.close(); process.exit(failed ? 1 : 0);
+    }
     // `TEST_BROWSER_ONLY=mode` : seulement le mode de couleur unique (consigne GFS 035), pour travailler son étape. Jamais pour fusionner.
     if (process.env.TEST_BROWSER_ONLY === 'mode') {
       report('un seul mode de couleur (page directe)', await modeScenario(browser, origin, { framed: false }), { violations: 'aucune erreur de console' });
@@ -5618,6 +5976,8 @@ async function appearanceHostedScenario(browser, origin) {
     // Objectifs et cibles, lot 3 : la jauge avec objectif (repère, niveau, phrase) et le seuil vertical d'un histogramme.
     report('jauge avec objectif et seuil d\'histogramme (page directe) : vrais gestes, repère, niveaux, phrase, filtres, pixel, clic', await gaugeHistScenario(browser, origin, { framed: false }), { violations: 'aucune erreur de console' });
     report('jauge avec objectif et seuil d\'histogramme (cadre isolé)', await gaugeHistScenario(browser, origin, { framed: true }), { violations: 'aucune erreur de console' });
+    report('texte et image (page directe) : formulaire, aperçu, vrais clics sur une barre, échecs, grande image, export', await imageTileScenario(browser, origin, { framed: false }), { violations: 'aucune erreur de console' });
+    report('texte et image (cadre isolé)', await imageTileScenario(browser, origin, { framed: true }), { violations: 'aucune erreur de console' });
     // L'export Excel, rouvert pour la bêta (10/12/2026) : vrai clic, vrai téléchargement, classeur relu avec le vrai ExcelJS.
     report('export Excel (page directe) : vrai clic, téléchargement, 2 onglets, images, tableaux nommés', await excelScenario(browser, origin, { framed: false }), { violations: 'aucune erreur de console' });
     report('export Excel (cadre isolé, allow-downloads) : même classeur', await excelScenario(browser, origin, { framed: true }), { violations: 'aucune erreur de console' });

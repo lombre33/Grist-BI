@@ -24,7 +24,7 @@
     tileTitleInput, tileTypeSelect, trendDimensionSelect, typeGridEl, typeLineNameEl, updateFormFieldsForType,
     updateNumberFormatUI, valueLabelsCheckbox, warnPctInput, welcomeAddBtn, wordCloudSplitCheckbox, workspaceEl,
     workspaceMainEl, clearFormColumns, fillCombobox, formRows, refreshFormColumns, tableInput, tableNoteEl,
-    updateTableFieldVisibility, writeTableNote, fillCommonFields
+    updateTableFieldVisibility, writeTableNote, fillCommonFields, fillImageForm
   } = parts;
   // Définies dans un fichier chargé plus tard (les suggestions : js/main-suggest.js, juste après celui-ci) : liaison tardive, résolue à l'appel.
   const {
@@ -209,6 +209,7 @@
     gaugeMaxInput.value = 100;
     tileTitleInput.value = '';
     tileTextInput.value = '';
+    fillImageForm({});
     setColumnsPicker([]);
     advancedDetailsEl.open = false;
   }

@@ -141,7 +141,7 @@
     'advice.use.kpi': { fr: 'Mettre en avant UN chiffre clé, avec sa tendance.', en: 'Highlight ONE key figure, with its trend.' },
     'advice.use.progress': { fr: 'Situer chaque catégorie par rapport à son objectif, en % atteint (vert, orange, rouge).', en: 'Place each category against its target, as % reached (green, orange, red).' },
     'advice.use.table': { fr: 'Lire les lignes une à une, avec les colonnes de votre choix, triables d’un clic sur l’en-tête.', en: 'Read the rows one by one, with the columns you pick, sortable by clicking a header.' },
-    'advice.use.text': { fr: 'Poser un titre, une consigne de lecture ou une source sur l’onglet, sans aucune donnée.', en: 'Put a heading, reading instructions or a source on the tab, with no data.' },
+    'advice.use.text': { fr: 'Poser un titre, une consigne de lecture, une source ou une image (pièce jointe) sur l’onglet.', en: 'Put a heading, reading instructions, a source or an image (attachment) on the tab.' },
     'advice.use.gauge': { fr: 'Situer une valeur entre un minimum et un maximum (un objectif).', en: 'Place one value between a minimum and a maximum (a target).' },
     'advice.use.pivot': { fr: 'Croiser deux catégories dans un tableau de chiffres.', en: 'Cross two categories in a table of figures.' },
     // Type inutilisable avec les données du tableau.

@@ -17,6 +17,8 @@ const IDENTIFIANT_SUR = /^[a-z][a-z0-9-]{0,31}$/;
 const CHAMPS_TEXTE = [
   'dimension', 'measure', 'measureY', 'measureSize', 'columnDimension', 'seriesColumn', 'targetColumn', 'startColumn', 'endColumn', 'dateColumn',
   'radarEntityColumn', 'radarEntityValue', 'trendDimension', 'drillDimension', 'title', 'titleKey',
+  // La tuile Texte et image (Grist BI, 17/12/2026) : la colonne de pièces jointes dont vient l'image et sa description lue par un lecteur d'écran ; l'hôte donne les lignes, ce module ne dessine aucune des deux.
+  'imageColumn', 'imageAlt',
   // La table que lit la tuile quand ce n'est pas celle du rapport (Grist BI, 26/11/2026) : lue et gardée, jamais utilisée ici — c'est l'hôte qui donne les lignes.
   'table',
 ];

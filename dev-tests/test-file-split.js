@@ -5,7 +5,7 @@
  *   2. chaque famille de fichiers que les essais lisent « bout à bout » (`readMain`, `readCharts`, `readApi`, `readI18n`, `readPanel`) est dans l'ordre exact où
  *      `index.html` et le harnais les chargent (sinon un essai lirait un autre code que celui qui tourne) ;
  *   3. le pont vers Grist (`js/grist-api.js` + `js/grist-api-comments.js` + `js/grist-api-host.js`) : le cœur seul n'expose que ses 18 fonctions et `GristBI.apiParts`,
- *      les trois ensemble exposent les 36 noms d'avant la coupure, chaque fichier dit clairement qu'il se charge après le cœur ;
+ *      les trois ensemble exposent les 37 noms (36 d'avant la coupure + `readAttachmentsMeta`), chaque fichier dit clairement qu'il se charge après le cœur ;
  *   4. les fichiers de l'interface (`js/main-*.js`) : chaque liaison tardive `const { f } = parts.late('f')` (`parts.late`, posé par `js/main-core.js`) vise un nom que l'un des fichiers dépose
  *      dans `parts`, et aucune fonction n'est déposée par deux fichiers ;
  *   5. des fautes volontaires : le compteur voit un fichier trop long, l'ordre inversé et un fichier de moins sont refusés.
@@ -110,7 +110,7 @@ const CORE_NAMES = ['afterNamesUpdate', 'blankConfig', 'configNamesStatus', 'cre
   'listAvailableTables', 'loadConfig', 'loadConfigById', 'loadTable', 'mergeConfigNames', 'organizeInternalPages', 'readColumnFormats', 'readLinkSchema',
   'refColumnsForTable', 'refreshConfigNames', 'reportRowId', 'saveConfig'];
 const OTHER_NAMES = ['addComment', 'addTextColumn', 'checkAttachmentAccess', 'commentsCarryReportId', 'currentViewDefault', 'documentOwnerProof', 'fetchRawTable',
-  'getAttachmentBytes', 'getCurrentUserEmail', 'init', 'loadOrCreateComments', 'namesPort', 'onViewDefaultChange', 'readDocumentSchema', 'readViewDefault',
+  'getAttachmentBytes', 'getCurrentUserEmail', 'init', 'loadOrCreateComments', 'namesPort', 'onViewDefaultChange', 'readAttachmentsMeta', 'readDocumentSchema', 'readViewDefault',
   'safeAttachmentBase', 'writeColumnValues', 'writeViewDefault'];
 const ALL_API_NAMES = CORE_NAMES.concat(OTHER_NAMES).sort();
 
@@ -127,8 +127,8 @@ const apiSource = (f) => read('js', f);
   assert.deepStrictEqual(Object.keys(core.api).sort(), CORE_NAMES.slice().sort(), 'le cœur seul expose ses 18 fonctions');
   assert.ok(core.apiParts && ['CONFIG_TABLE', 'COMMENTS_TABLE', 'USER_PROBE_TABLE', 'tableExistsConfirmed', 'actualAddTableId', 'loadOrCreateTable', 'organizeInternalPages', 'probeConfigTable', 'readColumnMeta', 'forgetTableList'].every((k) => k in core.apiParts), 'le cœur dépose ce que les deux autres fichiers reprennent');
   const all = loadApi(API_FILES.map(apiSource));
-  assert.deepStrictEqual(Object.keys(all.api).sort(), ALL_API_NAMES, 'les trois fichiers ensemble exposent les 36 noms d\'avant la coupure');
-  assert.strictEqual(ALL_API_NAMES.length, 36);
+  assert.deepStrictEqual(Object.keys(all.api).sort(), ALL_API_NAMES, 'les trois fichiers ensemble exposent les 37 noms (les 36 d\'avant la coupure et la lecture des pièces jointes)');
+  assert.strictEqual(ALL_API_NAMES.length, 37);
   Object.values(all.api).forEach((v) => assert.ok(typeof v === 'function', 'chaque nom de l\'API est une fonction'));
   // Le cœur est le seul à poser `GristBI.api = …` : les deux autres l'AJOUTENT, sans le remplacer.
   assert.ok(!/GristBI\.api\s*=[^=]/.test(apiSource('grist-api-comments.js')) && !/GristBI\.api\s*=[^=]/.test(apiSource('grist-api-host.js')), 'les deux fichiers voisins ajoutent à GristBI.api, ils ne le remplacent pas');
@@ -136,7 +136,7 @@ const apiSource = (f) => read('js', f);
   for (const f of ['grist-api-comments.js', 'grist-api-host.js']) {
     assert.throws(() => loadApi([apiSource(f)]), /se charge après js\/grist-api\.js/, `${f} sans le cœur dit pourquoi il refuse`);
   }
-  console.log('OK pont Grist — le cœur seul : 18 fonctions et ses internes ; les trois : les 36 noms, une fonction chacun ; chaque voisin refuse de se charger sans le cœur');
+  console.log('OK pont Grist — le cœur seul : 18 fonctions et ses internes ; les trois : les 37 noms, une fonction chacun ; chaque voisin refuse de se charger sans le cœur');
 }
 
 // ---- 4. les fichiers de l'interface : liaisons tardives et dépôts ---------------------------------------------------------------------------------------------

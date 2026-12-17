@@ -33,6 +33,9 @@ export const D_AFFICHAGE = {
   // `column` (Grist BI, 10/12/2026) : un trait par catégorie, tiré de `targetColumn` ; un aspect de plus que ce module ne dessine pas encore (comme les deux autres repères).
   refLine: ['average', 'value', 'column'],
   lineShape: ['smooth', 'step'],
+  // La place et le cadrage de l'image d'une tuile Texte et image (Grist BI, 17/12/2026) : un aspect, jamais une donnée.
+  imagePos: ['above', 'below', 'left', 'right'],
+  imageFit: ['contain', 'cover'],
 };
 
 // Le type d'une série quand une tuile mêle barres et courbe (`measures[].type`).
