@@ -109,5 +109,6 @@
   function forgetTileTables() {
     tileTablesAsked.clear();
     suggestionTables.clear();
+    if (GristBI.imageTile) GristBI.imageTile.clear(); // les pièces jointes lues appartiennent à l'ancien rapport ou aux anciennes données
   }
 })(window);

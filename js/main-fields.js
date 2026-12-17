@@ -17,7 +17,8 @@
     radarEntityColumnSelect, radarEntityValueSelect, radarModeSelect, seriesSelect, startColumnSelect, store,
     suggestDateHierarchyBtn, targetColumnSelect, tileColumnsList, tileTypeSelect, trendDimensionSelect,
     wordCloudSplitCheckbox, colorTargetCheckbox, colorTargetField, gaugeMinField, refLineField, refLineSelect, targetAggField,
-    targetColumnField, targetColumnHint, targetColumnLabel, targetDirField, targetSlotEl, thresholdsField
+    targetColumnField, targetColumnHint, targetColumnLabel, targetDirField, targetSlotEl, thresholdsField,
+    imageAltInput, imageColumnField, imageColumnHint, imageColumnSelect, imageFitSelect, imageOptionsEl, imagePosSelect
   } = parts;
   // La table que lit la tuile du FORMULAIRE quand ce n'est pas la table de travail (champ « Table », lot 2 de « colonnes de toutes les tables »,
   // 26/11/2026) ; '' = la table de travail. Réglée par `changeFormTable` (js/main-form.js), remise à '' par `resetTileForm`.
@@ -31,7 +32,7 @@
   Object.assign(parts, {
     autoTileTitle, availableColumns, blendJoinColumns, columnOptions, clearFormColumns, formColumnOptions, formRows, refreshFormColumns, createDrillLevelSelect, createRadarAxisSelect, fillCombobox,
     formHasNoDimension, genTileId, inferColumnKind, isRadarColumnsMode, isWordCloudSplitMode, numberFormatFromForm,
-    fillColumnPick, numericColumns, readColumnsOrder, readColumnsPicker, refreshColumnSelects, renderColumnsPicker, resetDrillLevels,
+    fillColumnPick, numericColumns, fillImageForm, readColumnsOrder, readImageForm, refreshImageColumns, updateImageFields, readColumnsPicker, refreshColumnSelects, renderColumnsPicker, resetDrillLevels,
     resetRadarAxes, setColumnsPicker, setNumberFormatForm, showError, showNotice, supportsLevels, updateDrillLevelsUI,
     updateNumberFormatUI, updatePaletteSwatch, updateRadarAxesUI, updateRadarEntityValueOptions,
     updateSuggestDateHierarchyVisibility, updateTargetFields, withDateHierarchies, writeTableNote
@@ -99,7 +100,7 @@
   // `prepare` : choisir une colonne d'une table liée qu'on n'a pas encore jointe (`columnOptions` plus bas) pose d'abord la jointure
   // (js/main-session.js:ensureColumnJoined) ; les listes de valeurs (`radarEntityValueSelect`) n'en proposent jamais.
   [dimensionSelect, columnDimensionSelect, startColumnSelect, endColumnSelect, seriesSelect, measureSelect, measureYSelect, measureSizeSelect, trendDimensionSelect, dateColumnSelect,
-   radarEntityColumnSelect, radarEntityValueSelect, targetColumnSelect, columnPickEl].forEach((input) => {
+   radarEntityColumnSelect, radarEntityValueSelect, imageColumnSelect, targetColumnSelect, columnPickEl].forEach((input) => {
     GristBI.combobox.attach(input, input.nextElementSibling, { strict: true, prepare: ensureColumnJoined });
   });
 
@@ -206,6 +207,7 @@
     fillCombobox(radarEntityColumnSelect, choices, { blankLabel: t('tileForm.none.f') });
     updateRadarEntityValueOptions(rows);
     fillCombobox(dateColumnSelect, choices);
+    refreshImageColumns(S.formTable ? store.getState().rows : rows);
     // Table plate : les colonnes des tables liées qu'on n'a pas encore jointes se proposent à la suite (les cocher pose la jointure).
     S.columnsPickerPending = choices.filter((o) => typeof o === 'object' && o.pending);
     refreshColumnsPicker(cols);
@@ -238,11 +240,55 @@
     if (columnPickEl.value && (pickableValues.indexOf(columnPickEl.value) === -1 || (S.columnHelperRows && S.columnHelperRows !== rows))) { columnPickEl.value = ''; hideColumnResults(); }
   }
 
+  // Image d'une tuile Texte (« Texte et image », 17/12/2026) : une colonne « Pièces jointes » de la table de travail. Jugée sur son TYPE Grist (lu
+  // par `readColumnFormats`, js/format.js:getColumnInfo) et jamais sur ses valeurs : une liste de références a la même forme de cellule (['L', 3, 5]).
+  // Une table que lit `tile.table` n'en porte pas (le champ « Table » est masqué pour une note) et une jointure n'apporte jamais de pièce jointe.
+  let imageChoiceCount = 0;
+  function refreshImageColumns(rows) {
+    const cols = availableColumns(rows).filter((col) => {
+      const info = GristBI.format.getColumnInfo(col);
+      return !!info && info.type === 'Attachments';
+    });
+    imageChoiceCount = cols.length;
+    fillCombobox(imageColumnSelect, cols, { blankLabel: t('tileForm.none.f'), keepEmpty: true });
+    updateImageFields(tileTypeSelect.value === 'text');
+  }
+
+  // Les champs de l'image : visibles pour une note seulement ; la place, le cadrage et la description n'ont de sens qu'avec une colonne choisie ;
+  // sans colonne « Pièces jointes » dans la table, l'aide le dit (au lieu d'une liste vide).
+  function updateImageFields(isText) {
+    imageColumnField.hidden = !isText;
+    imageOptionsEl.hidden = !isText || !imageColumnSelect.value;
+    const key = (imageChoiceCount || imageColumnSelect.value) ? 'tileForm.image.column.hint' : 'tileForm.image.column.none';
+    imageColumnHint.dataset.i18n = key;
+    imageColumnHint.textContent = t(key);
+  }
+
+  // Le formulaire <-> les champs de la tuile : jamais écrits quand ils valent leur défaut (au-dessus, image entière, sans description), `undefined`
+  // pour un autre type de tuile (effacer plutôt que laisser une valeur fantôme, voir readTileForm).
+  function fillImageForm(tile) {
+    imageColumnSelect.value = tile.imageColumn || '';
+    imagePosSelect.value = GristBI.data.imagePosOf(tile);
+    imageFitSelect.value = GristBI.data.imageFitOf(tile);
+    imageAltInput.value = GristBI.data.imageAltOf(tile);
+  }
+
+  function readImageForm(isText) {
+    const imageColumn = isText ? imageColumnSelect.value : '';
+    const alt = imageAltInput.value.trim().slice(0, GristBI.data.IMAGE_ALT_MAX);
+    return {
+      imageColumn: imageColumn || undefined,
+      imagePos: imageColumn && imagePosSelect.value !== 'above' && GristBI.data.IMAGE_POSITIONS.includes(imagePosSelect.value) ? imagePosSelect.value : undefined,
+      imageFit: imageColumn && imageFitSelect.value === 'cover' ? 'cover' : undefined,
+      imageAlt: imageColumn && alt ? alt : undefined
+    };
+  }
+
   // Vide tous les champs de COLONNE du formulaire : changer la table que lit la tuile rend celles d'avant sans objet (une colonne du même nom dans une
   // autre table n'est pas la même colonne).
   function clearFormColumns() {
     [dimensionSelect, columnDimensionSelect, startColumnSelect, endColumnSelect, seriesSelect, measureSelect, measureYSelect, measureSizeSelect,
-      trendDimensionSelect, targetColumnSelect, radarEntityColumnSelect, radarEntityValueSelect, dateColumnSelect].forEach((input) => { input.value = ''; });
+      trendDimensionSelect, targetColumnSelect, radarEntityColumnSelect, radarEntityValueSelect, dateColumnSelect, imageColumnSelect].forEach((input) => { input.value = ''; });
     resetDrillLevels();
     resetRadarAxes();
     setColumnsPicker([], availableColumns(formRows()));
@@ -355,7 +401,7 @@
   function autoTileTitle(p) {
     let key;
     let vars;
-    if (p.isText) { key = 'tileTitle.text'; vars = undefined; }
+    if (p.isText) { key = p.imageOnly ? 'tileTitle.image' : 'tileTitle.text'; vars = undefined; }
     else if (p.isHistogram) { key = 'tileTitle.histogram'; vars = { measure: p.measure }; }
     else if (p.isGantt) { key = 'tileTitle.gantt'; vars = { dimension: p.dimension }; }
     else if (p.isCalendar) { key = 'tileTitle.calendar'; vars = { measure: p.measure, dimension: p.dimension }; }

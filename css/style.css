@@ -1420,7 +1420,21 @@ td.pivot-cell:not(.pivot-cell-empty):not(.pivot-total-cell):hover { background: 
 
 /* Tuile Texte (type 'text') : une note, pas une donnée. Défile si le texte dépasse la hauteur fixe de la
    tuile (CLAUDE.md §7 n°8). Le bouton « Détail » n'a rien à détailler. */
-.tile-text-body { flex: 1; min-height: 0; overflow: auto; padding-top: 4px; font-size: 13px; line-height: 1.5; color: var(--text-secondary); overflow-wrap: anywhere; }
+/* Texte et image : la carte est une colonne (image au-dessus ou sous le texte) ou une rangée (image à gauche ou à droite) ; l'image est POSÉE (absolue)
+   dans sa zone, qui prend sa taille de la tuile : jamais l'inverse (une image haute ne grandit pas la tuile, piège n°8). */
+.tile-text-wrap { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 8px; }
+.tile-text-wrap[data-pos="left"], .tile-text-wrap[data-pos="right"] { flex-direction: row; }
+.tile-image-box { position: relative; flex: 3 1 0; min-width: 0; min-height: 0; overflow: hidden; border-radius: var(--radius-sm, 6px); display: flex; align-items: center; justify-content: center; }
+.tile-image-box[hidden] { display: none; }
+.tile-text-wrap[data-pos="below"] .tile-image-box, .tile-text-wrap[data-pos="right"] .tile-image-box { order: 2; }
+.tile-text-wrap[data-pos="left"] .tile-image-box, .tile-text-wrap[data-pos="right"] .tile-image-box { flex: 2 1 0; }
+.tile-image { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
+.tile-image[hidden] { display: none; }
+.tile-text-wrap[data-fit="cover"] .tile-image { object-fit: cover; }
+.tile-image-note { margin: 0; padding: 8px; font-size: 12px; line-height: 1.4; text-align: center; color: var(--text-muted); }
+.tile-image-note[hidden] { display: none; }
+.tile-text-body:empty { display: none; }
+.tile-text-body { flex: 2 1 0; min-height: 0; overflow: auto; padding-top: 4px; font-size: 13px; line-height: 1.5; color: var(--text-secondary); overflow-wrap: anywhere; }
 .tile-text-body h3 { margin: 0 0 6px; font-size: 15px; line-height: 1.3; color: var(--text); }
 .tile-text-body h4 { margin: 0 0 4px; font-size: 13px; color: var(--text); }
 .tile-text-body p { margin: 0 0 6px; }

@@ -58,6 +58,9 @@
     return typeof raw === 'string' && raw !== '' && raw.length <= TABLE_NAME_MAX && !CONTROL_CHARS.test(raw);
   }
 
+  const IMAGE_ALT_MAX = 200;
+  const hasBad = (tile, key, ok) => Object.prototype.hasOwnProperty.call(tile, key) && tile[key] !== undefined && !ok(tile[key]);
+
   // Rend des pages dont toutes les tuiles ont un id sûr et unique (et, si elles en portent un, un nom de table bien formé). Rend la MÊME
   // référence quand rien ne change (le cas de toute configuration écrite par ce widget) : `main.js:render()` compare `state.pages`
   // par référence pour décider d'une sauvegarde, une copie à chaque chargement en déclencherait une.
@@ -74,10 +77,16 @@
         if (!tile || typeof tile !== 'object') { pageChanged = true; return null; }
         const id = safeTileId(tile.id, used);
         const badTable = Object.prototype.hasOwnProperty.call(tile, 'table') && tile.table !== undefined && !isTableName(tile.table);
-        if (id === tile.id && !badTable) return tile;
+        // L'image d'une tuile Texte (« Texte et image ») : la colonne est un nom de colonne, la description un texte court ; place et cadrage
+        // sont lus avec leur défaut quand la valeur n'est pas dans la liste (valeur à venir gardée telle quelle).
+        const badImage = hasBad(tile, 'imageColumn', isTableName);
+        const badAlt = hasBad(tile, 'imageAlt', (v) => typeof v === 'string' && v.length <= IMAGE_ALT_MAX);
+        if (id === tile.id && !badTable && !badImage && !badAlt) return tile;
         pageChanged = true;
         const fixed = Object.assign({}, tile, { id });
         if (badTable) delete fixed.table;
+        if (badImage) delete fixed.imageColumn;
+        if (badAlt) delete fixed.imageAlt;
         return fixed;
       }).filter(Boolean);
       if (!pageChanged && safeTiles.length === tiles.length) return page;

@@ -59,6 +59,50 @@
       .join('\n').trim();
   }
 
+  // ---- Image d'une tuile Texte (tuile « Texte et image », 17/12/2026) -----------------------------------------------
+  // La tuile Texte peut aussi montrer UNE image, prise dans une colonne de PIÈCES JOINTES de la table qu'elle lit (`tile.imageColumn`) : la première
+  // image des lignes encore affichées (un filtre ou un clic ailleurs la change ; une table à une seule ligne donne une image fixe). Aucune adresse
+  // web, aucun fichier posé dans la configuration : seul l'identifiant de colonne y est écrit. Réglages facultatifs, jamais écrits à leur valeur par
+  // défaut (une tuile d'avant reste identique) : `imagePos` (au-dessus, à gauche, à droite, sous le texte), `imageFit` (entière ou remplie),
+  // `imageAlt` (description lue par un lecteur d'écran). Seuls les formats que le navigateur dessine sans risque (PNG, JPEG, GIF, WebP) : jamais un SVG,
+  // qui peut porter du script. Pur JS ; le téléchargement et le dessin sont dans js/image-tile.js et js/charts-cards.js.
+  const IMAGE_POSITIONS = ['above', 'left', 'right', 'below'];
+  const IMAGE_FITS = ['contain', 'cover'];
+  const IMAGE_TYPES = ['image/png', 'image/jpeg', 'image/gif', 'image/webp'];
+  const IMAGE_ALT_MAX = 200;
+  // Une valeur inconnue (version future du widget) est gardée dans la configuration et lue avec le défaut.
+  const imagePosOf = (tile) => (tile && IMAGE_POSITIONS.includes(tile.imagePos) ? tile.imagePos : 'above');
+  const imageFitOf = (tile) => (tile && IMAGE_FITS.includes(tile.imageFit) ? tile.imageFit : 'contain');
+  const imageAltOf = (tile) => (tile && typeof tile.imageAlt === 'string' ? tile.imageAlt.slice(0, IMAGE_ALT_MAX) : '');
+
+  // Les numéros de pièces jointes d'une cellule : Grist rend `['L', 12, 13]` (vide : `null`, `[]` ou `['L']`). Seuls comptent les entiers positifs,
+  // chacun une fois.
+  function attachmentIdsOf(cell) {
+    if (!Array.isArray(cell)) return [];
+    const ids = [];
+    (cell[0] === 'L' ? cell.slice(1) : cell).forEach((v) => { if (Number.isInteger(v) && v > 0 && !ids.includes(v)) ids.push(v); });
+    return ids;
+  }
+
+  // Une pièce jointe est une image dessinable d'après ce que Grist en dit (`meta` : `{ type, deleted }` d'une ligne de `_grist_Attachments`).
+  const isImageMeta = (meta) => Boolean(meta) && !meta.deleted && IMAGE_TYPES.includes(String(meta.type || '').toLowerCase());
+
+  // L'image à montrer : la première pièce jointe de type image de la première ligne qui en a une (`rows` = les lignes encore affichées, dans l'ordre).
+  // `meta` (`Map` numéro -> `{ type, name, deleted }`, ou `null` quand Grist ne l'a pas donnée) écarte les PDF et les pièces supprimées ; un numéro que
+  // `meta` ne connaît pas reste candidat (le téléchargement dira ce que c'est). `null` : aucune image.
+  function pickImageAttachment(tile, rows, meta) {
+    const column = tile && tile.imageColumn;
+    if (typeof column !== 'string' || !column || !Array.isArray(rows)) return null;
+    const known = meta && typeof meta.get === 'function' ? meta : null;
+    for (const row of rows) {
+      for (const id of attachmentIdsOf(row && row[column])) {
+        const m = known ? known.get(id) : null;
+        if (!m || isImageMeta(m)) return { id, name: m ? String(m.name || '') : '' };
+      }
+    }
+    return null;
+  }
+
   // ---- Objectif et progression (carte KPI avec objectif, tuile « Progression ») ---------------------------------
   // Un objectif (valeur saisie `tile.target`, ou colonne `tile.targetColumn` agrégée par `tile.targetAgg`, comme la mesure s'il est
   // absent) donne un pourcentage atteint et un NIVEAU. Deux sens (`tile.targetDir`, absent = « atteindre ou dépasser ») :
@@ -297,7 +341,7 @@
   }
 
   return {
-    TEXT_TILE_MAX, renderTextHtml, plainTextOf, DEFAULT_GOOD_PCT, DEFAULT_WARN_PCT, DEFAULT_GOOD_PCT_MAX, DEFAULT_WARN_PCT_MAX,
+    TEXT_TILE_MAX, renderTextHtml, plainTextOf, IMAGE_POSITIONS, IMAGE_FITS, IMAGE_TYPES, IMAGE_ALT_MAX, imagePosOf, imageFitOf, imageAltOf, attachmentIdsOf, isImageMeta, pickImageAttachment, DEFAULT_GOOD_PCT, DEFAULT_WARN_PCT, DEFAULT_GOOD_PCT_MAX, DEFAULT_WARN_PCT_MAX,
     TARGET_AGGS, TARGET_DIRS, targetAggOf, targetDirOf, defaultThresholds, targetProgress, targetGap, signedGap, progressRows,
     supportsTargetColor, targetColorOn, targetMarkRows, gaugeGoal, histogramThresholdOf,
     sparklineValues, sparklineGeometry, TABLE_TILE_MAX_ROWS, TABLE_EXPORT_MAX_ROWS, tableColumnsOf, cellText,

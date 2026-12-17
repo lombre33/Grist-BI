@@ -645,7 +645,7 @@
         <option value="pivot" data-i18n="tileForm.type.pivot">Tableau croisé</option>
         <option value="heatmap" data-i18n="tileForm.type.heatmap">Carte de chaleur</option>
         <option value="table" data-i18n="tileForm.type.table">Table</option>
-        <option value="text" data-i18n="tileForm.type.text">Texte</option>
+        <option value="text" data-i18n="tileForm.type.text">Texte et image</option>
       </select>
     </div>
       <div class="field" id="tile-table-field" hidden>
@@ -832,6 +832,37 @@
           <label for="tile-text" data-i18n="tileForm.text.label">Texte</label>
           <textarea id="tile-text" rows="6" maxlength="2000" autocomplete="off"></textarea>
           <p class="field-hint" data-i18n="tileForm.text.hint">Une ligne vide sépare les paragraphes. « # » pour un titre, « - » pour une liste, **gras**. Le HTML n'est pas interprété.</p>
+        </div>
+        <div class="field" id="tile-image-column-field" hidden>
+          <label for="tile-image-column" data-i18n="tileForm.image.column.label">Image (colonne de pièces jointes)</label>
+          <div class="combobox">
+            <input type="text" id="tile-image-column" class="combobox-input" />
+            <ul class="combobox-list" hidden></ul>
+          </div>
+          <p class="field-hint" id="tile-image-column-hint" data-i18n="tileForm.image.column.hint">L'image est la première pièce jointe de type image des lignes affichées : un filtre posé ailleurs la change. Une table d'une seule ligne donne une image fixe.</p>
+        </div>
+        <div id="tile-image-options" hidden>
+          <div class="field">
+            <label for="tile-image-pos" data-i18n="tileForm.image.pos.label">Place de l'image</label>
+            <select id="tile-image-pos">
+              <option value="above" data-i18n="tileForm.image.pos.above">Au-dessus du texte</option>
+              <option value="below" data-i18n="tileForm.image.pos.below">Sous le texte</option>
+              <option value="left" data-i18n="tileForm.image.pos.left">À gauche du texte</option>
+              <option value="right" data-i18n="tileForm.image.pos.right">À droite du texte</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="tile-image-fit" data-i18n="tileForm.image.fit.label">Cadrage</label>
+            <select id="tile-image-fit">
+              <option value="contain" data-i18n="tileForm.image.fit.contain">Image entière</option>
+              <option value="cover" data-i18n="tileForm.image.fit.cover">Remplir la zone (les bords sont rognés)</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="tile-image-alt" data-i18n="tileForm.image.alt.label">Description de l'image (facultatif)</label>
+            <input type="text" id="tile-image-alt" maxlength="200" autocomplete="off" />
+            <p class="field-hint" data-i18n="tileForm.image.alt.hint">Lue par un lecteur d'écran. Sans description, c'est le nom du fichier.</p>
+          </div>
         </div>
         <div class="field" id="tile-title-field">
           <label for="tile-title" data-i18n="tilePanel.titleField.label">Titre (facultatif)</label>
@@ -1109,6 +1140,7 @@
   <script src="../js/grist-api.js"></script>
   <script src="../js/grist-api-comments.js"></script>
   <script src="../js/grist-api-host.js"></script>
+  <script src="../js/image-tile.js"></script>
   <script src="../js/duckdb-engine.js"></script>
   <script src="../js/appbar.js"></script>
   <script src="../js/dialogs.js"></script>

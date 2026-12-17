@@ -642,7 +642,7 @@
         </span>`}</div>`;
     GristBI.safeHtml.setHtml(el, tile.type === 'text'
       ? `${header}
-         <div class="tile-text-body"></div>`
+         <div class="tile-text-wrap" data-pos="above"><div class="tile-image-box" hidden></div><div class="tile-text-body"></div></div>`
       : tile.type === 'kpi'
       ? `${header}
          <div class="tile-kpi">

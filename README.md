@@ -190,7 +190,7 @@ Tous se choisissent dans « Ajouter une visualisation ». Chacun est proposé av
 | **Étudier une répartition** | Histogramme (avec un seuil vertical au choix) · Boîte à moustaches (médiane, quartiles, valeurs aberrantes) · Nuage de points (ou bulles : taille et couleur en plus) · Radar |
 | **Afficher un chiffre** | Carte KPI (tendance, courbe, objectif, seuils de couleur) · Jauge (avec un objectif : repère sur le cadran, arc coloré selon le niveau atteint) |
 | **Lire des valeurs** | Tableau croisé (cellules colorables) · Carte de chaleur · Table plate (colonnes au choix, tri d'un clic) |
-| **Expliquer** | Texte : une note sans données (titre, liste, gras) |
+| **Expliquer** | Texte et image : une note (titre, liste, gras) avec, si vous le voulez, l'image d'une colonne « Pièces jointes » de la table (au-dessus, sous, à gauche ou à droite du texte ; l'image change avec les filtres) |
 
 Un vingt-troisième type, le **nuage de mots**, apparaît grisé dans la version autonome (voir les [limites](#limites-connues-de-lalpha)).
 
@@ -241,6 +241,7 @@ Voici ce qu'il vaut mieux savoir avant de l'adopter.
 | Extensions de l'hôte Grist Factory Suite (`d3-cloud`, `pdf.js`) | l'adresse et l'empreinte que l'hôte donne | seulement si le widget est lancé dans cet hôte et que l'extension est ajoutée : jamais en version autonome |
 | Preuve que vous êtes propriétaire du document | l'API du document, à l'adresse que Grist donne, avec un jeton d'écriture : une seule requête de lecture dont la réponse (accordée ou refusée) est la seule chose retenue ; jamais dans l'hôte Grist Factory Suite | une fois, seulement quand un document aux noms de colonnes d'avant doit être renommé |
 | Pièces jointes d'une publication | l'API du document, à l'adresse que Grist donne avec un jeton en lecture seule (refusée si elle n'est pas en https) | à chaque PDF d'un lot de mots-clés, avec l'extension seulement |
+| Image d'une tuile « Texte et image » | la même adresse et le même jeton en lecture seule : la pièce jointe est lue puis affichée comme une image du widget (jamais une adresse web) | à l'affichage d'une tuile qui a une colonne d'image : une lecture par image, gardée en mémoire (24 images au plus, 15 Mo chacune) ; aucune image web, aucun envoi |
 
 Chaque dossier de `js/vendor/` contient la licence de la bibliothèque qu'il embarque.
 

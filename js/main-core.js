@@ -309,6 +309,14 @@
   const tileTextField = document.getElementById('tile-text-field');
 
   const tileTextInput = document.getElementById('tile-text');
+  // Image de la tuile Texte (colonne de pièces jointes, place, cadrage, description)
+  const imageColumnField = document.getElementById('tile-image-column-field');
+  const imageColumnSelect = document.getElementById('tile-image-column');
+  const imageColumnHint = document.getElementById('tile-image-column-hint');
+  const imageOptionsEl = document.getElementById('tile-image-options');
+  const imagePosSelect = document.getElementById('tile-image-pos');
+  const imageFitSelect = document.getElementById('tile-image-fit');
+  const imageAltInput = document.getElementById('tile-image-alt');
 
   const measureLabel = document.getElementById('tile-measure-label');
 
@@ -777,6 +785,7 @@
     tileCountEl, tileCountListEl, tileCountDoneEl,
     tilePagesEl, tilePagesListEl, tilePagesLiveEl,
     tileColumnsList, tilePanel, tilePanelCloseBtn, tilePanelTitle, tilePreviewEl, tilePreviewEmptyEl, tileTextField,
+    imageAltInput, imageColumnField, imageColumnHint, imageColumnSelect, imageFitSelect, imageOptionsEl, imagePosSelect,
     tileTextInput, tileTitleInput, tileTypeSelect, tilesContainer, trendDimensionSelect, trendField, typeGridEl,
     typeLineNameEl, updateBookmarkBtn, valueLabelsCheckbox, valueLabelsField, viewChipEl, viewChipLeaveBtn,
     viewChipModifiedEl, viewChipNameEl, viewChipUpdateBtn, viewsActiveDotEl, viewsActiveNameEl, viewsEmptyEl,
