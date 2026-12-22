@@ -446,13 +446,13 @@ function checkWiring(sessionSource, coreSource, dialogsSource, index, harness, i
   ok('main-session.js : l\'état de la file allume le bandeau « non enregistré »', /saveQueue\.onState\(/.test(sess) && /saveErrorWarning\.hidden\s*=/.test(sess));
   ok('main-session.js : la page cachée ou quittée écrit', /saveQueue\.guardPage\(saveQueue\)/.test(sess));
   ok('main-session.js : la fermeture demande quand Grist refuse', /GristBI\.dialogs\.confirm\(/.test(sess) && /confirmLabel:\s*t\('save\.close\.abandon'\)/.test(sess) && /cancelLabel:\s*t\('save\.close\.stay'\)/.test(sess) && /danger:\s*true/.test(sess));
-  ok('main-session.js : la fermeture ne demande rien quand tout est écrit (ou refusé pour de bon, déjà dit)', /const saved = await flushPendingSave\(\);\s*if \(saved\) return true;/.test(sess));
+  ok('main-session.js : la fermeture ne demande rien quand tout est écrit (ou refusé pour de bon, déjà dit)', /const saved = await flushPendingSave\(\);\s*let leave = saved;\s*if \(!saved\) \{/.test(sess));
   ok('main-session.js : closeAfterFlush est exposé à main-core.js', /closeAfterFlush/.test(sess));
   ok('main-session.js : l\'avertissement des droits n\'est dit qu\'une fois par refus', /sharedReadOnlyWarning\.hidden = false/.test(sess));
   ok('main-session.js : le message « Rechargez la page » reste dit une seule fois', /reloadAsked/.test(sess));
 
   // main-core.js : la fermeture
-  ok('main-core.js : la fermeture passe par closeAfterFlush', /GfsLink\.onClose\(\s*(?:async\s*)?\(\)\s*=>\s*closeAfterFlush\(\)\s*\)/.test(cor));
+  ok('main-core.js : la fermeture passe par closeAfterFlush', /GfsLink\.onClose\(\s*(?:async\s*)?\(\s*(?:request)?\s*\)\s*=>\s*closeAfterFlush\((?:request)?\)\s*\)/.test(cor));
   ok('main-core.js : plus de « toujours vrai » à la fermeture', !/onClose\(async \(\) => \{\s*await flushPendingSave\(\);\s*return true;/.test(cor));
   ok('main-core.js : le bandeau est exposé', /saveErrorWarning/.test(cor));
 
@@ -525,12 +525,12 @@ function checkWiring(sessionSource, coreSource, dialogsSource, index, harness, i
   // --- Les fautes volontaires du câblage
   const wiringFaults = {
     'la minuterie à la main est revenue': () => checkWiring(session + '\nlet saveTimer = null;', core, dialogsJs, indexHtml, harnessHtml, i18nSource, css),
-    'le rapport neuf n\'a plus de numéro de série': () => checkWiring(mutate(session, 'adoptedRows.get(', 'adoptedRowsX.get('), core, dialogsJs, indexHtml, harnessHtml, i18nSource, css),
+    'le rapport neuf n\'a plus de numéro de série': () => checkWiring(mutate(session, 'adoptedRows.get(', 'adoptedRowsX.get(').split('adoptedRows.get(').join('adoptedRowsX.get('), core, dialogsJs, indexHtml, harnessHtml, i18nSource, css),
     'une ligne qui n\'est pas un entier est adoptée': () => checkWiring(mutate(session, 'Number.isInteger(rowId)', 'true'), core, dialogsJs, indexHtml, harnessHtml, i18nSource, css),
     'les refus définitifs ne sont plus reconnus': () => checkWiring(mutate(session, 'isPermanent: isPermanentSaveError', 'isPermanent: () => false'), core, dialogsJs, indexHtml, harnessHtml, i18nSource, css),
     'le bandeau n\'est plus allumé': () => checkWiring(mutate(session, 'saveErrorWarning.hidden =', 'saveErrorWarningX.hidden ='), core, dialogsJs, indexHtml, harnessHtml, i18nSource, css),
     'la page quittée n\'écrit plus': () => checkWiring(mutate(session, 'saveQueue.guardPage(saveQueue)', 'void saveQueue'), core, dialogsJs, indexHtml, harnessHtml, i18nSource, css),
-    'la fermeture dit toujours oui': () => checkWiring(session, mutate(core, 'GfsLink.onClose(() => closeAfterFlush())', 'GfsLink.onClose(async () => { await flushPendingSave(); return true; })'), dialogsJs, indexHtml, harnessHtml, i18nSource, css),
+    'la fermeture dit toujours oui': () => checkWiring(session, mutate(core, 'GfsLink.onClose((request) => closeAfterFlush(request));', 'GfsLink.onClose(async () => { await flushPendingSave(); return true; });'), dialogsJs, indexHtml, harnessHtml, i18nSource, css),
     'la fermeture ne propose plus « Rester »': () => checkWiring(mutate(session, "cancelLabel: t('save.close.stay')", "cancelLabelX: t('save.close.stay')"), core, dialogsJs, indexHtml, harnessHtml, i18nSource, css),
     'le dialogue ne change pas le bouton d\'annulation': () => checkWiring(session, core, dialogsJs.replace('cancelLabel: opts.cancelLabel ||', 'cancelLabel:'), indexHtml, harnessHtml, i18nSource, css),
     'index.html sans le script': () => checkWiring(session, core, dialogsJs, indexHtml.replace('<script src="js/save-queue.js"></script>', ''), harnessHtml, i18nSource, css),
