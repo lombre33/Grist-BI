@@ -1,5 +1,5 @@
 /*
- * Un faux ECharts pour les essais du module graphique (js/graphique/) : il note ce qu'on lui demande (init, setOption, dispose, toiles) et ne dessine rien. Partagé par
+ * Un faux ECharts pour les essais du module graphique (kit/js/graphique/) : il note ce qu'on lui demande (init, setOption, dispose, toiles) et ne dessine rien. Partagé par
  * dev-tests/test-graphique-dessin.js (premier lot) et dev-tests/test-graphique-formes.js (les formes ajoutées ensuite).
  */
 'use strict';

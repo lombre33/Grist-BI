@@ -1,5 +1,5 @@
 /*
- * Essais du panneau « Ajouter une visualisation » du module graphique (js/graphique/champs.js, textes-panneau.js, panneau-refus.js), la partie qui ne demande ni page ni navigateur ; les gestes du
+ * Essais du panneau « Ajouter une visualisation » du module graphique (kit/js/graphique/champs.js, textes-panneau.js, panneau-refus.js), la partie qui ne demande ni page ni navigateur ; les gestes du
  * panneau lui-même (formes, champs, aperçu, ajout) sont joués dans un vrai navigateur par dev-tests/test-graphique-panneau-navigateur.js. Ici, sur les neuf formes que le module dessine :
  *  - CHAMPS : chaque champ proposé est un champ que `lireDefinition` connaît (jamais un réglage perdu en silence), chaque colonne proposée existe et a le bon genre, une dérivée de date n'est offerte
  *    qu'aux champs qui la lisent, « aucun » n'est offert qu'aux formes qui dessinent un point par ligne ;
@@ -16,7 +16,7 @@ const path = require('path');
 const { pathToFileURL } = require('url');
 const { fauxElement, fauxEcharts } = require('./lib/graphique-faux');
 
-const DOSSIER = path.join(__dirname, '..', 'js', 'graphique');
+const DOSSIER = path.join(__dirname, '..', 'kit', 'js', 'graphique');
 const charger = (nom) => import(pathToFileURL(path.join(DOSSIER, nom)).href);
 
 const LIGNES = [];

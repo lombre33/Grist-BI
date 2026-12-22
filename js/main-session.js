@@ -17,7 +17,7 @@
   const { escapeHtml } = GristBI.data;
   Object.assign(parts, {
     connectToFirstTable, ensureColumnJoined, joinColumn, flushPendingSave, offerMergeConfigNames, openBlankReport, openModelById, openReportById, refreshBlendPicker,
-    linkTable, refreshTablePicker, reloadWorkingTable, runNamesUpdate, scheduleSave, commentReportId, switchTable, closeAfterFlush
+    linkTable, refreshTablePicker, reloadWorkingTable, runNamesUpdate, scheduleSave, commentReportId, switchTable, closeAfterFlush, reopenAfterReload
   });
 
   // Rapport actuellement ouvert, au sens de la consigne GFS 007 point 2/3 : une LIGNE précise de
@@ -105,6 +105,12 @@
   // donner : les écritures SUIVANTES la mettent à jour au lieu d'en créer une nouvelle (consigne GFS 007, point 2/3) — celles qui attendaient déjà (`adoptedRows`) comme celles
   // d'après (`currentReportId`, seulement si le rapport vierge est ENCORE celui qui est affiché : un changement de table/rapport pendant l'écriture l'a déjà remplacé, et
   // l'écraser ici serait une course perdante sur l'état affiché à l'écran). Une erreur est dite puis relancée : c'est la file qui décide de réessayer ou de lâcher.
+  // Le bouton « Recharger » d'une fenêtre qui disait « rechargez la page » (consigne GFS 042, règle 17) : voir js/gfs-gestures.js. Une fenêtre qui n'aboutit pas ne doit jamais faire
+  // tomber l'appelant (file d'écriture, réponse à GFS) : l'échec est dit en console seulement.
+  function offerReload(title, message) {
+    GristBI.gfsGestures.offer({ title, message, gesture: 'reload' }).catch((e) => console.warn('[GristBI] la fenêtre « Recharger » a échoué', e));
+  }
+
   async function writeSave(p) {
     let reportId = p.reportId;
     if (reportId === 'new' && p.newSeq && adoptedRows.has(p.newSeq)) reportId = adoptedRows.get(p.newSeq);
@@ -119,7 +125,9 @@
       // Consigne GFS 030, point 4f : un nom a changé dans un autre onglet pendant que celui-ci restait ouvert. `saveConfig` a déjà relu les noms et recommencé UNE fois
       // (`writeConfig`) : si l'erreur est encore là, on ne réécrit rien de plus et on dit de recharger — jamais une écriture muette qui recréerait les anciennes colonnes.
       if (GristBI.api.isNameError(e)) {
-        if (!reloadAsked) { reloadAsked = true; showError(t('configNames.reload')); } // une seule fois : chaque frappe replanifie une sauvegarde
+        // Une seule fois : chaque frappe replanifie une sauvegarde. Règle 17 (consigne GFS 042) : le bouton « Recharger » (`GfsLink.reload()`) ; jamais attendu (la file d'écriture ne
+        // doit pas attendre la personne). GFS demande alors à l'app de se fermer : `closeAfterFlush` (plus bas) écrit ce qui attend, puis le cadre est refait.
+        if (!reloadAsked) { reloadAsked = true; offerReload(t('dialog.error.title'), t('configNames.reload')); }
       } else if (GristBI.data.isAccessRuleRefusal(e)) {
         // Consigne GFS 012 : une fois « Partager » activé sur BI_Dashboard_Config, Grist refuse cette écriture pour qui n'a accès à cette ligne qu'en lecture — jamais corrigé par un
         // réessai (le droit ne change pas tout seul) : la file lâche cette écriture, on le dit (avertissement permanent).
@@ -213,13 +221,55 @@
 
   // Consigne GFS 036, règle 16 point d : GFS veut remplacer l'app. Ce qui attend est écrit d'abord (la file écrit tout de suite) ; si Grist refuse encore, la personne choisit —
   // rester (le nouvel essai continue, rien n'est perdu) ou abandonner ces modifications et quitter. Tout est écrit, ou refusé pour de bon et déjà dit (droits) : l'app part.
-  async function closeAfterFlush() {
+  // Consigne GFS 042 : `request.raison` vaut `rechargement` quand la personne a cliqué « Recharger » (`GfsLink.reload()`) : GFS refait le cadre et rouvre l'app avec
+  // `opening().raison === 'rechargement'`. Ce que GFS rouvre n'est pas forcément le rapport qui était ouvert (plusieurs rapports peuvent partager une table : sans mémoire, la table
+  // reprendrait SA première ligne) : le rapport ouvert est donc retenu avant de partir (`rememberReportForReload`) et rouvert au retour (`reopenAfterReload`).
+  async function closeAfterFlush(request) {
     const saved = await flushPendingSave();
-    if (saved) return true;
-    const leave = await GristBI.dialogs.confirm({
-      title: t('save.close.title'), message: t('save.close.message'), confirmLabel: t('save.close.abandon'), cancelLabel: t('save.close.stay'), danger: true
-    });
-    return leave === true;
+    let leave = saved;
+    if (!saved) {
+      leave = (await GristBI.dialogs.confirm({
+        title: t('save.close.title'), message: t('save.close.message'), confirmLabel: t('save.close.abandon'), cancelLabel: t('save.close.stay'), danger: true
+      })) === true;
+    }
+    if (leave && request && request.raison === 'rechargement') rememberReportForReload();
+    return leave;
+  }
+
+  // La ligne de BI_Dashboard_Config du rapport ouvert : un numéro (rapport ouvert par GFS ou enregistré), la ligne que Grist a donnée à un rapport vierge déjà enregistré, sinon 0
+  // (rien à retenir : le comportement d'une ouverture ordinaire, la dernière table et son rapport, reprend).
+  function openReportRow() {
+    const asRow = (value) => (Number.isInteger(Number(value)) && Number(value) > 0 && /^\d+$/.test(String(value)) ? Number(value) : 0);
+    if (currentReportId === 'new') return currentNewSeq && adoptedRows.has(currentNewSeq) ? asRow(adoptedRows.get(currentNewSeq)) : 0;
+    return asRow(currentReportId);
+  }
+
+  // Écrit chez GFS (le cadre isolé n'a pas de stockage fiable) AVANT de répondre « oui » à `fermer` : GFS ne refait le cadre qu'après la réponse. Rien à retenir = la clé est retirée
+  // (une ancienne mémoire ne doit jamais rouvrir un rapport qui n'était plus celui-ci).
+  const LAST_REPORT_KEY = 'gristbi_last_report';
+  function rememberReportForReload() {
+    try {
+      if (S.gfsLink && S.gfsLink.hosted) { const row = openReportRow(); S.gfsLink.storageSet(LAST_REPORT_KEY, row ? String(row) : null); }
+    } catch (e) { /* stockage indisponible : l'app rouvre la dernière table, sans mémoire du rapport */ }
+  }
+
+  // Au retour d'un rechargement (`opening().raison === 'rechargement'` sans fichier à ouvrir) : le rapport retenu s'ouvre s'il existe encore. Rend vrai quand il est ouvert ;
+  // faux (rien retenu, rapport disparu, lecture impossible) : l'appelant ouvre la dernière table comme à un démarrage ordinaire, jamais un rapport vierge.
+  async function reopenAfterReload() {
+    let remembered = '';
+    try {
+      if (S.gfsLink && S.gfsLink.hosted) {
+        remembered = S.gfsLink.storageGet(LAST_REPORT_KEY) || '';
+        if (remembered) S.gfsLink.storageSet(LAST_REPORT_KEY, null); // ne vaut qu'une fois
+      }
+    } catch (e) { remembered = ''; }
+    if (!/^\d+$/.test(remembered) || Number(remembered) < 1) return false;
+    try {
+      return await openReportById(Number(remembered));
+    } catch (e) {
+      console.error('[GristBI] échec de la réouverture du rapport après un rechargement', e);
+      return false;
+    }
   }
 
   // Rejoint `currentPrimaryRows` (TOUJOURS les lignes brutes de la table de travail PRINCIPALE, jamais des
@@ -423,17 +473,19 @@
   // toujours du TEXTE, voir kit/js/gfs-link.js:normalizeOpening). Rien à recharger si c'est déjà ce
   // rapport qui est affiché (comparé en texte : `currentReportId` devient un NOMBRE une fois un
   // rapport ouvert, voir switchTable/GristBI.api.loadConfigById).
+  // Rend vrai quand le rapport est ouvert (ou l'était déjà), faux quand il est introuvable (rien n'a changé à l'écran).
   async function openReportById(reportId) {
-    if (String(currentReportId) === String(reportId)) return;
+    if (String(currentReportId) === String(reportId)) return true;
     await flushPendingSave();
     const report = await GristBI.api.loadConfigById(reportId);
     if (!report) {
       console.error(`[GristBI] rapport "${reportId}" introuvable, ou d'un type inconnu pour ce widget - affichage inchangé`);
-      return;
+      return false;
     }
     const { rows } = await GristBI.api.loadTable(report.tableId);
     await switchTable(report.tableId, rows, { id: report.id, config: report.config });
     await refreshTablePicker();
+    return true;
   }
 
   // "Nouveau" dans GFS (consigne 007, point 3 : GfsLink.opening()/onOpen avec `fichier` null) :
@@ -507,7 +559,7 @@
       return false;
     } catch (e) {
       console.error(`[GristBI] échec de l'ouverture du modèle "${modelId}"`, e);
-      showNotice(t('models.failed'));
+      offerReload(t('models.notOpened.title'), t('models.failed')); // jamais attendue : GFS attend la réponse de `openModelById`, pas la personne
       return false;
     }
   }

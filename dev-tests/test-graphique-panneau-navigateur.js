@@ -1,6 +1,6 @@
 /*
- * Le panneau « Ajouter une visualisation » du module graphique (js/graphique/panneau.js) dans un VRAI navigateur, avec le vrai ECharts du dépôt, les vrais jetons et la vraie feuille de style
- * (kit/css/tokens.css, css/graphique.css) : de vrais clics, de vraies frappes de touche, de vrais menus. L'hôte est un faux (une page de l'essai) qui donne quatre tables : `Ventes` (lisible),
+ * Le panneau « Ajouter une visualisation » du module graphique (kit/js/graphique/panneau.js) dans un VRAI navigateur, avec le vrai ECharts du dépôt, les vrais jetons et la vraie feuille de style
+ * (kit/css/tokens.css, kit/css/graphique.css) : de vrais clics, de vraies frappes de touche, de vrais menus. L'hôte est un faux (une page de l'essai) qui donne quatre tables : `Ventes` (lisible),
  * `Clients` (lisible), `Vide` (aucune ligne), `Illisible` (la lecture échoue) et `Lent` (la lecture met une demi-seconde).
  *  - OUVERTURE : les neuf formes en groupe de boutons radio (une seule dans l'ordre de tabulation, les flèches passent de l'une à l'autre), le choix de table, le nombre de lignes, un aperçu qui DESSINE ;
  *  - FORMES : chacune des neuf, cliquée, dessine sans refus ni message d'erreur ;
@@ -29,12 +29,12 @@ const ROOT = path.join(__dirname, '..');
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.json': 'application/json' };
 
 const PAGE = `<!doctype html><html lang="fr"><head><meta charset="utf-8"><title>panneau</title>
-<link rel="stylesheet" href="/kit/css/tokens.css"><link rel="stylesheet" href="/css/graphique.css"></head>
+<link rel="stylesheet" href="/kit/css/tokens.css"><link rel="stylesheet" href="/kit/css/graphique.css"></head>
 <body style="margin:0;background:var(--bg)"><div id="zone" style="width:420px;height:820px"></div>
 <script src="/js/vendor/echarts/echarts.min.js"></script>
 <script type="module">
-import * as g from '/js/graphique/index.js';
-import { creerPanneau } from '/js/graphique/panneau.js';
+import * as g from '/kit/js/graphique/index.js';
+import { creerPanneau } from '/kit/js/graphique/panneau.js';
 const regions = ['Nord', 'Sud', 'Est', 'Ouest'];
 const ventes = []; for (let i = 0; i < 60; i += 1) ventes.push({ id: i + 1, Region: regions[i % 4], Produit: ['A', 'B', 'C'][i % 3], Date: '2025-' + String((i % 12) + 1).padStart(2, '0') + '-10', Montant: 100 + i * 5, Quantite: 1 + (i % 7), Marge: 0.1 + (i % 5) / 10 });
 const clients = []; for (let i = 0; i < 20; i += 1) clients.push({ id: i + 1, Nom: 'Client ' + i, Ville: ['Lyon', 'Paris', 'Nantes', 'Lille'][i % 4], Segment: ['Pro', 'Particulier'][i % 2], CA: 1000 + i * 90, Age: 25 + i, Points: i * 3 });

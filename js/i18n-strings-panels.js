@@ -417,6 +417,12 @@
       en: '{nom.gfs} did not open the “{extension}” extension. Open “Apps and extensions” in {nom.gfs}, pick the extension and add it, then come back here: the tile will draw itself.'
     },
     'dialog.error.title': { fr: 'Une erreur est survenue', en: 'Something went wrong' },
+
+    // --- Boutons qui appellent GFS (js/gfs-gestures.js, consigne GFS 042, règle 17 « jamais d'impasse ») ---
+    'gfs.openApps': { fr: 'Ouvrir Apps et extensions', en: 'Open Apps and extensions' },
+    'gfs.reload': { fr: 'Recharger', en: 'Reload' },
+    'gfs.gesture.unavailable': { fr: '« {button} » n’est disponible que dans {nom.gfs}.', en: '“{button}” is only available in {nom.gfs}.' },
+    'gfs.gesture.failed': { fr: '{nom.gfs} n’a pas pu faire « {button} ». Réessayez dans un instant.', en: '{nom.gfs} could not do “{button}”. Try again in a moment.' },
     'pages.new.title': { fr: 'Nouvel onglet', en: 'New tab' },
     'pages.new.confirm': { fr: 'Créer l’onglet', en: 'Create tab' },
     'pages.rename.title': { fr: 'Renommer l’onglet', en: 'Rename tab' },

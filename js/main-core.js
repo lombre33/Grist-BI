@@ -96,7 +96,7 @@
           if (typeof parts.refreshAppearanceOptions === 'function') parts.refreshAppearanceOptions();
         });
       }
-      GfsLink.onClose(() => closeAfterFlush());
+      GfsLink.onClose((request) => closeAfterFlush(request)); // `request.raison` : `rechargement` quand la personne clique « Recharger » (consigne GFS 042)
       GfsLink.onOpen(async ({ fichier, type, modele }) => {
         // openReportById/openBlankReport/openModelById (plus bas) appellent déjà flushPendingSave()
         // en premier - pas la peine de le refaire ici.
@@ -121,6 +121,10 @@
   // les cartes de « Ajouter une visualisation » (grisées ou non) refaites. `store`/`render`/`renderTypeCards` sont définis plus bas :
   // l'abonné n'est appelé que bien après, jamais à l'exécution synchrone de ce bloc.
   GristBI.extensions.attach(S.gfsLinkReady);
+
+  // Export PPTX (consigne GFS 041, js/pptx-export.js) : la copie figée de PptxGenJS que GFS donne quand la personne l'a choisie (`GfsLink.native('pptxgenjs')`), mon CDN sinon.
+  GristBI.exportPptx.attach(S.gfsLinkReady);
+  GristBI.gfsGestures.attach(S.gfsLinkReady); // boutons « Ouvrir Apps et extensions » et « Recharger » (js/gfs-gestures.js, consigne GFS 042)
 
   GristBI.extensions.onChange(() => {
     if (typeof render === 'function' && store) render(store.getState());

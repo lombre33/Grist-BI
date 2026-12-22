@@ -1,5 +1,5 @@
 /*
- * Le dessin du module graphique (js/graphique/) dans un VRAI navigateur, face à celui de Grist BI :
+ * Le dessin du module graphique (kit/js/graphique/) dans un VRAI navigateur, face à celui de Grist BI :
  *  - PARITÉ : les mêmes tuiles (barres, barres horizontales, séries, pile, courbe, aire, lissée, camembert, anneau, nuage de points, bulles, barres + courbe, Pareto, entonnoir, cascade) dessinées par Grist BI (`GristBI.charts.renderTile`, le harnais de dev-tests/)
  *    et par `graphique.image()` à la même taille, au même thème, avec le vrai ECharts du dépôt ; les pixels sont comparés (tolérance par canal, part de pixels différents bornée) et les écarts
  *    d'option réellement voulus sont listés ;
@@ -101,7 +101,7 @@ const TUILES_DUCKDB = [0, 3, 4, 5, 6, 8, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21,
 // Ce que la page exécute : tout y vit (le module, ECharts, le harnais de Grist BI).
 const DANS_LA_PAGE = {};
 DANS_LA_PAGE.comparer = async function comparer(def, taille) {
-    const g = await import('/js/graphique/index.js');
+    const g = await import('/kit/js/graphique/index.js');
     const lignes = window.GristBI.store.getState().rows;
     const theme0 = window.GristBI.chartParts.chartTheme();
     const sur = (css) => { const c = document.createElement('canvas'); c.width = c.height = 1; const x = c.getContext('2d'); x.fillStyle = '#ffffff'; x.fillRect(0, 0, 1, 1); x.fillStyle = css; x.fillRect(0, 0, 1, 1); const d = x.getImageData(0, 0, 1, 1).data; return `#${[0, 1, 2].map((i) => d[i].toString(16).padStart(2, '0')).join('')}`; };
@@ -159,7 +159,7 @@ DANS_LA_PAGE.comparer = async function comparer(def, taille) {
 
 // 500 images de suite sur 20 lignes : temps par appel, tas JS, nœuds du document, écouteurs, taille des PNG. Le tas est mesuré après ramasse-miettes forcé (`--js-flags=--expose-gc`).
 DANS_LA_PAGE.charge = async function charge(n, ratio) {
-  const g = await import('/js/graphique/index.js');
+  const g = await import('/kit/js/graphique/index.js');
   const graphique = g.creerGraphique({ echarts: window.echarts, langue: 'fr' });
   const regions = ['Nord', 'Sud', 'Est', 'Ouest', 'Centre'];
   const lignes = Array.from({ length: 20 }, (_, i) => ({ Region: regions[i % regions.length], Mois: `M${i % 6}`, Montant: 100 + i * 37, Quantite: i + 1 }));
@@ -187,7 +187,7 @@ DANS_LA_PAGE.charge = async function charge(n, ratio) {
 
 // Une table entière : le temps de l'image, du montage, du modèle Office et le tas, par forme.
 DANS_LA_PAGE.volume = async function volume(n, formes) {
-  const g = await import('/js/graphique/index.js');
+  const g = await import('/kit/js/graphique/index.js');
   const graphique = g.creerGraphique({ echarts: window.echarts, langue: 'fr' });
   const regions = ['Nord', 'Sud', 'Est', 'Ouest', 'Centre', 'Antilles'];
   const produits = ['Widget A', 'Widget B', 'Widget C', 'Widget D'];
