@@ -228,6 +228,9 @@ function startServer() {
         const context = { contrat: 0, hote: 'GFS', instance: 'http://127.0.0.1', document: 'stub', page: 1, section: 1, adresseWidget: 'http://127.0.0.1/', culture: 'fr-FR', lectureSeule: false, acces: 'full', langue: 'fr', stockage: {} };
         try { const seed = JSON.parse(query.get('storage') || '{}'); if (seed && typeof seed === 'object') context.stockage = seed; } catch (e) { /* `storage=` mal formé : espace vide */ }
         if (role === 'true' || role === 'false') context.role = { proprietaire: role === 'true', responsableDe: [] };
+        for (const key of ['natives', 'secours']) { // consigne GFS 041 : la copie figée choisie (`natives`) et la copie de secours (`secours`), `{ id: { version, src, integrite, forme } }`
+          try { const given = JSON.parse(query.get(key) || 'null'); if (given && typeof given === 'object') context[key] = given; } catch (e) { /* mal formé : rien donné */ }
+        }
         res.writeHead(200, Object.assign({ 'content-type': TYPES['.html'] }, headers));
         res.end('<!doctype html><meta charset="utf-8"><body style="margin:0"><script>var CONTEXT = ' + JSON.stringify(context) + '; window.__calls = []; window.__personAnswers = []; window.__installAnswers = [];'
           + 'addEventListener("message", function (e) {'
@@ -4857,6 +4860,128 @@ async function gaugeHistScenario(browser, origin, { framed }) {
   return { problems, verified };
 }
 
+// D'où vient PptxGenJS (consigne GFS 041, 22/12/2026) : un VRAI clic sur Exporter > PowerPoint dans le cadre isolé d'un faux GFS qui donne `natives` (la copie figée choisie)
+// et `secours`, avec la VRAIE bibliothèque (le fichier du paquet npm pptxgenjs@4.0.1, même empreinte que celle de jsDelivr) servie à la place de chaque adresse, puis le .pptx
+// relu (diapositives présentes). Quatre cas : `gfs` (copie figée choisie : jsDelivr n'est JAMAIS appelé), `cdn` (rien de choisi : comme avant), `badGfs` (la copie choisie
+// n'a pas la bonne empreinte : le navigateur la refuse, mon CDN prend le relais), `spare` (rien de choisi, mon CDN échoue : la copie de secours de GFS).
+// Ce que ça ne prouve pas : le vrai GFS (qui sert la copie, avec ses en-têtes) ni un vrai Grist ; l'adresse `gfs.example` est inventée.
+const PPTX_CDN_SRC = 'https://cdn.jsdelivr.net/npm/pptxgenjs@4.0.1/dist/pptxgen.bundle.js';
+const PPTX_CDN_INTEGRITY = 'sha384-qb0Xhi7LLYpvW1HCK6oMrmDLSY9sy7vwm6ZlV6KjtrlL9yg30+YN4neTwnmX+Kp8';
+function realPptxLibrary() {
+  const cached = path.join(os.tmpdir(), 'gristbi-pptxgenjs-4.0.1.bundle.js');
+  const verify = (buf) => 'sha384-' + require('crypto').createHash('sha384').update(buf).digest('base64') === PPTX_CDN_INTEGRITY;
+  const candidates = [process.env.PPTXGENJS_FILE, cached].filter(Boolean);
+  for (const file of candidates) { try { const buf = fs.readFileSync(file); if (verify(buf)) return buf; } catch (e) { /* suivant */ } }
+  // Le paquet npm officiel (le fichier de jsDelivr en est la copie exacte : la même empreinte le prouve).
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'gristbi-pptxgenjs-'));
+  require('child_process').execFileSync('npm', ['pack', 'pptxgenjs@4.0.1', '--silent'], { cwd: dir, stdio: 'ignore', timeout: 120000 });
+  const tgz = fs.readdirSync(dir).find((f) => f.endsWith('.tgz'));
+  require('child_process').execFileSync('tar', ['-xzf', tgz, 'package/dist/pptxgen.bundle.js'], { cwd: dir, stdio: 'ignore' });
+  const buf = fs.readFileSync(path.join(dir, 'package', 'dist', 'pptxgen.bundle.js'));
+  if (!verify(buf)) throw new Error('PptxGenJS 4.0.1 : l\'empreinte du paquet npm n\'est pas celle de jsDelivr');
+  fs.writeFileSync(cached, buf);
+  return buf;
+}
+async function pptxSourceScenario(browser, origin, { mode }) {
+  const problems = [];
+  const verified = [];
+  let library;
+  try { library = realPptxLibrary(); } catch (e) { return { problems: ['PptxGenJS 4.0.1 introuvable (PPTXGENJS_FILE=<fichier> ou accès à npm) : ' + String(e.message || e).slice(0, 200)], verified }; }
+  const GFS_SRC = 'https://gfs.example/vendor/pptxgenjs/4.0.1/pptxgen.bundle.js';
+  const SPARE_SRC = 'https://gfs.example/secours/pptxgenjs/4.0.1/pptxgen.bundle.js';
+  const copy = (src, integrite) => ({ version: '4.0.1', src, integrite, forme: 'script' });
+  const natives = (mode === 'gfs' || mode === 'badGfs') ? { pptxgenjs: copy(GFS_SRC, mode === 'gfs' ? PPTX_CDN_INTEGRITY : 'sha384-' + 'A'.repeat(64)) } : null;
+  const secours = mode === 'spare' ? { pptxgenjs: copy(SPARE_SRC, PPTX_CDN_INTEGRITY) } : null;
+  const cdnWorks = mode !== 'spare';
+  const wantFrom = { gfs: 'gfs', cdn: 'cdn', badGfs: 'cdn', spare: 'secours' }[mode];
+  const context = await browser.newContext({ viewport: { width: 1280, height: 900 }, acceptDownloads: true });
+  await context.addInitScript((fixture) => { window.__gristStubPreseed = fixture; }, joinFixture());
+  const asked = [];
+  await context.route((u) => u.hostname !== '127.0.0.1', (route) => {
+    const u = new URL(route.request().url());
+    const href = u.origin + u.pathname;
+    if (u.hostname === 'docs.getgrist.com' && u.pathname === '/grist-plugin-api.js') return route.fulfill({ status: 200, contentType: 'text/javascript', body: gristApiBody() });
+    asked.push(href);
+    const lib = () => route.fulfill({ status: 200, contentType: 'text/javascript', headers: { 'access-control-allow-origin': '*' }, body: library });
+    if (href === PPTX_CDN_SRC) return cdnWorks ? lib() : route.fulfill({ status: 503, headers: { 'access-control-allow-origin': '*' }, body: 'indisponible' });
+    if (href === GFS_SRC || href === SPARE_SRC) return lib();
+    problems.push('requête vers un autre site : ' + href);
+    return route.abort();
+  });
+  const page = await context.newPage();
+  // Les erreurs que CE cas provoque exprès sont dites « remarques », jamais des défauts : un CDN qui répond 503, une copie à l'empreinte fausse.
+  const expected = [];
+  page.on('console', (m) => {
+    if (m.type() !== 'error') return;
+    const where = (m.location() && m.location().url) || '';
+    const text = m.text();
+    const deliberate = (mode === 'spare' && where === PPTX_CDN_SRC) || (mode === 'badGfs' && (where === GFS_SRC || /integrity|digest/i.test(text)));
+    if (deliberate) expected.push(text.slice(0, 120)); else problems.push('console : ' + text.slice(0, 240));
+  });
+  page.on('pageerror', (e) => problems.push('exception de page : ' + String(e.message || e).slice(0, 240)));
+  try {
+    const query = '?role=true' + (natives ? '&natives=' + encodeURIComponent(JSON.stringify(natives)) : '') + (secours ? '&secours=' + encodeURIComponent(JSON.stringify(secours)) : '');
+    await page.goto(origin + '/__gfs.html' + query, { waitUntil: 'load' });
+    await page.waitForSelector('#app');
+    const frame = await (await page.$('#app')).contentFrame();
+    await frame.waitForFunction(() => window.GristBI && GristBI.store && GristBI.store.getState().rows.length > 0 && GristBI.exportPptx, null, { timeout: 30000 });
+    await frame.evaluate(async () => {
+      GristBI.store.addTile({ id: 'p-bar', type: 'bar', title: 'Montant par région', dimension: 'Region', measure: 'Montant', aggFn: 'sum' });
+      GristBI.store.addTile({ id: 'p-kpi', type: 'kpi', title: 'Total', measure: 'Montant', aggFn: 'sum' });
+      await new Promise((r) => setTimeout(r, 400));
+      await GristBI.charts.whenSettled();
+    });
+    // La copie qu'une personne a choisie est lue par `GfsLink.native` : le vrai kit doit la rendre telle que le faux GFS l'a donnée (version, forme).
+    const seen = await frame.evaluate(async () => { const link = await GristBI.mainParts.S.gfsLinkReady; await link.ready; return { native: link.native('pptxgenjs'), spare: link.secours('pptxgenjs', '4.0.1'), hosted: link.hosted }; });
+    if (!seen.hosted) problems.push('le lien du kit ne se croit pas hébergé');
+    if (natives && (!seen.native || seen.native.src !== GFS_SRC || seen.native.version !== '4.0.1')) problems.push('GfsLink.native(pptxgenjs) : ' + JSON.stringify(seen.native));
+    if (!natives && seen.native) problems.push('rien n\'est choisi et GfsLink.native rend pourtant : ' + JSON.stringify(seen.native));
+    if (secours && (!seen.spare || seen.spare.src !== SPARE_SRC)) problems.push('GfsLink.secours(pptxgenjs, 4.0.1) : ' + JSON.stringify(seen.spare));
+    await frame.click('#export-toggle');
+    const downloadPromise = page.waitForEvent('download', { timeout: 90000 });
+    downloadPromise.catch(() => { /* un clic sans téléchargement est dit plus bas */ });
+    await frame.click('#export-pptx');
+    const download = await downloadPromise;
+    if (download.suggestedFilename() !== 'dashboard-bi.pptx') problems.push('nom du fichier : ' + download.suggestedFilename());
+    const file = path.join(os.tmpdir(), 'gristbi-pptx-' + process.pid + '-' + mode + '.pptx');
+    await download.saveAs(file);
+    const bytes = fs.readFileSync(file);
+    const names = bytes.toString('latin1').match(/ppt\/slides\/slide\d+\.xml/g) || [];
+    const slides = new Set(names);
+    if (bytes.length < 5000 || bytes[0] !== 0x50 || bytes[1] !== 0x4b) problems.push('le fichier n\'est pas un classeur zip lisible : ' + bytes.length + ' octets');
+    else if (slides.size !== 3) problems.push('3 diapositives attendues (la page + deux tuiles), trouvé : ' + [...slides].join(', '));
+    else verified.push('dashboard-bi.pptx téléchargé : 3 diapositives');
+    const from = await frame.evaluate(() => GristBI.exportPptx.loadedFrom());
+    if (from !== wantFrom) problems.push('le fichier de la bibliothèque vient de « ' + from + ' », attendu « ' + wantFrom + ' »');
+    else verified.push('PptxGenJS chargé depuis « ' + from + ' »');
+    const touched = (url) => asked.includes(url);
+    if (mode === 'gfs') {
+      if (!touched(GFS_SRC)) problems.push('la copie figée choisie n\'a pas été demandée');
+      if (touched(PPTX_CDN_SRC)) problems.push('jsDelivr a été appelé alors que la copie figée de GFS était choisie');
+      else verified.push('la copie figée choisie : jsDelivr n\'est jamais appelé');
+    }
+    if (mode === 'cdn') {
+      if (!touched(PPTX_CDN_SRC)) problems.push('mon CDN n\'a pas été demandé');
+      if (asked.some((u) => u.startsWith('https://gfs.example'))) problems.push('GFS a été appelé alors que rien n\'était choisi ni donné en secours : ' + asked.join(', '));
+      else verified.push('rien de choisi : mon CDN seul, comme avant');
+    }
+    if (mode === 'badGfs') {
+      if (!touched(GFS_SRC) || !touched(PPTX_CDN_SRC)) problems.push('la copie à fausse empreinte puis mon CDN auraient dû être demandés : ' + asked.join(', '));
+      else verified.push('une copie choisie à l\'empreinte fausse est refusée par le navigateur, mon CDN prend le relais (' + expected.length + ' remarque de console attendue)');
+      if (!expected.length) problems.push('le navigateur aurait dû signaler l\'empreinte refusée');
+    }
+    if (mode === 'spare') {
+      if (!touched(PPTX_CDN_SRC) || !touched(SPARE_SRC)) problems.push('mon CDN (en échec) puis la copie de secours auraient dû être demandés : ' + asked.join(', '));
+      else verified.push('mon CDN en échec (503) : la copie de secours de GFS prend le relais');
+    }
+  } catch (e) {
+    problems.push('exception du scénario : ' + String(e && e.message || e).slice(0, 300));
+  } finally {
+    await context.close();
+  }
+  return { problems, verified };
+}
+
 // L'export Excel de bout en bout (rouvert pour la bêta, 10/12/2026) : un VRAI clic sur Exporter > Excel, le fichier arrive par un vrai téléchargement
 // (dans le cadre isolé : `sandbox="allow-scripts allow-downloads"`), puis il est relu avec le vrai ExcelJS : deux onglets du tableau de bord, donc deux
 // feuilles « tableau de bord » avec une image PNG par tuile et deux feuilles de données en tableaux Excel nommés. Aucune erreur de console. Ce que ça ne
@@ -5489,6 +5614,11 @@ async function appearanceHostedScenario(browser, origin) {
       report('export Excel (cadre isolé)', await excelScenario(browser, origin, { framed: true, saveTo: keep('cadre.xlsx') }), { violations: 'aucune erreur de console' });
       await browser.close(); server.close(); process.exit(failed ? 1 : 0);
     }
+    // `TEST_BROWSER_ONLY=pptxsource` : seulement d'où vient PptxGenJS (consigne GFS 041). Jamais pour fusionner.
+    if (process.env.TEST_BROWSER_ONLY === 'pptxsource') {
+      for (const mode of ['gfs', 'cdn', 'badGfs', 'spare']) report('source de PptxGenJS : ' + mode, await pptxSourceScenario(browser, origin, { mode }), { violations: 'aucune erreur de console' });
+      await browser.close(); server.close(); process.exit(failed ? 1 : 0);
+    }
     // `TEST_BROWSER_ONLY=brand` : seulement la marque blanche (consigne GFS 038), pour travailler son étape. Jamais pour fusionner.
     if (process.env.TEST_BROWSER_ONLY === 'brand') {
       await runBrandScenarios();
@@ -5619,6 +5749,7 @@ async function appearanceHostedScenario(browser, origin) {
     report('jauge avec objectif et seuil d\'histogramme (page directe) : vrais gestes, repère, niveaux, phrase, filtres, pixel, clic', await gaugeHistScenario(browser, origin, { framed: false }), { violations: 'aucune erreur de console' });
     report('jauge avec objectif et seuil d\'histogramme (cadre isolé)', await gaugeHistScenario(browser, origin, { framed: true }), { violations: 'aucune erreur de console' });
     // L'export Excel, rouvert pour la bêta (10/12/2026) : vrai clic, vrai téléchargement, classeur relu avec le vrai ExcelJS.
+    for (const mode of ['gfs', 'cdn', 'badGfs', 'spare']) report('source de PptxGenJS (consigne GFS 041, faux GFS) : ' + mode, await pptxSourceScenario(browser, origin, { mode }), { violations: 'aucune erreur de console' });
     report('export Excel (page directe) : vrai clic, téléchargement, 2 onglets, images, tableaux nommés', await excelScenario(browser, origin, { framed: false }), { violations: 'aucune erreur de console' });
     report('export Excel (cadre isolé, allow-downloads) : même classeur', await excelScenario(browser, origin, { framed: true }), { violations: 'aucune erreur de console' });
     // `TEST_BROWSER_QUICK=1` : seulement les deux scénarios ci-dessus (page directe, cadre isolé), pour travailler une étape sans rejouer le reste. Jamais pour fusionner.

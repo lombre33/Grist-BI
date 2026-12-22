@@ -6774,7 +6774,8 @@ Résultats. Le risque cardiovasculaire augmente de façon continue avec le temps
     assert.ok(!/@latest|pptxgenjs@\d+\//.test(pptxExport.PPTX_LIB_URL.src), 'version complète, jamais @latest ni une version flottante');
     const pptxSource = stripComments(read('js/pptx-export.js'));
     assert.ok(!/cdnjs|pdfmake/i.test(pptxSource), 'plus aucune trace de cdnjs dans l\'export PPTX (la bibliothèque n\'y est pas)');
-    assert.ok(/GristBI\.loader\.script\(\{ src: lib\.src, integrity: lib\.integrity, hosts: PPTX_LIB_HOSTS/.test(pptxSource) && /PPTX_LIB_HOSTS = \['cdn\.jsdelivr\.net'\]/.test(pptxSource), 'le chargeur unique reçoit l\'empreinte SRI et l\'hôte permis (il pose integrity et crossorigin : dev-tests/test-loader.js)');
+    // Depuis la consigne GFS 041 (22/12/2026) le chargeur reçoit une source à la fois (copie figée de GFS, mon CDN, secours de GFS) : l'ordre et ce que reçoit le chargeur se jouent dans dev-tests/test-pptx-source.js.
+    assert.ok(/script: \(spec\) => GristBI\.loader\.script\(spec\)/.test(pptxSource) && /integrity: source\.integrity, referrer: 'no-referrer'/.test(pptxSource) && /hosts: PPTX_LIB_HOSTS/.test(pptxSource) && /PPTX_LIB_HOSTS = \['cdn\.jsdelivr\.net'\]/.test(pptxSource), 'le chargeur unique reçoit l\'empreinte SRI et l\'hôte permis de mon CDN (il pose integrity et crossorigin : dev-tests/test-loader.js)');
 
     // Placement d'une image dans la diapositive 13,333 x 7,5 pouces (marge 0,3) : centrée, dans les marges, jamais agrandie au-delà de trois fois.
     const inside = (b) => b.x >= 0.3 - 1e-9 && b.y >= 0.3 - 1e-9 && b.x + b.w <= 13.333 - 0.3 + 1e-9 && b.y + b.h <= 7.5 - 0.3 + 1e-9;

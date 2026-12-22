@@ -122,6 +122,9 @@
   // l'abonné n'est appelé que bien après, jamais à l'exécution synchrone de ce bloc.
   GristBI.extensions.attach(S.gfsLinkReady);
 
+  // Export PPTX (consigne GFS 041, js/pptx-export.js) : la copie figée de PptxGenJS que GFS donne quand la personne l'a choisie (`GfsLink.native('pptxgenjs')`), mon CDN sinon.
+  GristBI.exportPptx.attach(S.gfsLinkReady);
+
   GristBI.extensions.onChange(() => {
     if (typeof render === 'function' && store) render(store.getState());
     if (typeof refreshTilePanelTexts === 'function') refreshTilePanelTexts();
