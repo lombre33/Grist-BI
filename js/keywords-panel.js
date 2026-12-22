@@ -338,9 +338,11 @@
   async function onAddExtension() {
     const result = await GristBI.extensions.requestInstall(EXTENSION_ID);
     if (result === 'refused') {
-      await GristBI.dialogs.notice({
+      // Règle 17 (consigne GFS 042) : le bouton « Ouvrir Apps et extensions » (par `GristBI.gfsGestures`), ou la raison de son absence.
+      await GristBI.gfsGestures.offer({
         title: t('ext.install.failed.title'),
-        message: t('ext.install.failed.body', { extension: t('ext.name.' + EXTENSION_ID) })
+        message: t('ext.install.failed.body', { extension: t('ext.name.' + EXTENSION_ID) }),
+        gesture: 'openApps'
       });
     }
     if (result === 'standalone') {

@@ -32,7 +32,7 @@ const INVENTORY = [
   { key: 'chart.wordCloudNeedsGfs', issue: EXCEPTION },
   { key: 'ext.pending.standalone', issue: EXCEPTION },
   { key: 'ext.standalone.body', issue: EXCEPTION },
-  { key: 'ext.install.failed.body', issue: MISSING },
+  { key: 'ext.install.failed.body', issue: BUTTON },
   { key: 'comments.tag.noAddress', issue: BUTTON },
   { key: 'comments.tag.failed', issue: BUTTON },
   { key: 'comments.tag.refused', issue: EXCEPTION },
@@ -40,13 +40,13 @@ const INVENTORY = [
   { key: 'models.noTables', issue: BUTTON },
   { key: 'models.noFit', issue: BUTTON },
   { key: 'models.unknown', issue: EXCEPTION },
-  { key: 'models.failed', issue: MISSING },
+  { key: 'models.failed', issue: BUTTON },
   { key: 'welcome.emptyTable', issue: MISSING },
   { key: 'opening.error.unsupported', issue: EXCEPTION },
   { key: 'keywords.noColumns.pdf', issue: MISSING },
   { key: 'keywords.noColumns.text', issue: MISSING },
   { key: 'tileTable.failed', issue: EXCEPTION },
-  { key: 'configNames.reload', issue: MISSING },
+  { key: 'configNames.reload', issue: BUTTON },
   { key: 'pbixImport.dataHint', issue: MISSING }
 ];
 
@@ -58,6 +58,8 @@ const NOT_AN_IMPASSE = {
   'warning.echarts': 'bandeau d\'erreur de chargement (le reste du widget marche)',
   'save.error.banner': 'l\'app réessaie seule et rien n\'est perdu tant que la page reste ouverte : la personne n\'a rien à faire ailleurs',
   'ext.install.failed.title': 'titre de la fenêtre dont `ext.install.failed.body` est le corps',
+  'gfs.openApps': 'le NOM du bouton « Ouvrir Apps et extensions » (consigne 042), pas une phrase qui renvoie ailleurs',
+  'gfs.gesture.unavailable': 'la raison dite à la place d\'un bouton qu\'on ne peut pas offrir (app seule, kit ou GFS d\'avant le geste) : elle explique, elle n\'envoie nulle part',
   'tileForm.numFormat.hint.columnEach': 'indice : « comme dans la colonne » (le réglage de Grist est seulement lu)',
   'tileForm.numFormat.hint.columnNone': 'indice : « comme dans la colonne » (le réglage de Grist est seulement lu)',
   'tileForm.numFormat.hint.columnOk': 'indice : « comme dans la colonne » (le réglage de Grist est seulement lu)'
@@ -148,7 +150,7 @@ function checkWiring(src) {
   const sessionModel = (session.match(/async function openModelById[\s\S]*?\n  }\n/) || [''])[0];
 
   // Le kit épinglé est celui qui a la règle.
-  ok('le kit est à la 0.47.0 (la règle « jamais d\'impasse »)', /"version":\s*"0\.47\.0"/.test(src.kit));
+  ok('le kit est à la 0.50.0 (les gestes « Ouvrir Apps et extensions » et « Recharger », consigne 042)', /"version":\s*"0\.50\.0"/.test(src.kit));
 
   // Le nuage de mots : trois états, jamais un bouton faux.
   ok('`unavailableFor` existe', /function unavailableFor\(state\)/.test(cloud));
@@ -165,8 +167,16 @@ function checkWiring(src) {
 
   // Un clic qui n'aboutit pas est DIT (carte de type, bouton de la tuile, fenêtre des mots-clés).
   ok('`requestInstall` : seule l\'annulation de la personne ne se dit pas', /if \(!\(e && e\.code === 'GFS_ANNULE'\)\) return 'refused';/.test(noComments(src.extensions)));
-  ok('la carte de type et le bouton de la tuile disent un refus', /state === 'refused'\) \{\s*await GristBI\.dialogs\.notice\(\{\s*title: t\('ext\.install\.failed\.title'\)/.test(noComments(src.panel)));
-  ok('la fenêtre des mots-clés dit un refus', /result === 'refused'\) \{\s*await GristBI\.dialogs\.notice\(\{\s*title: t\('ext\.install\.failed\.title'\)/.test(noComments(src.keywords)));
+  // Consigne 042 : le refus d'ajouter une extension a son bouton « Ouvrir Apps et extensions » (`GfsLink.openApps()`), ou, quand GFS ne sait pas le faire, la même fenêtre dit pourquoi.
+  ok('la carte de type et le bouton de la tuile : un refus offre « Ouvrir Apps et extensions »', /state === 'refused'\) \{\s*await GristBI\.gfsGestures\.offer\(\{\s*title: t\('ext\.install\.failed\.title'\),[\s\S]*?gesture: 'openApps'/.test(noComments(src.panel)));
+  ok('la fenêtre des mots-clés : un refus offre « Ouvrir Apps et extensions »', /result === 'refused'\) \{\s*await GristBI\.gfsGestures\.offer\(\{\s*title: t\('ext\.install\.failed\.title'\),[\s\S]*?gesture: 'openApps'/.test(noComments(src.keywords)));
+  ok('plus de fenêtre sans bouton pour un refus d\'extension', !/dialogs\.notice\(\{\s*title: t\('ext\.install\.failed\.title'\)/.test(noComments(src.panel) + noComments(src.keywords)));
+  // « Recharger » : le bandeau « noms changés » et le modèle non ouvert ; ni l'un ni l'autre n'attend la personne.
+  ok('« noms changés » : « Recharger » (une fois), jamais attendu par la file d\'écriture', /if \(!reloadAsked\) \{ reloadAsked = true; offerReload\(t\('dialog\.error\.title'\), t\('configNames\.reload'\)\); \}/.test(session));
+  ok('modèle non ouvert : « Recharger », puis `return false` tout de suite', /offerReload\(t\('models\.notOpened\.title'\), t\('models\.failed'\)\);[^\n]*\s*return false;/.test(session));
+  ok('`offerReload` ne lève jamais et n\'est jamais attendue', /function offerReload\(title, message\) \{\s*GristBI\.gfsGestures\.offer\(\{ title, message, gesture: 'reload' \}\)\.catch\(/.test(session) && !/await offerReload/.test(session));
+  ok('les deux anciennes fenêtres sans bouton ont disparu', !/showError\(t\('configNames\.reload'\)\)|showNotice\(t\('models\.failed'\)\)/.test(session));
+  ok('les gestes sont chargés (`js/gfs-gestures.js`) et branchés sur le lien', /<script src="js\/gfs-gestures\.js"><\/script>/.test(src.index) && /<script src="\.\.\/js\/gfs-gestures\.js"><\/script>/.test(src.harness) && /GristBI\.gfsGestures\.attach\(S\.gfsLinkReady\);/.test(noComments(src.core)));
 
   // Un modèle refusé : une phrase qui dit quoi faire, jamais attendue par GFS, jamais une table créée sans la personne.
   ok('`explainModelRefusal` existe, avec « Importer un fichier… » et « Fermer »', /function explainModelRefusal\(message\)[\s\S]*?confirmLabel: t\('models\.importFile'\), cancelLabel: t\('dialog\.close'\)/.test(session));
@@ -246,7 +256,7 @@ function mutate(source, from, to) {
 }
 const withSource = (name, text) => Object.assign({}, sources, { [name]: text });
 const wiringFaults = {
-  'le kit n\'est plus à la 0.47.0': withSource('kit', mutate(sources.kit, '"version": "0.47.0"', '"version": "0.44.0"')),
+  'le kit n\'est plus à la 0.50.0': withSource('kit', mutate(sources.kit, '"version": "0.50.0"', '"version": "0.47.0"')),
   'dans GFS, plus de bouton « Ajouter l\'extension »': withSource('cloud', mutate(sources.cloud, "return [t('chart.wordCloudNeedsExtension'), { label: t('ext.add'), onClick }];", "return [t('chart.wordCloudNeedsExtension')];")),
   'extension donnée mais fichier refusé : un bouton « Ajouter » faux': withSource('cloud', mutate(sources.cloud, "if (state === 'active') return [t('chart.wordCloudNeedsGfs')];", "if (state === 'active') return [t('chart.wordCloudNeedsGfs'), { label: t('ext.add'), onClick }];")),
   'hors de GFS : le bouton n\'est plus grisé': withSource('cloud', mutate(sources.cloud, 'title: t(\'ext.pending.standalone\'), disabled: true, onClick', 'title: t(\'ext.pending.standalone\'), onClick')),
@@ -259,6 +269,15 @@ const wiringFaults = {
   'le bouton de la tuile ne passe plus par la demande d\'extension': withSource('cloud', mutate(sources.cloud, "GristBI.requestExtension('nuage-de-mots', 'wordcloud')", "void 0")),
   'la demande d\'extension n\'est plus exposée': withSource('panel', mutate(sources.panel, 'GristBI.requestExtension = requestExtension;', '')),
   'un refus de GFS ne se dit plus (carte de type)': withSource('panel', mutate(sources.panel, "if (state === 'refused') {", "if (state === 'refused-never') {")),
+  'un refus d\'extension redevient une fenêtre sans bouton (carte de type)': withSource('panel', mutate(sources.panel, "await GristBI.gfsGestures.offer({\n        title: t('ext.install.failed.title'),", "await GristBI.dialogs.notice({\n        title: t('ext.install.failed.title'),")),
+  'un refus d\'extension redevient une fenêtre sans bouton (mots-clés)': withSource('keywords', mutate(sources.keywords, "await GristBI.gfsGestures.offer({\n        title: t('ext.install.failed.title'),", "await GristBI.dialogs.notice({\n        title: t('ext.install.failed.title'),")),
+  'le refus d\'extension offre « Recharger » au lieu d\'« Ouvrir Apps et extensions »': withSource('panel', mutate(sources.panel, "gesture: 'openApps'\n      });\n      return;", "gesture: 'reload'\n      });\n      return;")),
+  '« noms changés » n\'a plus son bouton « Recharger »': withSource('session', mutate(sources.session, "offerReload(t('dialog.error.title'), t('configNames.reload'));", "showError(t('configNames.reload'));")),
+  'le modèle non ouvert n\'a plus son bouton « Recharger »': withSource('session', mutate(sources.session, "offerReload(t('models.notOpened.title'), t('models.failed'));", "showNotice(t('models.failed'));")),
+  'le modèle non ouvert attend la fenêtre « Recharger »': withSource('session', mutate(sources.session, "offerReload(t('models.notOpened.title'), t('models.failed'));", "await offerReload(t('models.notOpened.title'), t('models.failed'));")),
+  '`offerReload` ne rattrape plus un échec': withSource('session', mutate(sources.session, "gesture: 'reload' }).catch(", "gesture: 'reload' }).then(")),
+  'le lien n\'est pas branché sur les gestes': withSource('core', mutate(sources.core, 'GristBI.gfsGestures.attach(S.gfsLinkReady);', '')),
+  'index.html ne charge pas `js/gfs-gestures.js`': withSource('index', mutate(sources.index, '<script src="js/gfs-gestures.js"></script>', '')),
   'une annulation de la personne est dite comme un refus': withSource('extensions', mutate(sources.extensions, "if (!(e && e.code === 'GFS_ANNULE')) return 'refused';", "return 'refused';")),
   'un échec de GFS ne se dit plus (`requestInstall`)': withSource('extensions', mutate(sources.extensions, "if (!(e && e.code === 'GFS_ANNULE')) return 'refused';", '')),
   'la fenêtre des mots-clés ne dit plus un refus': withSource('keywords', mutate(sources.keywords, "if (result === 'refused') {", "if (result === 'refused-never') {")),

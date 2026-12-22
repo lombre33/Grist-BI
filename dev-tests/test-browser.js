@@ -228,15 +228,20 @@ function startServer() {
         const context = { contrat: 0, hote: 'GFS', instance: 'http://127.0.0.1', document: 'stub', page: 1, section: 1, adresseWidget: 'http://127.0.0.1/', culture: 'fr-FR', lectureSeule: false, acces: 'full', langue: 'fr', stockage: {} };
         try { const seed = JSON.parse(query.get('storage') || '{}'); if (seed && typeof seed === 'object') context.stockage = seed; } catch (e) { /* `storage=` mal formé : espace vide */ }
         if (role === 'true' || role === 'false') context.role = { proprietaire: role === 'true', responsableDe: [] };
+        try { const given = JSON.parse(query.get('ouverture') || 'null'); if (given && typeof given === 'object') context.ouverture = given; } catch (e) { /* `ouverture=` mal formé : GFS n'a rien demandé */ }
         for (const key of ['natives', 'secours']) { // consigne GFS 041 : la copie figée choisie (`natives`) et la copie de secours (`secours`), `{ id: { version, src, integrite, forme } }`
           try { const given = JSON.parse(query.get(key) || 'null'); if (given && typeof given === 'object') context[key] = given; } catch (e) { /* mal formé : rien donné */ }
         }
         res.writeHead(200, Object.assign({ 'content-type': TYPES['.html'] }, headers));
-        res.end('<!doctype html><meta charset="utf-8"><body style="margin:0"><script>var CONTEXT = ' + JSON.stringify(context) + '; window.__calls = []; window.__personAnswers = []; window.__installAnswers = [];'
+        res.end('<!doctype html><meta charset="utf-8"><body style="margin:0"><script>var CONTEXT = ' + JSON.stringify(context) + '; window.__calls = []; window.__replies = []; window.__seq = 0; window.__personAnswers = []; window.__installAnswers = []; window.__appsAnswers = []; window.__reloadAnswers = [];'
+          // consigne GFS 042 : GFS demande à l'app de se fermer (`fermer`, `args.raison`) ; la réponse du kit (`{ ferme }`) est notée avec le rang des appels de l'app, pour dire ce qui précède quoi
+          + 'window.__askClose = function (raison) { var id = 9000 + window.__replies.length; document.getElementById("app").contentWindow.postMessage({ gfs: 0, type: "appel", nom: "fermer", id: id, args: { raison: raison } }, "*"); return id; };'
           + 'addEventListener("message", function (e) {'
           + ' var frame = document.getElementById("app"); var m = e.data;'
-          + ' if (e.source !== frame.contentWindow || !m || m.gfs !== 0 || m.type !== "appel") return;'
-          + ' window.__calls.push({ nom: m.nom, args: m.args === undefined ? null : m.args, id: m.id === undefined ? null : m.id });'
+          + ' if (e.source !== frame.contentWindow || !m || m.gfs !== 0) return;'
+          + ' if (m.type === "reponse" || m.type === "erreur") { window.__replies.push({ id: m.id, type: m.type, data: m.data === undefined ? null : m.data, code: m.code || null, seq: ++window.__seq }); return; }'
+          + ' if (m.type !== "appel") return;'
+          + ' window.__calls.push({ nom: m.nom, args: m.args === undefined ? null : m.args, id: m.id === undefined ? null : m.id, seq: ++window.__seq });'
           + ' if (m.id === undefined) return;'
           + ' var send = function (msg) { frame.contentWindow.postMessage(Object.assign({ gfs: 0, id: m.id }, msg), "*"); };'
           + ' if (m.nom === "contexte") send({ type: "reponse", data: CONTEXT });'
@@ -248,6 +253,10 @@ function startServer() {
           + '  var asked = window.__installAnswers.shift();'
           + '  var finish = function () { if (asked && asked.erreur) send({ type: "erreur", code: asked.erreur.code, message: asked.erreur.message }); else send({ type: "reponse", data: { actives: asked && asked.actives ? asked.actives : [] } }); };'
           + '  if (asked && asked.delai) setTimeout(finish, asked.delai); else finish();'
+          + ' } else if (m.nom === "ouvrirApps" || m.nom === "recharger") {' // consigne GFS 042 : les deux gestes ; `{ ferme: true }` / `{ recharge: true }` par défaut, ou ce que l'essai pose dans la file
+          + '  var gesture = (m.nom === "ouvrirApps" ? window.__appsAnswers : window.__reloadAnswers).shift();'
+          + '  var reply = function () { if (gesture && gesture.erreur) send({ type: "erreur", code: gesture.erreur.code, message: gesture.erreur.message }); else send({ type: "reponse", data: gesture && gesture.data !== undefined ? gesture.data : (m.nom === "ouvrirApps" ? { ferme: true } : { recharge: true }) }); };'
+          + '  if (gesture && gesture.delai) setTimeout(reply, gesture.delai); else reply();'
           + ' } else send({ type: "erreur", code: "GFS_INCONNU", message: "Appel inconnu : " + m.nom });'
           + '});</script>'
           + '<iframe id="app" sandbox="allow-scripts allow-downloads" src="/index.html?gfs=0' + (query.get('marque') === '0' ? '&marque=0' : '') + '" style="width:1280px;height:900px;border:0"></iframe>');
@@ -3767,6 +3776,292 @@ async function deadEndScenario(browser, origin, { mode }) {
   return { problems, verified };
 }
 
+/**
+ * Consigne GFS 042 (règle 17 du guide des apps de GFS) : « Apps et extensions » et « Recharger » ont leur BOUTON. Quatre modes, de VRAIS clics de souris, en français puis en anglais,
+ * contre un faux GFS qui répond (`/__gfs.html`) :
+ *  - `apps` : une extension refusée par GFS (`installer` -> GFS_REFUSE) ouvre la fenêtre du kit avec « Ouvrir Apps et extensions » : un clic = UN appel `ouvrirApps`, « Fermer » n'en fait aucun,
+ *    GFS qui refuse le geste ou qui ne le connaît pas (GFS_INCONNU) est DIT ;
+ *  - `reload` : « Modèle non ouvert » (`openModel` rend `false` TOUT DE SUITE : GFS attend cette réponse, pas la personne) et « les noms ont changé dans un autre onglet » (une seule fois par
+ *    ouverture) ont « Recharger » : un clic = UN appel `recharger` ; GFS qui demande `fermer` (raison `rechargement`) obtient `{ ferme: true }` APRÈS que le rapport ouvert a été retenu chez GFS
+ *    (`stockage.ecrire` de `gristbi_last_report`), une autre raison ne retient rien ;
+ *  - `reopen` : l'app rouverte par GFS (`ouverture.raison === 'rechargement'`) rouvre le rapport retenu (pas la table la plus récente, jamais un rapport vierge), une mémoire absente, vide,
+ *    périmée ou hostile retombe sur la dernière table, un « Nouveau » ordinaire ignore la mémoire ;
+ *  - `standalone` : l'app seule (et un GFS d'avant les gestes) : pas de bouton, la même fenêtre dit pourquoi (« n'est disponible que dans GFS »), aucun appel à GFS.
+ * Ce que ce scénario ne prouve pas : la fenêtre « Apps et extensions » et le rechargement RÉELS de GFS (le faux GFS répond seulement aux appels), ni que le vrai GFS remplit `ouverture` au retour.
+ */
+async function gesturesScenario(browser, origin, { mode }) {
+  const problems = [];
+  const verified = [];
+  const context = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+  await context.addInitScript((fixture) => { window.__gristStubPreseed = fixture; }, startFixture([['Beta', 1700000000], ['Gamma', 1750000000]]));
+  await context.route((u) => u.hostname !== '127.0.0.1', (route) => {
+    const u = new URL(route.request().url());
+    if (u.hostname === 'docs.getgrist.com' && u.pathname === '/grist-plugin-api.js') route.fulfill({ status: 200, contentType: 'text/javascript', body: gristApiBody() });
+    else { problems.push('requête vers un autre site : ' + u.origin + u.pathname); route.abort(); }
+  });
+  const page = await context.newPage();
+  let allowed = []; // les erreurs de console que l'étape provoque exprès (une lecture qui échoue, un rapport disparu…) : jamais une autre
+  page.on('console', (m) => {
+    if (m.type() !== 'error') return;
+    if (allowed.some((re) => re.test(m.text()))) return;
+    problems.push('console : ' + m.text().slice(0, 240));
+  });
+  page.on('pageerror', (e) => problems.push('exception de page : ' + String(e.message || e).slice(0, 240)));
+  const T = {
+    fr: { apps: 'Ouvrir Apps et extensions', reload: 'Recharger', close: 'Fermer', extTitle: 'L’extension n’a pas pu être ajoutée', modelTitle: 'Modèle non ouvert', namesBody: /noms des colonnes de ce document ont changé/, unavailable: /n’est disponible que dans GFS/, failed: /GFS n’a pas pu faire/ },
+    en: { apps: 'Open Apps and extensions', reload: 'Reload', close: 'Close', extTitle: 'The extension could not be added', modelTitle: 'Template not opened', namesBody: /column names of this document were changed/, unavailable: /is only available in GFS/, failed: /GFS could not do/ }
+  };
+  try {
+    let frame = page.mainFrame();
+    const open = async (url, { hosted }) => {
+      await page.goto(origin + url, { waitUntil: 'load' });
+      if (hosted) { await page.waitForSelector('#app'); frame = await (await page.$('#app')).contentFrame(); } else frame = page.mainFrame();
+      await frame.waitForFunction(() => window.GristBI && GristBI.mainParts && GristBI.store && GristBI.store.getState().rows.length > 0 && GristBI.mainParts.S.dashboardReady, null, { timeout: 30000 });
+      await frame.waitForTimeout(500);
+    };
+    const calls = (name) => page.evaluate((n) => window.__calls.filter((c) => c.nom === n), name);
+    const queue = (list, name) => page.evaluate(([l, n]) => { window[n].push(...l); }, [list, name]);
+    // La fenêtre du kit est UN voile qui reste dans la page : il se ferme par `display: none` (jamais l'attribut `hidden`), donc « ouverte » se lit sur le style calculé.
+    const dialogOpen = () => frame.evaluate(() => { const el = document.getElementById('pp-dialog-modal'); return !!el && getComputedStyle(el).display !== 'none'; });
+    const waitDialog = (label) => frame.waitForSelector('#pp-dialog-modal', { state: 'visible', timeout: 6000 }).catch(() => { problems.push(label + ' : aucune fenêtre'); return null; });
+    const dialogText = async () => ((await dialogOpen()) ? frame.$eval('#pp-dialog-modal', (el) => el.innerText.replace(/\s+/g, ' ').trim()) : '');
+    const dialogButtons = () => frame.$$eval('#pp-dialog-modal button', (els) => els.filter((el) => el.offsetParent !== null).map((el) => el.textContent.trim()));
+    const clickDialog = async (label) => {
+      await frame.click('#pp-dialog-modal button:has-text("' + label + '")');
+      await frame.waitForSelector('#pp-dialog-modal', { state: 'hidden', timeout: 3000 }).catch(() => problems.push('la fenêtre ne se ferme pas après « ' + label + ' »'));
+    };
+    const closeAnyDialog = async (label) => {
+      const buttons = await dialogButtons();
+      await clickDialog(buttons.find((b) => b === T.fr.close || b === T.en.close) || buttons[0] || 'OK');
+    };
+    const setLang = async (lang) => { await frame.evaluate((l) => GristBI.i18n.setLang(l), lang); await frame.waitForTimeout(400); };
+    const lowContrast = async (needle) => (await frame.evaluate(auditContrastInPage)).low.filter((l) => l.includes(needle));
+    const waitCalls = async (name, count, label) => {
+      try { await page.waitForFunction(([n, c]) => window.__calls.filter((x) => x.nom === n).length >= c, [name, count], { timeout: 5000 }); } catch (e) { problems.push(label + ' : ' + name + ' attendu ' + count + ' fois, vu ' + (await calls(name)).length); }
+      await page.waitForTimeout(150);
+      const seen = (await calls(name)).length;
+      if (seen !== count) problems.push(label + ' : ' + seen + ' appel(s) ' + name + ', attendu ' + count);
+    };
+    const failModel = () => frame.evaluate(() => { GristBI.api.listAvailableTables = async () => { throw new Error('lecture impossible (essai)'); }; });
+    // `openModel` doit rendre `false` sans attendre la personne (GFS attend cette réponse) : une course avec un délai dit si elle a attendu.
+    const openModelFails = () => frame.evaluate(() => Promise.race([GristBI.openModel('vue-d-ensemble', 'rapport'), new Promise((resolve) => setTimeout(() => resolve('a attendu la personne'), 4000))]));
+    const noButton = (buttons, label, where) => { if (buttons.includes(label)) problems.push(where + ' : le bouton « ' + label + ' » est offert alors que le geste est impossible : ' + JSON.stringify(buttons)); };
+
+    if (mode === 'apps') {
+      await open('/__gfs.html?role=true', { hosted: true });
+      await frame.evaluate(() => { GristBI.store.addTile({ id: 't-wc', type: 'wordcloud', title: 't-wc', dimension: 'Produit', measure: 'Montant', aggFn: 'sum' }); });
+      await frame.waitForSelector('.tile-wordcloud-action', { timeout: 10000 });
+      let expectedCalls = 0;
+      for (const lang of ['fr', 'en']) {
+        await setLang(lang);
+        // Un vrai clic sur « Ajouter l'extension », GFS refuse : la fenêtre du refus a SON bouton.
+        await queue([{ erreur: { code: 'GFS_REFUSE', message: 'refusé' } }], '__installAnswers');
+        await frame.click('.tile-wordcloud-action');
+        await waitDialog('(' + lang + ') refus de l\'extension');
+        const text = await dialogText();
+        const buttons = await dialogButtons();
+        if (!text.includes(T[lang].extTitle)) problems.push('(' + lang + ') titre de la fenêtre du refus : « ' + text.slice(0, 160) + ' »');
+        if (!buttons.includes(T[lang].apps) || !buttons.includes(T[lang].close)) problems.push('(' + lang + ') boutons de la fenêtre du refus : ' + JSON.stringify(buttons) + ', attendu « ' + T[lang].apps + ' » et « ' + T[lang].close + ' »');
+        if (/\{|undefined|NaN/.test(text)) problems.push('(' + lang + ') variable restée dans la fenêtre du refus : « ' + text.slice(0, 200) + ' »');
+        const bad = await lowContrast(T[lang].apps);
+        if (bad.length) problems.push('(' + lang + ') contraste du bouton « ' + T[lang].apps + ' » sous 4,5:1 : ' + bad.join(' ; '));
+        // « Fermer » : aucun appel `ouvrirApps`.
+        await clickDialog(T[lang].close);
+        await waitCalls('ouvrirApps', expectedCalls, '(' + lang + ') « ' + T[lang].close + ' »');
+        // Un vrai clic sur « Ouvrir Apps et extensions » : UN appel `ouvrirApps` avec des arguments vides, la fenêtre se ferme, rien de plus.
+        await queue([{ erreur: { code: 'GFS_REFUSE', message: 'refusé' } }], '__installAnswers');
+        await frame.click('.tile-wordcloud-action');
+        await waitDialog('(' + lang + ') refus de l\'extension, 2e fois');
+        await clickDialog(T[lang].apps);
+        expectedCalls += 1;
+        await waitCalls('ouvrirApps', expectedCalls, '(' + lang + ') clic sur « ' + T[lang].apps + ' »');
+        const sent = await calls('ouvrirApps');
+        if (sent.length && JSON.stringify(sent[sent.length - 1].args) !== '{}') problems.push('(' + lang + ') arguments de ouvrirApps : ' + JSON.stringify(sent[sent.length - 1].args));
+        if (await dialogOpen()) problems.push('(' + lang + ') GFS a répondu : aucune autre fenêtre ne devait s\'ouvrir : « ' + (await dialogText()) + ' »');
+      }
+      verified.push('refus d\'une extension par GFS : la fenêtre porte « Ouvrir Apps et extensions » (fr et en, contraste 4,5:1), « Fermer » ne fait aucun appel, un vrai clic fait UN appel `ouvrirApps` à GFS et rien d\'autre');
+      await setLang('fr');
+      // GFS refuse le geste, puis un GFS d'avant les gestes (GFS_INCONNU) : c'est DIT, jamais un clic muet.
+      for (const [answer, expectation, label] of [[{ erreur: { code: 'GFS_REFUSE', message: 'refusé' } }, T.fr.failed, 'GFS refuse le geste'], [{ erreur: { code: 'GFS_INCONNU', message: 'Appel inconnu : ouvrirApps' } }, T.fr.unavailable, 'GFS d\'avant les gestes']]) {
+        await queue([{ erreur: { code: 'GFS_REFUSE', message: 'refusé' } }], '__installAnswers');
+        await queue([answer], '__appsAnswers');
+        await frame.click('.tile-wordcloud-action');
+        await waitDialog(label + ' (fenêtre du refus)');
+        await frame.click('#pp-dialog-modal button:has-text("' + T.fr.apps + '")'); // la même fenêtre se rouvre avec la raison : on n'attend pas qu'elle se ferme
+        expectedCalls += 1;
+        await waitDialog(label);
+        const text = await dialogText();
+        if (!expectation.test(text)) problems.push(label + ' : la phrase ne le dit pas : « ' + text.slice(0, 220) + ' »');
+        if (!text.includes(T.fr.apps)) problems.push(label + ' : la phrase ne nomme pas le geste : « ' + text.slice(0, 220) + ' »');
+        await closeAnyDialog();
+      }
+      await waitCalls('ouvrirApps', expectedCalls, 'gestes refusés');
+      verified.push('GFS qui refuse « Ouvrir Apps et extensions » (« GFS n’a pas pu faire… ») ou qui ne le connaît pas (GFS_INCONNU : « n’est disponible que dans GFS ») : une fenêtre le dit');
+    }
+
+    if (mode === 'reload') {
+      await open('/__gfs.html?role=true', { hosted: true });
+      // A. « Modèle non ouvert » : `openModel` rend `false` TOUT DE SUITE, la fenêtre a « Recharger ».
+      allowed = [/échec de l'ouverture du modèle/];
+      await failModel();
+      let expectedCalls = 0;
+      for (const lang of ['fr', 'en']) {
+        await setLang(lang);
+        const outcome = await openModelFails();
+        if (outcome !== false) problems.push('(' + lang + ') openModel doit rendre false tout de suite (GFS attend cette réponse) : ' + JSON.stringify(outcome));
+        await waitDialog('(' + lang + ') modèle non ouvert');
+        const text = await dialogText();
+        const buttons = await dialogButtons();
+        if (!text.includes(T[lang].modelTitle)) problems.push('(' + lang + ') titre de la fenêtre du modèle : « ' + text.slice(0, 160) + ' »');
+        if (!buttons.includes(T[lang].reload) || !buttons.includes(T[lang].close)) problems.push('(' + lang + ') boutons : ' + JSON.stringify(buttons));
+        const bad = await lowContrast(T[lang].reload);
+        if (bad.length) problems.push('(' + lang + ') contraste du bouton « ' + T[lang].reload + ' » sous 4,5:1 : ' + bad.join(' ; '));
+        await clickDialog(T[lang].close);
+        await waitCalls('recharger', expectedCalls, '(' + lang + ') « ' + T[lang].close + ' » du modèle');
+        await openModelFails();
+        await waitDialog('(' + lang + ') modèle non ouvert, 2e fois');
+        await clickDialog(T[lang].reload);
+        expectedCalls += 1;
+        await waitCalls('recharger', expectedCalls, '(' + lang + ') clic sur « ' + T[lang].reload + ' »');
+        if (await dialogOpen()) problems.push('(' + lang + ') GFS a répondu : aucune autre fenêtre ne devait s\'ouvrir');
+      }
+      await setLang('fr');
+      // La personne reste (`{ recharge: false }` : elle a gardé une modification que l'app ne peut pas écrire) : elle vient de choisir, rien à lui dire.
+      await queue([{ data: { recharge: false } }], '__reloadAnswers');
+      await openModelFails();
+      await waitDialog('modèle non ouvert (la personne reste)');
+      await clickDialog(T.fr.reload);
+      expectedCalls += 1;
+      await waitCalls('recharger', expectedCalls, 'la personne reste');
+      await frame.waitForTimeout(500);
+      if (await dialogOpen()) problems.push('GFS a dit « la personne reste » : aucune fenêtre ne devait s\'ouvrir : « ' + (await dialogText()) + ' »');
+      // GFS refuse le rechargement : c'est dit.
+      await queue([{ erreur: { code: 'GFS_REFUSE', message: 'refusé' } }], '__reloadAnswers');
+      await openModelFails();
+      await waitDialog('modèle non ouvert (GFS refuse)');
+      await frame.click('#pp-dialog-modal button:has-text("' + T.fr.reload + '")'); // la même fenêtre se rouvre avec la raison
+      expectedCalls += 1;
+      await waitDialog('GFS refuse « Recharger »');
+      if (!T.fr.failed.test(await dialogText())) problems.push('GFS refuse « Recharger » : la phrase ne le dit pas : « ' + (await dialogText()).slice(0, 200) + ' »');
+      await closeAnyDialog();
+      await waitCalls('recharger', expectedCalls, 'GFS refuse');
+      verified.push('« Modèle non ouvert » : `openModel` rend false sans attendre la personne, la fenêtre porte « Recharger » (fr et en, contraste 4,5:1), « Fermer » ne fait aucun appel, un clic fait UN appel `recharger` ; la personne qui reste n\'a rien à lire, GFS qui refuse est DIT');
+
+      // B. Les noms de colonnes ont changé dans un autre onglet : la fenêtre ne s'ouvre qu'UNE fois par ouverture.
+      allowed = [/échec de sauvegarde de la config/];
+      await frame.evaluate(() => { GristBI.api.saveConfig = async () => { throw new Error('Column "Name" not found'); }; });
+      await frame.evaluate(() => { GristBI.store.addTile({ id: 't-names-1', type: 'kpi', title: 't1', measure: 'Montant', aggFn: 'sum' }); });
+      await waitDialog('noms de colonnes changés');
+      const namesText = await dialogText();
+      const namesButtons = await dialogButtons();
+      if (!T.fr.namesBody.test(namesText)) problems.push('la fenêtre des noms ne dit pas ce qui s\'est passé : « ' + namesText.slice(0, 200) + ' »');
+      if (!namesButtons.includes(T.fr.reload)) problems.push('boutons de la fenêtre des noms : ' + JSON.stringify(namesButtons));
+      await clickDialog(T.fr.reload);
+      expectedCalls += 1;
+      await waitCalls('recharger', expectedCalls, 'noms de colonnes changés');
+      await frame.evaluate(() => { GristBI.store.addTile({ id: 't-names-2', type: 'kpi', title: 't2', measure: 'Quantite', aggFn: 'sum' }); });
+      await frame.waitForTimeout(1800);
+      if (await dialogOpen()) problems.push('la fenêtre des noms s\'ouvre une 2e fois dans la même ouverture : « ' + (await dialogText()).slice(0, 160) + ' »');
+      verified.push('noms de colonnes changés dans un autre onglet : la fenêtre porte « Recharger » (un clic = UN appel `recharger`), elle ne s\'ouvre qu\'une fois par ouverture, l\'écriture suivante ne la rouvre pas');
+
+      // C. GFS demande `fermer` pour recharger : le rapport ouvert est retenu AVANT la réponse « oui » ; une autre raison ne retient rien.
+      allowed = [];
+      await open('/__gfs.html?role=true&ouverture=' + encodeURIComponent(JSON.stringify({ fichier: { id: '1', type: 'rapport' }, type: 'rapport', dossier: '', raison: 'ouverture' })), { hosted: true });
+      const opened = await frame.evaluate(() => ({ table: GristBI.mainParts.S.currentTableId, tiles: GristBI.store.getState().tiles.map((t) => t.id) }));
+      if (opened.table !== 'Beta' || !opened.tiles.includes('t_Beta')) problems.push('GFS ouvre le rapport 1 : l\'app a ouvert ' + JSON.stringify(opened) + ', attendu Beta et t_Beta');
+      await page.evaluate(() => window.__askClose('autre'));
+      await page.waitForFunction(() => window.__replies.length >= 1, null, { timeout: 5000 }).catch(() => problems.push('`fermer` (autre raison) : aucune réponse'));
+      let replies = await page.evaluate(() => window.__replies);
+      if (!replies[0] || !replies[0].data || replies[0].data.ferme !== true) problems.push('`fermer` (autre raison) : réponse ' + JSON.stringify(replies[0]) + ', attendu { ferme: true }');
+      let writes = (await calls('stockage.ecrire')).filter((c) => c.args && c.args.cle === 'gristbi_last_report');
+      if (writes.length) problems.push('une fermeture qui n\'est pas un rechargement a retenu un rapport : ' + JSON.stringify(writes));
+      await page.evaluate(() => window.__askClose('rechargement'));
+      await page.waitForFunction(() => window.__replies.length >= 2, null, { timeout: 5000 }).catch(() => problems.push('`fermer` (rechargement) : aucune réponse'));
+      replies = await page.evaluate(() => window.__replies);
+      writes = (await calls('stockage.ecrire')).filter((c) => c.args && c.args.cle === 'gristbi_last_report');
+      if (!replies[1] || !replies[1].data || replies[1].data.ferme !== true) problems.push('`fermer` (rechargement) : réponse ' + JSON.stringify(replies[1]) + ', attendu { ferme: true }');
+      if (writes.length !== 1 || writes[0].args.valeur !== '1') problems.push('`fermer` (rechargement) : le rapport ouvert n\'est pas retenu (rapport 1) : ' + JSON.stringify(writes));
+      else if (replies[1] && writes[0].seq > replies[1].seq) problems.push('le rapport est retenu APRÈS la réponse « oui » à GFS (GFS refait le cadre dès qu\'il l\'a reçue)');
+      verified.push('`fermer` pour un rechargement : le rapport ouvert (ligne 1) est écrit chez GFS (`stockage.ecrire` de `gristbi_last_report`) AVANT la réponse { ferme: true } ; une autre raison répond de même sans rien retenir');
+    }
+
+    if (mode === 'reopen') {
+      const KEY = 'gristbi_last_report';
+      const reopening = { fichier: null, type: 'rapport', dossier: '', raison: 'rechargement' };
+      const startUp = async (storage, opening, label) => {
+        await open('/__gfs.html?role=true&storage=' + encodeURIComponent(JSON.stringify(storage)) + '&ouverture=' + encodeURIComponent(JSON.stringify(opening)), { hosted: true });
+        const state = await frame.evaluate(() => ({ table: GristBI.mainParts.S.currentTableId, tiles: GristBI.store.getState().tiles.map((t) => t.id) }));
+        const writes = (await calls('stockage.ecrire')).filter((c) => c.args && c.args.cle === KEY);
+        if (/\{|undefined/.test(JSON.stringify(state.tiles))) problems.push(label + ' : tuiles : ' + JSON.stringify(state.tiles));
+        return { state, writes };
+      };
+      // 1. La mémoire dit le rapport 1 (Beta) : il se rouvre, pas la table la plus récente (Gamma), et la mémoire est effacée (elle ne vaut qu'une fois).
+      let r = await startUp({ [KEY]: '1' }, reopening, 'rechargement avec mémoire');
+      if (r.state.table !== 'Beta' || !r.state.tiles.includes('t_Beta')) problems.push('rechargement avec mémoire : ' + JSON.stringify(r.state) + ', attendu le rapport de Beta');
+      if (r.writes.length !== 1 || r.writes[0].args.valeur !== null) problems.push('la mémoire n\'est pas effacée après la réouverture : ' + JSON.stringify(r.writes));
+      verified.push('rechargement avec le rapport retenu (ligne 1) : la table Beta et sa tuile reviennent (pas Gamma, la plus récente), la mémoire est effacée');
+      // 2. Rien de retenu, mémoire vide, périmée ou hostile : la dernière table, jamais un rapport vierge ni une erreur.
+      for (const [storage, label, error] of [[{}, 'aucune mémoire', null], [{ [KEY]: '' }, 'mémoire vide', null], [{ [KEY]: 'abc' }, 'mémoire hostile « abc »', null], [{ [KEY]: '0' }, 'mémoire « 0 »', null],
+        [{ [KEY]: '-1' }, 'mémoire « -1 »', null], [{ [KEY]: '1.5' }, 'mémoire « 1.5 »', null], [{ [KEY]: '1e3' }, 'mémoire « 1e3 »', null], [{ [KEY]: '<img src=x>' }, 'mémoire en balisage', null],
+        [{ [KEY]: '99' }, 'rapport disparu (ligne 99)', /introuvable|échec de la réouverture/]]) {
+        allowed = error ? [error] : [];
+        r = await startUp(storage, reopening, 'rechargement, ' + label);
+        if (r.state.table !== 'Gamma' || !r.state.tiles.includes('t_Gamma')) problems.push('rechargement, ' + label + ' : ' + JSON.stringify(r.state) + ', attendu la dernière table (Gamma) et son rapport');
+        if (r.state.tiles.length !== 1) problems.push('rechargement, ' + label + ' : ' + r.state.tiles.length + ' tuile(s), attendu le rapport de Gamma tel qu\'il est enregistré');
+      }
+      allowed = [];
+      verified.push('rechargement sans rapport retenu (aucune mémoire, vide, « abc », « 0 », « -1 », « 1.5 », « 1e3 », balisage, ligne disparue) : la dernière table (Gamma) et son rapport enregistré, jamais un rapport vierge, aucune erreur hors la ligne disparue');
+      // 3. Un « Nouveau » ordinaire ignore la mémoire et ne l'efface pas.
+      r = await startUp({ [KEY]: '1' }, { fichier: null, type: 'rapport', dossier: '', raison: 'ouverture' }, 'Nouveau');
+      if (r.state.tiles.length !== 0) problems.push('« Nouveau » avec une mémoire : ' + JSON.stringify(r.state) + ', attendu un rapport vierge');
+      if (r.writes.length) problems.push('« Nouveau » a touché la mémoire du rechargement : ' + JSON.stringify(r.writes));
+      // 4. Pas d'ouverture du tout (GFS d'avant, ou ouverture ordinaire) : le démarrage habituel, la mémoire reste.
+      r = await startUp({ [KEY]: '1' }, null, 'sans ouverture');
+      if (r.state.table !== 'Gamma' || r.writes.length) problems.push('sans ouverture : ' + JSON.stringify(r) + ', attendu Gamma et aucune écriture');
+      verified.push('« Nouveau » (raison « ouverture ») et l\'absence d\'ouverture ignorent la mémoire du rechargement et ne l\'effacent pas');
+    }
+
+    if (mode === 'standalone') {
+      await open('/index.html', { hosted: false });
+      allowed = [/échec de l'ouverture du modèle/];
+      await failModel();
+      for (const lang of ['fr', 'en']) {
+        await setLang(lang);
+        // « Recharger » : l'app seule n'a aucun GFS à qui le demander : pas de bouton, la fenêtre dit pourquoi.
+        const outcome = await openModelFails();
+        if (outcome !== false) problems.push('(' + lang + ') openModel hors de GFS doit rendre false tout de suite : ' + JSON.stringify(outcome));
+        await waitDialog('(' + lang + ') modèle non ouvert hors de GFS');
+        const text = await dialogText();
+        const buttons = await dialogButtons();
+        noButton(buttons, T[lang].reload, '(' + lang + ') modèle non ouvert');
+        if (!T[lang].unavailable.test(text) || !text.includes(T[lang].reload)) problems.push('(' + lang + ') la fenêtre ne dit pas pourquoi « ' + T[lang].reload + ' » n\'est pas offert : « ' + text.slice(0, 260) + ' »');
+        if (!text.includes(T[lang].modelTitle)) problems.push('(' + lang + ') titre : « ' + text.slice(0, 160) + ' »');
+        if (/\{|undefined|NaN/.test(text)) problems.push('(' + lang + ') variable restée dans la fenêtre : « ' + text.slice(0, 260) + ' »');
+        const bad = await lowContrast(T[lang].unavailable.source.slice(0, 6) === 'n’est ' ? 'disponible' : 'available');
+        if (bad.length) problems.push('(' + lang + ') contraste de la raison sous 4,5:1 : ' + bad.join(' ; '));
+        await closeAnyDialog();
+        // « Ouvrir Apps et extensions » : même chose.
+        await frame.evaluate(() => { window.__offered = GristBI.gfsGestures.offer({ title: 'Titre', message: 'Message.', gesture: 'openApps' }); });
+        await waitDialog('(' + lang + ') geste « Ouvrir Apps et extensions » hors de GFS');
+        const apps = await dialogText();
+        noButton(await dialogButtons(), T[lang].apps, '(' + lang + ') Ouvrir Apps et extensions');
+        if (!T[lang].unavailable.test(apps) || !apps.includes(T[lang].apps)) problems.push('(' + lang + ') la fenêtre ne dit pas pourquoi « ' + T[lang].apps + ' » n\'est pas offert : « ' + apps.slice(0, 260) + ' »');
+        await closeAnyDialog();
+        const shown = await frame.evaluate(() => window.__offered);
+        if (!shown || shown.shown !== 'unavailable') problems.push('(' + lang + ') offer() devait rendre { shown: \'unavailable\' } : ' + JSON.stringify(shown));
+      }
+      const parentMessages = await frame.evaluate(() => (window.parent === window ? 'seul' : 'cadré'));
+      if (parentMessages !== 'seul') problems.push('le mode « seul » a un parent : ' + parentMessages);
+      verified.push('l\'app seule : pas de bouton « Recharger » ni « Ouvrir Apps et extensions », la même fenêtre dit pourquoi (« n’est disponible que dans GFS », fr et en), `offer` rend { shown: \'unavailable\' }, aucun appel à GFS possible');
+    }
+  } catch (e) {
+    problems.push('exception du scénario : ' + String(e && e.message || e).split('\n')[0]);
+  } finally {
+    await context.close();
+  }
+  return { problems, verified };
+}
+
 // Le contraste (4,5:1) de chaque texte visible de la page, lu sur le style CALCULÉ (fond cumulé des ancêtres translucides compris ; `color-mix` rendu en `color(srgb …)`). Passée à `frame.evaluate`.
 function auditContrastInPage() {
   const parse = (c) => {
@@ -5719,6 +6014,11 @@ async function appearanceHostedScenario(browser, origin) {
       for (const mode of ['hosted', 'standalone', 'noTables', 'noFit']) report('jamais d\'impasse : ' + mode, await deadEndScenario(browser, origin, { mode }), { violations: 'aucune erreur de console' });
       await browser.close(); server.close(); process.exit(failed ? 1 : 0);
     }
+    // `TEST_BROWSER_ONLY=gestures` : seulement les deux boutons « jamais d'impasse » de la consigne GFS 042 (« Apps et extensions », « Recharger »). Jamais pour fusionner.
+    if (process.env.TEST_BROWSER_ONLY === 'gestures') {
+      for (const mode of ['apps', 'reload', 'reopen', 'standalone']) report('boutons « Apps et extensions » et « Recharger » : ' + mode, await gesturesScenario(browser, origin, { mode }), { violations: 'aucune erreur de console' });
+      await browser.close(); server.close(); process.exit(failed ? 1 : 0);
+    }
     // `TEST_BROWSER_ONLY=comments` : seulement le scénario des commentaires tagués, pour travailler son étape. Jamais pour fusionner.
     if (process.env.TEST_BROWSER_ONLY === 'comments') {
       report('commentaires : taguer une personne (page directe)', await commentTagScenario(browser, origin), { violations: 'aucune erreur de console' });
@@ -5832,6 +6132,7 @@ async function appearanceHostedScenario(browser, origin) {
 
     // Consigne GFS 039 (10/12/2026) : jamais d'impasse. Le nuage de mots a son bouton sur la tuile (dans GFS, puis hors de GFS grisé avec sa raison), un document sans table a son bouton d'import, un modèle refusé dit quoi faire.
     for (const mode of ['hosted', 'standalone', 'noTables', 'noFit']) report('jamais d\'impasse : ' + mode, await deadEndScenario(browser, origin, { mode }), { violations: 'aucune erreur de console' });
+    for (const mode of ['apps', 'reload', 'reopen', 'standalone']) report('boutons « Apps et extensions » et « Recharger » (consigne GFS 042, faux GFS) : ' + mode, await gesturesScenario(browser, origin, { mode }), { violations: 'aucune erreur de console' });
 
     // La vérification sait-elle échouer ? Sans 'unsafe-eval', l'API de Grist ne s'exécute pas : elle DOIT le dire.
     const strict = await scenario(browser, origin, { name: 'strict', url: '/__strict.html', framed: false });

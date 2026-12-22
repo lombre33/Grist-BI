@@ -18,7 +18,7 @@
   const { t } = GristBI.i18n;
   const {
     connectToFirstTable, layoutHintEl, layoutOptionsEl, offerMergeConfigNames, openBlankReport, openModelById, openReportById,
-    refreshBlendPicker, refreshColumnSelects, refreshTilePanelTexts, render, runNamesUpdate, setConnectionState, settingsModal, store,
+    refreshBlendPicker, refreshColumnSelects, refreshTilePanelTexts, render, reopenAfterReload, runNamesUpdate, setConnectionState, settingsModal, store,
     styleOptionsEl, updateFormFieldsForType
   } = parts;
   Object.assign(parts, {
@@ -126,6 +126,10 @@
       // démarre comme d'habitude sur la première table, avec son rapport déjà enregistré — jamais
       // un rapport vierge qui ferait croire que le modèle s'est ouvert.
       if (!(await openModelById(opening.modele.id, opening.type))) await connectToFirstTable();
+    } else if (opening && opening.raison === 'rechargement') {
+      // Consigne GFS 042 : « Recharger » (`GfsLink.reload()`) a refait le cadre. Pas un « Nouveau » : le rapport qui était ouvert se rouvre (`closeAfterFlush` l'a retenu), sinon l'app
+      // démarre comme d'habitude sur la dernière table. Jamais un rapport vierge à la place d'un rapport que la personne avait ouvert.
+      if (!(await reopenAfterReload())) await connectToFirstTable();
     } else if (opening) {
       await openBlankReport(); // gère déjà son propre try/catch
     } else {
