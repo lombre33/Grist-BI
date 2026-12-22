@@ -328,7 +328,7 @@ console.log(`OK tuile et table — ${seen} versions fautives vues par les vérif
   i18n.setLang('fr');
 
   // Le module graphique partagé porte le champ (un essai du formulaire le vérifie aussi : test-graphique.js).
-  ok(/'table',\n\];/.test(read('js', 'graphique', 'definition.js')), 'js/graphique/definition.js lit `table`');
+  ok(/'table',\n\];/.test(read('kit', 'js', 'graphique', 'definition.js')), 'kit/js/graphique/definition.js lit `table`');
 }
 
 // ---- 4. Menu Filtre : la table d'un filtre avancé (2e moitié du lot 2) ------------------------------------------------------------------

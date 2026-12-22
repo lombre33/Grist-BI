@@ -196,12 +196,12 @@ function wiring(src) {
   ok(/\.goal-gap\[hidden\]\s*\{\s*display: none;\s*\}/.test(css), 'règle [hidden] explicite (piège n°10)');
   ok(/layout-first \.tile-kpi-value \{ --kpi-max: 56px; line-height: 1\.05; \}/.test(layoutsCss) && (layoutsCss.match(/--kpi-max: 56px; line-height: 1\.05;/g) || []).length === 2, 'chiffre phare des trois dispositions : interligne serré (sinon la ligne d’écart déborde)');
   // Module graphique : les deux champs sont des choix fermés (ils changent ce qui s'affiche).
-  ok(/targetAgg: \['sum', 'avg', 'max', 'min'\]/.test(formes) && /targetDir: \['atLeast', 'atMost'\]/.test(formes), 'js/graphique/formes.js : targetAgg et targetDir dans FERMES');
+  ok(/targetAgg: \['sum', 'avg', 'max', 'min'\]/.test(formes) && /targetDir: \['atLeast', 'atMost'\]/.test(formes), 'kit/js/graphique/formes.js : targetAgg et targetDir dans FERMES');
 }
 
 function loadSources() {
   return {
-    main: readMain(), charts: readCharts(), index: read('index.html'), css: read('css/style.css'), layoutsCss: read('css/layouts.css'), formes: read('js/graphique/formes.js')
+    main: readMain(), charts: readCharts(), index: read('index.html'), css: read('css/style.css'), layoutsCss: read('css/layouts.css'), formes: read('kit/js/graphique/formes.js')
   };
 }
 
