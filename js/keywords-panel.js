@@ -342,12 +342,7 @@
         gesture: 'openApps'
       });
     }
-    if (result === 'standalone') {
-      await GristBI.dialogs.notice({
-        title: t('ext.standalone.title'),
-        message: t('ext.standalone.body', { feature: t('keywords.source.pdf'), extension: t('ext.name.' + EXTENSION_ID) })
-      });
-    }
+    if (result === 'standalone') await GristBI.gfsGestures.explainStandalone(t('keywords.source.pdf'), t('ext.name.' + EXTENSION_ID));
     // Dans GFS, l'ajout arrive par l'événement `extensions` : `onChange` (ci-dessous) repeint la fenêtre.
   }
 

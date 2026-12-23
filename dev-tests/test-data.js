@@ -2884,7 +2884,7 @@ const SAMPLE_TIME_SERIES = [
     assert.ok(/aria-disabled/.test(main) && /type-card-locked', 'gf-greyed'/.test(main) && /\.type-card\.gf-greyed/.test(css), 'carte grisée : aria-disabled + classe du grisé du kit + règle CSS');
     assert.ok(/function chooseType\(type\) \{\s*const extensionId = TYPE_EXTENSION\[type\];\s*if \(extensionId && GristBI\.extensions\.stateOf\(extensionId\) !== 'active'\) \{ requestExtension/.test(main), 'un type grisé ne se choisit pas : il appelle requestExtension');
     assert.ok(/GristBI\.extensions\.attach\(S\.gfsLinkReady\)/.test(main) && /GristBI\.extensions\.onChange\(/.test(main), 'main.js donne le lien à js/extensions.js et repeint à chaque changement');
-    assert.ok(/dialogs\.notice\(\{[^}]*ext\.standalone\.title/.test(main.replace(/\s+/g, ' ')), 'seule : la fenêtre du grisé');
+    assert.ok(/GristBI\.gfsGestures\.explainStandalone\(t\('tileForm\.type\.' \+ type\), t\('ext\.name\.' \+ extensionId\)\);/.test(main), 'seule : la fenêtre du grisé (js/gfs-gestures.js, dev-tests/test-interface-audit-3.js)');
     assert.ok(!/import\('d3-cloud'\)|importMapHas|isWordCloudAvailable/.test(charts + main), 'plus d\'import() nu ni de lecture de l\'importmap');
     assert.ok(/GristBI\.extensions\.load\('nuage-de-mots'\)/.test(charts), 'charts.js reçoit d3-cloud de js/extensions.js');
     assert.ok(/<option value="wordcloud"/.test(html), 'le <select> garde l\'option (relecture d\'une tuile enregistrée)');
@@ -3679,6 +3679,9 @@ Résultats. Le risque cardiovasculaire augmente de façon continue avec le temps
     keysUsed.add('ext.name.mots-cles-pdf'); // posée par `t('ext.name.' + EXTENSION_ID)`
     keysUsed.add('ext.standalone.title');
     keysUsed.add('ext.standalone.body');
+    keysUsed.add('ext.standalone.how');
+    keysUsed.add('ext.standalone.steps.title');
+    keysUsed.add('ext.standalone.steps');
     for (const k of keysUsed) {
       i18n.setLang('fr'); assert.notStrictEqual(i18n.t(k), k, `fr manquant : ${k}`);
       i18n.setLang('en'); assert.notStrictEqual(i18n.t(k), k, `en manquant : ${k}`);
@@ -6794,7 +6797,7 @@ Résultats. Le risque cardiovasculaire augmente de façon continue avec le temps
     const mainX = readMain();
     assert.ok(/e\.code === GristBI\.exportPptx\.LOAD_ERROR_CODE \? 'export\.pptx\.networkError' : 'export\.pptx\.failed'/.test(mainX), 'main.js distingue l\'échec de chargement de la bibliothèque des autres échecs');
     for (const key of ['export.pptx.failed', 'export.pptx.networkError']) assert.ok(i18n.STRINGS[key] && i18n.STRINGS[key].fr && i18n.STRINGS[key].en, key + ' : fr et en');
-    assert.ok(/jsdelivr/i.test(i18n.STRINGS['export.pptx.networkError'].fr) && !/cdnjs/.test(i18n.STRINGS['export.pptx.networkError'].fr + i18n.STRINGS['export.pptx.networkError'].en), 'le message nomme le bon site');
+    for (const lang of ['fr', 'en']) assert.ok(!/jsdelivr|cdnjs|https?:|\.js\b/i.test(i18n.STRINGS['export.pptx.networkError'][lang]) && /(connexion|connection)/.test(i18n.STRINGS['export.pptx.networkError'][lang]), 'le message parle de la connexion, sans adresse ni fichier (audit de l\'interface, changement 12)');
     assert.ok(!i18n.STRINGS['export.pptx.chartUnavailable'], 'ancien message de l\'export tuile par tuile retiré');
 
     // Attente des calculs avant la photographie : TOUT rendu asynchrone en vol est suivi (carte KPI et tableau croisé n'ont pas d'instance

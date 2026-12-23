@@ -32,6 +32,7 @@ const INVENTORY = [
   { key: 'chart.wordCloudNeedsGfs', issue: EXCEPTION },
   { key: 'ext.pending.standalone', issue: EXCEPTION },
   { key: 'ext.standalone.body', issue: EXCEPTION },
+  { key: 'ext.standalone.steps', issue: EXCEPTION },
   { key: 'ext.install.failed.body', issue: BUTTON },
   { key: 'comments.tag.noAddress', issue: BUTTON },
   { key: 'comments.tag.failed', issue: BUTTON },
@@ -58,6 +59,7 @@ const NOT_AN_IMPASSE = {
   'warning.echarts': 'bandeau d\'erreur de chargement (le reste du widget marche)',
   'save.error.banner': 'l\'app réessaie seule et rien n\'est perdu tant que la page reste ouverte : la personne n\'a rien à faire ailleurs',
   'ext.install.failed.title': 'titre de la fenêtre dont `ext.install.failed.body` est le corps',
+  'ext.standalone.steps.title': 'titre de la fenêtre dont `ext.standalone.steps` est le corps',
   'gfs.openApps': 'le NOM du bouton « Ouvrir Apps et extensions » (consigne 042), pas une phrase qui renvoie ailleurs',
   'gfs.gesture.unavailable': 'la raison dite à la place d\'un bouton qu\'on ne peut pas offrir (app seule, kit ou GFS d\'avant le geste) : elle explique, elle n\'envoie nulle part',
   'tileForm.numFormat.hint.columnEach': 'indice : « comme dans la colonne » (le réglage de Grist est seulement lu)',
@@ -219,7 +221,7 @@ function checkTexts() {
   // Chaque phrase d'impasse donne quelque chose à faire (un verbe d'action), jamais seulement un constat.
   const action = /(importez|import a file|créez|create|ouvrez|open|rechargez|reload|ajoutez|add|remplacez|replace|choisissez|choose|écrivez|write|demandez|ask|exportez|export|réessayez|retry|attendez|wait)/i;
   // (Les états à bouton laissent le bouton dire le geste ; les autres, dont la phrase est tout ce que la personne reçoit, le disent eux-mêmes.)
-  const SAYS_WHAT_TO_DO = ['ext.standalone.body', 'ext.install.failed.body', 'status.noTables', 'models.noTables', 'models.noFit', 'models.failed', 'welcome.emptyTable', 'configNames.reload', 'pbixImport.dataHint'];
+  const SAYS_WHAT_TO_DO = ['ext.standalone.steps', 'ext.install.failed.body', 'status.noTables', 'models.noTables', 'models.noFit', 'models.failed', 'welcome.emptyTable', 'configNames.reload', 'pbixImport.dataHint'];
   SAYS_WHAT_TO_DO.forEach((key) => {
     ['fr', 'en'].forEach((lang) => {
       i18n.setLang(lang);

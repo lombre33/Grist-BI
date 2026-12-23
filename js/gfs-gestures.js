@@ -12,6 +12,7 @@
  *    GFS »). Les fenêtres du kit n'ont pas de bouton grisé (`Dialogs.confirm`/`notice`/`choose` n'ont aucune option `disabled`) : la raison écrite prend la place du bouton grisé ;
  *  - GFS refuse ou ne répond pas : la phrase le dit et invite à réessayer (jamais un échec muet). Une personne qui reste (`reload()` rend `false` : elle a gardé une modification que
  *    l'app ne peut pas écrire) n'a rien à lire : elle vient de choisir.
+ *   GristBI.gfsGestures.explainStandalone(fonction, extension) : la fenêtre d'une fonction grisée hors de GFS, en deux temps (ce qu'elle demande, puis « Comment faire ? »).
  * Ce fichier ne lit que le lien du kit reçu par `attach` (la promesse de js/main-core.js) : testable sous Node avec un faux lien (`dev-tests/test-gfs-gestures.js`).
  */
 (function (global) {
@@ -67,6 +68,19 @@
       return { shown: 'offered', clicked: true, ok: false, why: result.why };
     }
 
+    // Une fonction grisée hors de la suite : ce qu'elle demande, en une phrase ; « Comment faire ? » ouvre la marche à suivre dans une seconde fenêtre (audit de l'interface,
+    // changement 12 : tout à la fois faisait 430 signes). `feature` et `extension` = des noms déjà traduits.
+    async function explainStandalone(feature, extension) {
+      const wantsSteps = await dialogs().confirm({
+        title: t('ext.standalone.title'),
+        message: t('ext.standalone.body', { feature, extension }),
+        confirmLabel: t('ext.standalone.how'),
+        cancelLabel: t('dialog.close')
+      });
+      if (wantsSteps === true) await dialogs().notice({ title: t('ext.standalone.steps.title'), message: t('ext.standalone.steps') });
+      return wantsSteps === true;
+    }
+
     // `promesse` : celle de js/main-core.js (le lien du kit, ou null). On attend aussi la réponse de GFS (`link.ready`) : avant, `hosted` n'est pas encore fiable.
     function attach(promesse) {
       attached = Promise.resolve(promesse).then(async (theLink) => {
@@ -77,7 +91,7 @@
       return attached;
     }
 
-    return { GESTURES, canTry, run, offer, attach };
+    return { GESTURES, canTry, run, offer, explainStandalone, attach };
   }
 
   const api = { create, GESTURES };

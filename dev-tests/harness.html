@@ -341,9 +341,7 @@
             <dt data-i18n="settings.credits.license">Licence</dt>
             <dd><a href="https://github.com/lombre33/Grist-BI/blob/main/LICENSE" target="_blank" rel="noopener noreferrer">GNU GPL v3.0</a></dd>
             <dt data-i18n="settings.credits.bio" data-sans-marque>Bio</dt>
-            <dd data-i18n="settings.credits.bioText" data-sans-marque>{nom.marque} conçoit des widgets libres pour Grist. Dashboard BI en est un : croiser vos
-              données Grist dans des tableaux de bord multi-tuiles avec cross-filtering et drill-down,
-              directement dans Grist.</dd>
+            <dd data-i18n="settings.credits.bioText" data-sans-marque>{nom.marque} conçoit des widgets libres pour Grist. Celui-ci réunit vos données dans des tableaux de bord dont les tuiles se filtrent entre elles.</dd>
           </dl>
         </div>
       </div>
@@ -465,12 +463,8 @@
           <svg class="icon icon-close" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M4 4l8 8M12 4l-8 8"/></svg>
         </button>
       </div>
-      <p data-i18n="pbixImport.intro">Lit les visuels d'un fichier .pbix ou .pbit (type de graphique, colonnes utilisées, titre) et
-        propose des tuiles correspondantes sur la table de travail actuelle. Les données du fichier Power BI
-        ne sont pas importées par ce chemin.</p>
-      <p class="pbix-import-hint" data-i18n="pbixImport.dataHint">Pour les vraies données du fichier (pas seulement sa mise en page) : exportez-les depuis Power BI
-        (clic droit sur un visuel → « Exporter les données », ou « Analyser dans Excel »), puis déposez le CSV obtenu
-        ci-dessous — ou importez-le via l'import natif de Grist. Les tuiles ci-dessus retrouveront alors les bonnes colonnes.</p>
+      <p data-i18n="pbixImport.intro">Lit les graphiques d'un fichier .pbix ou .pbit et propose les tuiles qui leur ressemblent, sur la table actuelle. Les données du fichier ne sont pas importées.</p>
+      <p class="pbix-import-hint" data-i18n="pbixImport.dataHint">Pour avoir aussi ses données : exportez-les de Power BI, puis déposez le fichier CSV ci-dessous, ou importez-le dans Grist.</p>
       <input type="file" id="pbix-import-file" accept=".pbix,.pbit" data-i18n-aria="pbixImport.fileAria" aria-label="Fichier Power BI (.pbix ou .pbit)" />
       <p id="pbix-import-status" class="pbix-import-status"></p>
       <ul id="pbix-import-results" class="pbix-import-results"></ul>
@@ -478,9 +472,7 @@
 
       <hr class="pbix-import-divider" />
       <h4 data-i18n="pbixImport.csvTitle">Données (CSV exporté de Power BI)</h4>
-      <p data-i18n="pbixImport.csvIntro">Déposez ici le CSV exporté depuis Power BI (clic droit sur un visuel → « Exporter les données », ou
-        « Analyser dans Excel » puis enregistrement en CSV). Le widget détecte les colonnes et leur type et vous montre
-        un aperçu ; la table n'est créée dans votre document Grist qu'après votre confirmation explicite.</p>
+      <p data-i18n="pbixImport.csvIntro">Dans Power BI : clic droit sur un visuel, « Exporter les données ». Déposez ici le CSV obtenu : vous verrez un aperçu, et la table n’est créée qu’après votre accord.</p>
       <input type="file" id="csv-import-file" accept=".csv" data-i18n-aria="pbixImport.csvFileAria" aria-label="Fichier CSV exporté de Power BI" />
       <p id="csv-import-status" class="pbix-import-status"></p>
       <div id="csv-import-preview" class="csv-import-preview" hidden>
@@ -499,9 +491,7 @@
 
   <p id="echarts-warning" class="warning-banner" hidden>
     <svg class="icon icon-warning" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M8 2.2l6.5 11.6H1.5L8 2.2Z"/><path d="M8 6.6v3.2"/><path d="M8 11.9v.01"/></svg>
-    <span data-i18n-html="warning.echarts">La bibliothèque de graphiques (ECharts, <code>js/vendor/echarts/echarts.min.js</code>) n'a
-    pas pu être chargée : les cartes KPI fonctionnent, mais les tuiles barres/camembert resteront
-    vides. Ouvrez la console du navigateur (F12 → Console / Réseau) pour voir pourquoi.</span>
+    <span data-i18n="warning.echarts">Les graphiques n'ont pas pu être chargés : leurs tuiles restent vides, les autres marchent. Rechargez la page ; si rien ne change, prévenez la personne qui a installé ce widget.</span>
   </p>
 
   <p id="shared-readonly-warning" class="warning-banner" hidden>
@@ -558,10 +548,7 @@
   <details id="welcome-help" class="welcome-help edit-only" hidden>
     <summary data-i18n="welcome.help">Comment ça marche ?</summary>
     <p data-i18n="welcome.subtitle">Des visualisations adaptées à vos données : un clic suffit, vous pourrez les modifier ensuite.</p>
-    <p id="empty-state-hint" data-i18n-html="emptyState.hint">Aucune tuile pour l'instant. Utilisez « Ajouter une visualisation » pour en créer une. Cliquer sur une barre/part filtre les
-    autres tuiles (cumulable entre colonnes différentes ; recliquer retire le filtre). Une tuile
-    avec un « Drill-down » se détaille au clic ; une carte KPI avec une « Tendance vs » affiche
-    l'évolution par rapport à la période précédente.</p>
+    <p id="empty-state-hint" data-i18n-html="emptyState.hint">Un clic sur une barre ou une part filtre les autres tuiles ; un second clic retire le filtre. Une tuile peut aussi se détailler au clic, niveau par niveau.</p>
   </details>
   </section>
   </main>

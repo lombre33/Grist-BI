@@ -139,7 +139,10 @@
     'comments.text.placeholder': { fr: 'Écrire un commentaire…', en: 'Write a comment…' },
     'comments.submit': { fr: 'Ajouter', en: 'Add' },
     'comments.count': { fr: '{n} {n|commentaire|commentaires}', en: '{n} {n|comment|comments}' },
-    'comments.noReport': { fr: "Le commentaire est écrit, mais ce rapport n'est pas encore enregistré dans le document : il n'est rattaché à aucun rapport. Faites une modification (le tableau de bord s'enregistre tout seul) pour que les prochains le soient.", en: "The comment is written, but this report isn't saved in the document yet, so it isn't attached to any report. Make a change (the dashboard saves itself) so that the next ones are." },
+    'comments.noReport': {
+      fr: 'Commentaire ajouté, mais sans rapport : celui-ci n\'est pas encore enregistré. Changez quelque chose dans le tableau de bord, et les prochains commentaires y seront rattachés.',
+      en: 'Comment added, but without a report: this one isn\'t saved yet. Change something in the dashboard, and the next comments will be attached to it.'
+    },
     'comments.tag.title': { fr: 'Taguer une personne', en: 'Tag a person' },
     'comments.tag.noAddress': { fr: "Cette personne n'a pas d'adresse connue : elle ne peut pas être taguée, rien n'a été écrit.", en: "This person has no known address, so they can't be tagged. Nothing was written." },
     'comments.tag.chooseAnother': { fr: 'Choisir une autre personne', en: 'Choose another person' },
@@ -151,12 +154,12 @@
     'pbixImport.button': { fr: 'Importer Power BI', en: 'Import Power BI' },
     'pbixImport.title': { fr: 'Importer un fichier Power BI', en: 'Import a Power BI file' },
     'pbixImport.intro': {
-      fr: "Lit les visuels d'un fichier .pbix ou .pbit (type de graphique, colonnes utilisées, titre) et propose des tuiles correspondantes sur la table de travail actuelle. Les données du fichier Power BI ne sont pas importées par ce chemin.",
-      en: 'Reads the visuals of a .pbix or .pbit file (chart type, columns used, title) and suggests matching tiles on the current working table. The Power BI file’s data is not imported through this path.'
+      fr: 'Lit les graphiques d\'un fichier .pbix ou .pbit et propose les tuiles qui leur ressemblent, sur la table actuelle. Les données du fichier ne sont pas importées.',
+      en: 'Reads the charts of a .pbix or .pbit file and suggests matching tiles on the current table. The file’s data is not imported.'
     },
     'pbixImport.dataHint': {
-      fr: 'Pour les vraies données du fichier (pas seulement sa mise en page) : exportez-les depuis Power BI (clic droit sur un visuel → « Exporter les données », ou « Analyser dans Excel »), puis importez le fichier obtenu dans Grist via son import natif. Les tuiles ci-dessous retrouveront alors les bonnes colonnes.',
-      en: 'For the file’s actual data (not just its layout): export it from Power BI (right-click a visual → "Export data", or "Analyze in Excel"), then import the resulting file into Grist via its native import. The tiles below will then find the matching columns.'
+      fr: 'Pour avoir aussi ses données : exportez-les de Power BI, puis déposez le fichier CSV ci-dessous, ou importez-le dans Grist.',
+      en: 'To get its data too: export it from Power BI, then drop the CSV file below, or import it into Grist.'
     },
     'pbixImport.reading': { fr: 'Lecture du fichier…', en: 'Reading the file…' },
     'pbixImport.noLayout': {
@@ -179,8 +182,8 @@
     // --- Import des DONNÉES d'un CSV exporté depuis Power BI (complète l'import ci-dessus) ---
     'pbixImport.csvTitle': { fr: 'Données (CSV exporté de Power BI)', en: 'Data (CSV exported from Power BI)' },
     'pbixImport.csvIntro': {
-      fr: 'Déposez ici le CSV exporté depuis Power BI (clic droit sur un visuel → « Exporter les données », ou « Analyser dans Excel » puis enregistrement en CSV). Le widget détecte les colonnes et leur type et vous montre un aperçu ; la table n’est créée dans votre document Grist qu’après votre confirmation explicite.',
-      en: 'Drop here the CSV exported from Power BI (right-click a visual → "Export data", or "Analyze in Excel" then save as CSV). The widget detects the columns and their type and shows you a preview; the table is only created in your Grist document after your explicit confirmation.'
+      fr: 'Dans Power BI : clic droit sur un visuel, « Exporter les données ». Déposez ici le CSV obtenu : vous verrez un aperçu, et la table n’est créée qu’après votre accord.',
+      en: 'In Power BI: right-click a visual, “Export data”. Drop the CSV here: you will see a preview, and the table is only created once you agree.'
     },
     'pbixImport.csvReading': { fr: 'Lecture du fichier…', en: 'Reading the file…' },
     'pbixImport.csvEmpty': {
@@ -330,8 +333,8 @@
 
     // --- État vide ---
     'emptyState.hint': {
-      fr: "Aucune tuile pour l'instant. Utilisez « Ajouter une visualisation » pour en créer une. Cliquer sur une barre/part filtre les autres tuiles (cumulable entre colonnes différentes ; recliquer retire le filtre). Une tuile avec un « Drill-down » se détaille au clic ; une carte KPI avec une « Tendance vs » affiche l'évolution par rapport à la période précédente.",
-      en: 'No tile yet. Use “Add a visualization” to create one. Clicking a bar/slice filters the other tiles (stackable across different columns; click again to remove the filter). A tile with a “Drill-down” expands on click; a KPI card with a “Trend vs” shows the change compared to the previous period.',
+      fr: 'Un clic sur une barre ou une part filtre les autres tuiles ; un second clic retire le filtre. Une tuile peut aussi se détailler au clic, niveau par niveau.',
+      en: 'Click a bar or a slice to filter the other tiles; click it again to remove the filter. A tile can also drill down on click, level by level.'
     },
     // --- Connexion / statut (js/main.js:bootstrap) ---
     'status.connecting': { fr: 'Connexion…', en: 'Connecting…' },
@@ -417,13 +420,19 @@
     'ext.pending.standalone': { fr: 'Pas encore : disponible dans {nom.suite}', en: 'Not yet: available in {nom.suite}' },
     'ext.standalone.title': { fr: 'Cette fonction demande {nom.suite}', en: 'This feature needs {nom.suite}' },
     'ext.standalone.body': {
-      fr: '« {feature} » fait partie de l’extension « {extension} », disponible quand Grist BI tourne dans {nom.suite}. Pour l’ajouter sans rien perdre : dans le panneau de droite de Grist, remplacez l’adresse du widget par celle de {nom.suite}. Ne passez pas par la galerie des widgets : elle effacerait les réglages de cette vue. Vos rapports et vos réglages restent tels quels, et vous pourrez revenir à l’adresse de Grist BI à tout moment.',
-      en: '“{feature}” is part of the “{extension}” extension, available when Grist BI runs inside {nom.suite}. To add it without losing anything: in Grist’s right panel, replace the widget’s address with the {nom.suite} address. Do not use the widget gallery: it would erase this view’s settings. Your reports and settings stay as they are, and you can switch back to the Grist BI address at any time.'
+      fr: '« {feature} » fait partie de l’extension « {extension} », disponible quand Grist BI est ouvert dans {nom.suite}. Vos rapports ne changent pas.',
+      en: '“{feature}” is part of the “{extension}” extension, available when Grist BI is open in {nom.suite}. Your reports do not change.'
+    },
+    'ext.standalone.how': { fr: 'Comment faire ?', en: 'Show me how' },
+    'ext.standalone.steps.title': { fr: 'Ouvrir Grist BI dans {nom.suite}', en: 'Open Grist BI in {nom.suite}' },
+    'ext.standalone.steps': {
+      fr: 'Dans le panneau de droite de Grist, remplacez l’adresse du widget par celle de {nom.suite}. Ne passez pas par la galerie des widgets : elle efface les réglages de cette vue. Le retour reste possible.',
+      en: 'In Grist’s right panel, replace the widget’s address with the {nom.suite} address. Do not use the widget gallery: it erases this view’s settings. You can switch back at any time.'
     },
     'ext.install.failed.title': { fr: 'L’extension n’a pas pu être ajoutée', en: 'The extension could not be added' },
     'ext.install.failed.body': {
-      fr: '{nom.gfs} n’a pas ouvert l’ajout de l’extension « {extension} ». Ouvrez « Apps et extensions » dans {nom.gfs}, choisissez l’extension et ajoutez-la, puis revenez ici : la tuile se dessinera toute seule.',
-      en: '{nom.gfs} did not open the “{extension}” extension. Open “Apps and extensions” in {nom.gfs}, pick the extension and add it, then come back here: the tile will draw itself.'
+      fr: '{nom.gfs} n’a pas ajouté « {extension} ». Ajoutez-la dans « Apps et extensions », puis revenez ici : elle servira tout de suite.',
+      en: '{nom.gfs} did not add “{extension}”. Add it in “Apps and extensions”, then come back here: it will work right away.'
     },
     'dialog.error.title': { fr: 'Une erreur est survenue', en: 'Something went wrong' },
 
@@ -476,8 +485,8 @@
     // parce qu'un nom a changé dans un autre onglet. (La fenêtre de mise à jour des noms elle-même est celle du kit : ses textes sont les siens.)
     'namesMerge.title': { fr: 'Réunir les deux jeux de noms ?', en: 'Merge the two sets of names?' },
     'namesMerge.message': {
-      fr: 'Ce document garde des rapports sous les anciens noms de colonnes ET sous les nouveaux. Aucune ligne n\'est supprimée. Ce qui est rempli sous l\'ancien nom est copié vers le nouveau, seulement là où celui-ci est vide ({cells} {cells|valeur|valeurs}).',
-      en: 'This document keeps reports under the old column names AND the new ones. No row is deleted. What is filled under the old name is copied to the new one, only where it is empty ({cells} {cells|value|values}).'
+      fr: 'Des rapports sont rangés sous d\'anciens noms de colonnes. Ils seront copiés sous les nouveaux, seulement là où il n\'y a rien ({cells} {cells|valeur|valeurs}). Rien n\'est supprimé.',
+      en: 'Some reports are kept under old column names. They will be copied to the new ones, only where nothing is there ({cells} {cells|value|values}). Nothing is deleted.'
     },
     'namesMerge.confirm': { fr: 'Réunir', en: 'Merge' },
     'namesMerge.done': { fr: 'Les deux jeux de noms sont réunis.', en: 'The two sets of names are merged.' },
