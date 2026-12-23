@@ -5164,7 +5164,9 @@ async function gaugeHistScenario(browser, origin, { framed }) {
 // et `secours`, avec la VRAIE bibliothèque (le fichier du paquet npm pptxgenjs@4.0.1, même empreinte que celle de jsDelivr) servie à la place de chaque adresse, puis le .pptx
 // relu (diapositives présentes). Quatre cas : `gfs` (copie figée choisie : jsDelivr n'est JAMAIS appelé), `cdn` (rien de choisi : comme avant), `badGfs` (la copie choisie
 // n'a pas la bonne empreinte : le navigateur la refuse, mon CDN prend le relais), `spare` (rien de choisi, mon CDN échoue : la copie de secours de GFS).
-// Ce que ça ne prouve pas : le vrai GFS (qui sert la copie, avec ses en-têtes) ni un vrai Grist ; l'adresse `gfs.example` est inventée.
+// Depuis la consigne 049 (23/12/2026) la politique ne nomme plus `https:` : la copie de GFS est servie SUR LA MÊME ORIGINE que l'app (`/__gfs-copie/…`, couverte par `'self'`), comme GFS le dit,
+// et un script d'un site non nommé est REFUSÉ par la politique (sonde du cas `cdn`). Ce que ça ne prouve pas : le vrai GFS (qui sert la copie, avec ses en-têtes, et dont l'origine réelle n'est pas
+// vérifiée ici) ni un vrai Grist ; le chemin `/__gfs-copie/` est inventé.
 const PPTX_CDN_SRC = 'https://cdn.jsdelivr.net/npm/pptxgenjs@4.0.1/dist/pptxgen.bundle.js';
 const PPTX_CDN_INTEGRITY = 'sha384-qb0Xhi7LLYpvW1HCK6oMrmDLSY9sy7vwm6ZlV6KjtrlL9yg30+YN4neTwnmX+Kp8';
 function realPptxLibrary() {
@@ -5187,8 +5189,8 @@ async function pptxSourceScenario(browser, origin, { mode }) {
   const verified = [];
   let library;
   try { library = realPptxLibrary(); } catch (e) { return { problems: ['PptxGenJS 4.0.1 introuvable (PPTXGENJS_FILE=<fichier> ou accès à npm) : ' + String(e.message || e).slice(0, 200)], verified }; }
-  const GFS_SRC = 'https://gfs.example/vendor/pptxgenjs/4.0.1/pptxgen.bundle.js';
-  const SPARE_SRC = 'https://gfs.example/secours/pptxgenjs/4.0.1/pptxgen.bundle.js';
+  const GFS_SRC = origin + '/__gfs-copie/vendor/pptxgenjs/4.0.1/pptxgen.bundle.js';
+  const SPARE_SRC = origin + '/__gfs-copie/secours/pptxgenjs/4.0.1/pptxgen.bundle.js';
   const copy = (src, integrite) => ({ version: '4.0.1', src, integrite, forme: 'script' });
   const natives = (mode === 'gfs' || mode === 'badGfs') ? { pptxgenjs: copy(GFS_SRC, mode === 'gfs' ? PPTX_CDN_INTEGRITY : 'sha384-' + 'A'.repeat(64)) } : null;
   const secours = mode === 'spare' ? { pptxgenjs: copy(SPARE_SRC, PPTX_CDN_INTEGRITY) } : null;
@@ -5197,7 +5199,7 @@ async function pptxSourceScenario(browser, origin, { mode }) {
   const context = await browser.newContext({ viewport: { width: 1280, height: 900 }, acceptDownloads: true });
   await context.addInitScript((fixture) => { window.__gristStubPreseed = fixture; }, joinFixture());
   const asked = [];
-  await context.route((u) => u.hostname !== '127.0.0.1', (route) => {
+  await context.route((u) => u.hostname !== '127.0.0.1' || u.pathname.startsWith('/__gfs-copie/'), (route) => {
     const u = new URL(route.request().url());
     const href = u.origin + u.pathname;
     if (u.hostname === 'docs.getgrist.com' && u.pathname === '/grist-plugin-api.js') return route.fulfill({ status: 200, contentType: 'text/javascript', body: gristApiBody() });
@@ -5215,7 +5217,8 @@ async function pptxSourceScenario(browser, origin, { mode }) {
     if (m.type() !== 'error') return;
     const where = (m.location() && m.location().url) || '';
     const text = m.text();
-    const deliberate = (mode === 'spare' && where === PPTX_CDN_SRC) || (mode === 'badGfs' && (where === GFS_SRC || /integrity|digest/i.test(text)));
+    const deliberate = (mode === 'spare' && where === PPTX_CDN_SRC) || (mode === 'badGfs' && (where === GFS_SRC || /integrity|digest/i.test(text)))
+      || (mode === 'cdn' && /Content Security Policy/i.test(text) && text.includes('autre-site.example'));
     if (deliberate) expected.push(text.slice(0, 120)); else problems.push('console : ' + text.slice(0, 240));
   });
   page.on('pageerror', (e) => problems.push('exception de page : ' + String(e.message || e).slice(0, 240)));
@@ -5262,8 +5265,21 @@ async function pptxSourceScenario(browser, origin, { mode }) {
     }
     if (mode === 'cdn') {
       if (!touched(PPTX_CDN_SRC)) problems.push('mon CDN n\'a pas été demandé');
-      if (asked.some((u) => u.startsWith('https://gfs.example'))) problems.push('GFS a été appelé alors que rien n\'était choisi ni donné en secours : ' + asked.join(', '));
+      if (asked.some((u) => u.includes('/__gfs-copie/'))) problems.push('GFS a été appelé alors que rien n\'était choisi ni donné en secours : ' + asked.join(', '));
       else verified.push('rien de choisi : mon CDN seul, comme avant');
+      // Règle S4 (consigne 049) : un script d'un site que la politique ne nomme pas est refusé AVANT toute requête, même avec une empreinte.
+      const probe = await frame.evaluate(() => new Promise((resolve) => {
+        const timer = setTimeout(() => resolve({ violated: false }), 4000);
+        document.addEventListener('securitypolicyviolation', (e) => { clearTimeout(timer); resolve({ violated: true, directive: e.effectiveDirective, blocked: e.blockedURI }); }, { once: true });
+        const el = document.createElement('script');
+        el.src = 'https://autre-site.example/x.js';
+        el.integrity = 'sha384-' + 'A'.repeat(64);
+        el.crossOrigin = 'anonymous';
+        document.head.appendChild(el);
+      }));
+      if (!probe.violated || !/script-src/.test(probe.directive || '')) problems.push('un script d\'un site non nommé n\'a pas été refusé par script-src : ' + JSON.stringify(probe));
+      else if (asked.some((u) => u.includes('autre-site.example'))) problems.push('la requête vers un site non nommé est partie malgré la politique');
+      else verified.push('un script d\'un site non nommé est refusé par script-src (' + probe.blocked + '), sans requête');
     }
     if (mode === 'badGfs') {
       if (!touched(GFS_SRC) || !touched(PPTX_CDN_SRC)) problems.push('la copie à fausse empreinte puis mon CDN auraient dû être demandés : ' + asked.join(', '));

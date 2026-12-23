@@ -7,10 +7,13 @@
      `'unsafe-eval'` en script-src : le fichier que Grist sert (`grist-plugin-api.js`, un bundle webpack) s'exécute par `eval` ; sans cela `grist` reste indéfini et le
      widget ne démarre pas (régression du 18/11, corrigée le 19/11). NE PAS LE RETIRER : `dev-tests/test-browser.js` charge cette page avec un `eval` et échoue sinon.
      Aucun code de ce dépôt n'appelle `eval` ni `new Function` (`dev-tests/test-safe-html.js`, `test-loader.js`).
-     `https:` en script-src : GFS donne l'adresse de ses bibliothèques (extensions) à l'exécution et nous ne la connaissons pas ; le chargeur y exige une empreinte
-     `integrity`. `connect-src https:` : l'adresse de téléchargement d'une pièce jointe est celle que Grist donne avec le jeton. `style-src 'unsafe-inline'` : les
+     `script-src` ne nomme que deux adresses ENTIÈRES d'un autre site (règle S4 de GFS, consigne 049, 23/12/2026 : plus de `https:` ouvert à tout script) : l'API que Grist sert (la première balise de script de la page,
+     plus bas) et PptxGenJS 4.0.1 chez jsDelivr (le repli de l'export PowerPoint, `js/pptx-export.js:PPTX_LIB_URL`). Les bibliothèques de GFS (extensions `d3-cloud` et `pdfjs`, copie de
+     PptxGenJS) viennent de la copie de GFS, sur la même origine que l'app : `'self'` les couvre ; si GFS en donnait une d'un autre site, il l'écrirait par une consigne. Une adresse
+     de plus = une ligne ici ET dans `dev-tests/test-csp.js`. `connect-src https:` ne change pas : l'adresse de téléchargement d'une pièce jointe est celle du serveur Grist de la
+     personne, qui varie. `style-src 'unsafe-inline'` : les
      styles posés par script (ECharts, photographie de la page). `base-uri 'none'` : règle S2 de GFS (consigne 025), la page n'a aucun élément « base ». `frame-ancestors` n'existe pas dans une balise `<meta>` : GFS et Grist cadrent le widget comme avant. -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-eval' 'wasm-unsafe-eval' 'sha256-32b09qgfkzdc6GLAfiouEFY+XmfAMUxoerF0iSh3O/w=' https:; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https: blob: data:; object-src 'none'; base-uri 'none'; form-action 'none'" />
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-eval' 'wasm-unsafe-eval' 'sha256-32b09qgfkzdc6GLAfiouEFY+XmfAMUxoerF0iSh3O/w=' https://docs.getgrist.com/grist-plugin-api.js https://cdn.jsdelivr.net/npm/pptxgenjs@4.0.1/dist/pptxgen.bundle.js; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https: blob: data:; object-src 'none'; base-uri 'none'; form-action 'none'" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
 <title>Grist BI Dashboard (POC)</title>
 <!-- Marque blanche (js/marque-blanche.js, consigne GFS 038) : quand l'adresse du widget porte `marque=0`, pose `data-marque="blanche"` sur <html> AVANT le premier dessin (la feuille cache
