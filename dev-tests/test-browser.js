@@ -1886,7 +1886,8 @@ async function savedScenario(browser, origin, { framed }) {
     await pickStyle(frame, 'editorial');
     await waitFor(frame, 'fermeture : le bandeau apparaît', () => bannerVisible(frame), 5000);
     const stay = await frame.evaluate(() => { window.__closeAnswer = 'attente'; GristBI.mainParts.closeAfterFlush().then((v) => { window.__closeAnswer = v; }); return true; });
-    const stayButton = await frame.waitForSelector('button.pp-modal-primary', { state: 'visible', timeout: 6000 }).catch(() => null);
+    // Depuis le kit 0.55.0 (consigne GFS 051) le bouton d'une confirmation `danger: true` (« Abandonner ») n'est plus `pp-modal-primary` : il porte `pp-modal-confirm-danger`.
+    const stayButton = await frame.waitForSelector('button.pp-modal-confirm-danger', { state: 'visible', timeout: 6000 }).catch(() => null);
     if (!stayButton) problems.push('fermeture : Grist refuse encore, la question n\'est pas posée');
     else {
       const labels = await frame.evaluate(() => ({ buttons: Array.from(document.querySelectorAll('.pp-modal-actions button')).map((b) => b.textContent.trim()), expect: [GristBI.i18n.t('save.close.stay'), GristBI.i18n.t('save.close.abandon')], title: (document.querySelector('.pp-modal-box') || {}).textContent || '' }));
