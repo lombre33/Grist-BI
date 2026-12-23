@@ -380,7 +380,7 @@
 
   // Idem pour une tuile "Barres" avec un mode de calcul temporel actif ('cumulative'/'ytd'/'yoy',
   // voir ROADMAP.md "Mesures façon DAX simplifié") : l'axe est TOUJOURS le mois calculé depuis
-  // `tile-date-column` (voir js/duckdb-engine.js:timeSeriesMeasures), la dimension/le drill-down du
+  // `tile-date-column` (voir js/data-tiles.js:timeSeriesMeasures), la dimension/le drill-down du
   // formulaire n'ont donc pas de sens dans ce mode — même traitement que KPI/jauge.
   //
   // Un radar en mode "compétences en colonnes" (tile-radar-mode) non plus : ses axes viennent de

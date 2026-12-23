@@ -296,3 +296,10 @@ liste du combobox).
   (copie non modifiée : l'outil ne la voit pas, elle est chargée dans un `Worker`, et ce widget n'y déclare jamais de valeurs nulles), et ExcelJS (voir `SOURCES.md`). La politique accorde `'unsafe-eval'` (pour l'API de Grist, voir la correction du 19/11) : un `new Function` qui s'exécuterait dans la page ne serait donc PAS bloqué ;
   il ne s'exécute pas (`dev-tests/test-loader.js` et `test-safe-html.js` n'en trouvent aucun dans `js/`).
 - **B-VERB-01** (13 750 lignes de code exécutées : l'ampleur du widget, pas un défaut à corriger) et **F-ECO-01** : voir le rapport.
+
+### Mise à jour du 23/12/2026 : DuckDB-WASM retiré (choix d'Antoine, après la consigne GFS 048)
+
+- **Ce qui change pour l'audit** : `js/duckdb-engine.js`, `js/vendor/duckdb/`, `js/vendor/apache-arrow/`, `js/vendor/flatbuffers/` et `js/vendor/tslib/` n'existent plus ; `js/vendor/` ne garde qu'ECharts et ExcelJS (`js/vendor/SOURCES.md` réécrit). Les lignes ci-dessus qui parlent de ces bibliothèques (E-DEP-02, C-EXFIL-02 sur `duckdb-browser.mjs`, C-PM-01 sur `duckdb-browser.mjs`, la copie d'Apache Arrow modifiée, l'en-tête de `duckdb-browser.mjs`) sont de l'histoire : ces constats n'ont plus de fichier à viser.
+- **Politique de sécurité du contenu** : plus de `'wasm-unsafe-eval'`, plus d'`importmap` ni d'empreinte `'sha256-…'` (la page n'a plus aucun script en ligne), `script-src 'self' 'unsafe-eval'` et deux adresses entières (depuis le 23/12/2026, règle S4, plus de `https:`). **`worker-src 'self' blob:` est gardée volontairement** : une extension de GFS (pdf.js) peut lancer un `Worker`, et la retirer sans l'avoir mesurée dans GFS casserait peut-être « Mots-clés des publications » sans message ; la question est posée à GFS dans `GFS-ETAT.md`.
+- **Les deux copies de « code qui compile une chaîne »** dont parle C-CSP-01 (le worker de DuckDB et ExcelJS) n'en font plus qu'une : ExcelJS.
+- **Ce que je n'ai pas fait** : relancer l'outil d'audit (`gwaudit`) après ce retrait ; la note n'est donc pas remesurée. `node dev-tests/test-audit.js` vérifie que les quatre dossiers retirés n'existent plus et que `SOURCES.md` dit vrai.

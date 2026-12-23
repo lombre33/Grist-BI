@@ -8,7 +8,6 @@ const data = require('../js/data.js');
 const state = require('../js/state.js');
 const demoData = require('../js/demo-data.js');
 const combobox = require('../js/combobox.js');
-const duckdbEngine = require('../js/duckdb-engine.js');
 const i18n = require('../js/i18n.js');
 const pbixLayout = require('../js/pbix-layout.js');
 const csvImport = require('../js/csv-import.js');
@@ -641,8 +640,8 @@ const rows = [
   console.log('OK tileExportSheet (bar/kpi/scatter + tuile vide après filtrage)');
 
   // Tuile Barres en mode de calcul temporel (Cumul/YTD/N-1, voir ROADMAP.md "Mesures façon DAX
-  // simplifié") : le calcul réel passe par GristBI.duckdbEngine.timeSeriesMeasures, ASYNCHRONE (une
-  // vraie requête SQL), incompatible avec cette fonction volontairement pure/synchrone — un texte
+  // simplifié") : le calcul réel passe par la fonction injectée `computeMeasureSeries` (voir js/export.js),
+  // ASYNCHRONE, incompatible avec cette fonction volontairement pure/synchrone — un texte
   // explicite plutôt qu'une feuille silencieusement incohérente (sans ce cas particulier,
   // `dimension` vide produirait une seule ligne "undefined" trompeuse, voir data.js).
   const measureTile = { id: 't4', type: 'bar', title: 'YTD : sum(Montant)', dimension: '', measure: 'Montant', aggFn: 'sum', measureMode: 'ytd', dateColumn: 'Date' };
@@ -1792,32 +1791,13 @@ const rows = [
   console.log('OK combobox.highlightMatch (découpe autour de la 1re occurrence, insensible à la casse)');
 }
 
-// duckdbEngine.csvEscape/assertSafeIdentifier : logique pure (le chargement/l'exécution SQL réels
-// exigent un vrai navigateur — Worker + WASM — voir duckdb-engine-test.js, Playwright, dans
-// TEST_PROTOCOL.md).
-{
-  assert.strictEqual(duckdbEngine.csvEscape('Nord'), 'Nord');
-  assert.strictEqual(duckdbEngine.csvEscape(42), '42');
-  assert.strictEqual(duckdbEngine.csvEscape(null), '');
-  assert.strictEqual(duckdbEngine.csvEscape(undefined), '');
-  assert.strictEqual(duckdbEngine.csvEscape('a,b'), '"a,b"');
-  assert.strictEqual(duckdbEngine.csvEscape('a"b'), '"a""b"'); // guillemet interne doublé
-  assert.strictEqual(duckdbEngine.csvEscape('a\nb'), '"a\nb"');
-  console.log('OK duckdbEngine.csvEscape (virgule/guillemet/retour à la ligne échappés, valeurs nulles -> chaîne vide)');
-}
-{
-  assert.strictEqual(duckdbEngine.assertSafeIdentifier('Region'), 'Region');
-  assert.throws(() => duckdbEngine.assertSafeIdentifier('a"b'), /invalide/);
-  assert.throws(() => duckdbEngine.assertSafeIdentifier(''), /invalide/);
-  assert.throws(() => duckdbEngine.assertSafeIdentifier(null), /invalide/);
-  console.log('OK duckdbEngine.assertSafeIdentifier (rejette un nom de colonne contenant un guillemet, vide ou non-chaîne)');
-}
+// Le calcul des mesures temporelles (data.timeSeriesMeasures, JS pur depuis le retrait de DuckDB-WASM le 23/12/2026) est joué, avec ses versions fautives,
+// par `node dev-tests/test-time-series.js` ; ce fichier-ci en garde la suite (catégories et séries affichables, export).
 
 // data.periodLabel/measureSeriesForTile : transforment le résultat de
-// duckdbEngine.timeSeriesMeasures (Roadmap Tier 2, "Mesures façon DAX simplifié" — YTD/N-1/cumul)
-// en catégories/séries affichables. Logique pure (aucune dépendance ECharts/DuckDB), testée ici sur
-// un résultat synthétique plutôt que le calcul SQL réel lui-même (voir duckdb-engine-test.js,
-// Playwright, TEST_PROTOCOL.md, pour la vérification de la requête SQL contre un vrai navigateur).
+// data.timeSeriesMeasures (Roadmap Tier 2, "Mesures façon DAX simplifié" — YTD/N-1/cumul)
+// en catégories/séries affichables. Logique pure (aucune dépendance ECharts), testée ici sur
+// un résultat synthétique ; le calcul lui-même est joué par dev-tests/test-time-series.js.
 {
   assert.strictEqual(data.periodLabel('2025-01-01'), '2025-01');
   assert.strictEqual(data.periodLabel('2026-12-01'), '2026-12');
@@ -2888,8 +2868,8 @@ const SAMPLE_TIME_SERIES = [
     assert.ok(!/import\('d3-cloud'\)|importMapHas|isWordCloudAvailable/.test(charts + main), 'plus d\'import() nu ni de lecture de l\'importmap');
     assert.ok(/GristBI\.extensions\.load\('nuage-de-mots'\)/.test(charts), 'charts.js reçoit d3-cloud de js/extensions.js');
     assert.ok(/<option value="wordcloud"/.test(html), 'le <select> garde l\'option (relecture d\'une tuile enregistrée)');
-    const map = JSON.parse(html.match(/<script type="importmap">([\s\S]*?)<\/script>/)[1]);
-    assert.ok(!('d3-cloud' in map.imports) && !('pdfjs-dist' in map.imports), 'l\'import map ne nomme aucune bibliothèque d\'extension (règle 9 du guide)');
+    assert.ok(!/importmap/.test(html.replace(/<!--[\s\S]*?-->/g, '')), 'plus d\'import map : aucune bibliothèque d\'extension n\'y est nommée (règle 9 du guide)');
+    assert.ok(!/d3-cloud|pdfjs-dist/.test(html.replace(/<!--[\s\S]*?-->/g, '')), 'la page ne nomme aucune bibliothèque d\'extension (règle 9 du guide)');
     assert.ok(html.indexOf('js/extensions.js') > html.indexOf('js/data.js') && html.indexOf('js/extensions.js') < html.indexOf('js/charts.js'), 'js/extensions.js chargé entre data.js et charts.js');
     assert.ok(!/https?:\/\//.test(read('js/extensions.js').replace(/\/\*[\s\S]*?\*\//, '')), 'aucune adresse en dur dans js/extensions.js');
     console.log('OK extensions de GFS — états seule/pas encore/active, module de GfsPaquets, <script type="module"> avec empreinte, événement `extensions`, clic -> GfsLink.install ou fenêtre du grisé, carte grisée jamais masquée');
@@ -2961,9 +2941,8 @@ const SAMPLE_TIME_SERIES = [
 // measureExportSheet / buildWorkbookSheetsAsync : export Excel RÉEL (plus un simple message) pour
 // une tuile Barres en mode de calcul temporel (Cumul/YTD/N-1) — voir js/export.js. `computeMeasureSeries`
 // est ici FACTICE (une Promise résolue avec un timeSeries écrit à la main), jamais le vrai
-// GristBI.duckdbEngine.timeSeriesMeasures : l'exécution SQL réelle nécessite un navigateur (voir
-// CLAUDE.md §5), ce module reste donc testable 100% sous Node grâce à l'injection de dépendance
-// (voir js/data.js). Seule partie asynchrone de ce fichier de test : placée en tout dernier pour
+// GristBI.data.timeSeriesMeasures (joué par dev-tests/test-time-series.js) : l'injection de dépendance
+// (voir js/data.js) garde ce module testable sous Node sans rien de plus. Seule partie asynchrone de ce fichier de test : placée en tout dernier pour
 // que son achèvement précède le message final ci-dessous plutôt que de le laisser s'afficher avant
 // que ces assertions n'aient tourné.
 (async () => {
@@ -2991,8 +2970,8 @@ const SAMPLE_TIME_SERIES = [
   assert.deepStrictEqual(yoySheet.rows, [['2025-01', 100, ''], ['2025-02', 50, ''], ['2026-01', 120, 100]]);
   console.log('OK measureExportSheet (ytd : 1 colonne ; yoy : Valeur+N-1, N-1 manquant -> chaîne vide)');
 
-  // Échec du calcul (DuckDB indisponible/erreur SQL) -> message explicite PAR TUILE, pas un plantage
-  const failingCompute = async () => { throw new Error('DuckDB indisponible (simulé)'); };
+  // Échec du calcul (erreur levée par le calcul injecté) -> message explicite PAR TUILE, pas un plantage
+  const failingCompute = async () => { throw new Error('calcul indisponible (simulé)'); };
   const failedSheet = await data.measureExportSheet(ytdTile, baseState, failingCompute);
   assert.deepStrictEqual(failedSheet.header, ['Info']);
   assert.strictEqual(failedSheet.rows.length, 1);
@@ -6595,7 +6574,7 @@ Résultats. Le risque cardiovasculaire augmente de façon continue avec le temps
       assert.ok(/width:' \+ Math\.round\(job\.slot\.w\)[\s\S]*height:' \+ Math\.round\(job\.slot\.h\)/.test(xl), 'la carte a la taille de sa place dans la mise en page');
       assert.ok(/finally \{[\s\S]*disposeTile[\s\S]*host\.remove\(\)/.test(xl), 'les copies et le conteneur hors écran sont libérés même si un dessin échoue');
       assert.ok(/await GristBI\.charts\.renderTile\(/.test(xl), 'le dessin est ATTENDU avant de photographier (renderTile rend la promesse)');
-      assert.ok(/whenSettled\(15000\)/.test(xl), 'les calculs en vol (DuckDB, « Calcul… ») sont attendus');
+      assert.ok(/whenSettled\(15000\)/.test(xl), 'les calculs en vol (rendus asynchrones, « Calcul… ») sont attendus');
       assert.ok(/isFinished\(\)/.test(xl) && /ANIMATION_WAIT_MS/.test(xl), 'l\'animation d\'entrée d\'ECharts est attendue (bornée), pas photographiée à mi-course');
       assert.ok(/GristBI\.snapshot\.capture\(item\.el, \{ pad: 0, scale: CAPTURE_SCALE, skipSettle: true \}\)/.test(xl), 'photographiée par js/snapshot.js, celui du PDF et du PPTX');
       assert.ok(/replace\(\/\^data:image\\\/png;base64,\/, ''\)/.test(xl), 'le PNG est passé à ExcelJS en base64 nu');
@@ -6815,7 +6794,7 @@ Résultats. Le risque cardiovasculaire augmente de façon continue avec le temps
     console.log('OK export PPTX refait — jsDelivr + SRI, placement dans la diapositive, erreurs distinguées, attente des calculs (KPI, pivot, jauge)');
   }
 })().then(() => {
-  console.log('\nTous les tests data.js/state.js/demo-data.js/combobox.js/duckdb-engine.js/i18n.js sont passés.');
+  console.log('\nTous les tests data.js/state.js/demo-data.js/combobox.js/i18n.js sont passés.');
 }).catch((e) => {
   console.error(e);
   process.exitCode = 1;

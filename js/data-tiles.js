@@ -1,6 +1,6 @@
 /*
  * Calculs purs des types de tuile récents : histogramme, calendrier, Gantt, boîte à moustaches, flux (Sankey),
- * carte de chaleur / tableau croisé coloré, soleil et petits multiples. Aucune dépendance au DOM ni à l'API Grist,
+ * carte de chaleur / tableau croisé coloré, soleil, petits multiples et mesures temporelles (Cumul, YTD, N-1). Aucune dépendance au DOM ni à l'API Grist,
  * testable sous Node (voir dev-tests/test-data.js).
  *
  * Ce fichier est la suite de js/data.js (coupé en deux le 18/11/2026 pour que chacun reste lisible d'une traite) : il
@@ -24,8 +24,8 @@
 
   // --- Histogramme (`type: 'histogram'`) ------------------------------------------------------------
   // Distribution d'UNE colonne numérique en classes de même largeur : combien de lignes par tranche de valeurs. Pas de
-  // dimension ni d'agrégat (on compte des lignes). Calcul en JS pur à tout volume : une seule passe sur les lignes, bien
-  // moins coûteuse que la sérialisation vers DuckDB (voir HYPOTHESES.md).
+  // dimension ni d'agrégat (on compte des lignes). Calcul en JS pur à tout volume : une seule passe sur les lignes,
+  // sans moteur à charger (voir HYPOTHESES.md).
   //   - la GRILLE des classes vient de TOUTES les lignes (`allRows`), les comptes des lignes visibles (`rows`, après les
   //     filtres des autres tuiles) : l'axe ne bouge pas quand on filtre ailleurs, les barres rétrécissent ;
   //   - bornes « rondes » (1, 2 ou 5 x 10^n) : des classes 0-5, 5-10 plutôt que 0-4,76 ; un nombre de classes demandé est
@@ -258,7 +258,7 @@
   // Distribution d'UNE colonne numérique PAR GROUPE (valeurs de `tile.dimension`) : médiane, quartiles, moustaches et valeurs
   // aberrantes — notes par classe, délais par service. Il faut les valeurs BRUTES de chaque ligne, jamais un agrégat : c'est
   // pourquoi ce type n'a ni agrégat ni mode « mesure ». Calcul en JS pur à tout volume (une passe, un tri par groupe), comme
-  // l'histogramme : pas de sérialisation vers DuckDB (voir HYPOTHESES.md).
+  // l'histogramme : aucun moteur SQL à charger (voir HYPOTHESES.md).
   //   - quantiles par interpolation linéaire entre les deux valeurs voisines (« type 7 » : QUARTILE.INC d'Excel, `quantile_cont`
   //     de DuckDB, numpy par défaut) — la médiane d'un nombre pair de notes est la moyenne des deux du milieu ;
   //   - moustaches de Tukey : la plus petite et la plus grande valeur comprises dans [Q1 - 1,5 x EIQ ; Q3 + 1,5 x EIQ] ;
@@ -665,6 +665,61 @@
 
   // Lignes de `rows` rangées par valeur de `seriesColumn` : `[{ key, name, rows }]`. `name` est le
 
+  // --- Mesures temporelles façon DAX (Cumul, cumul annuel YTD, comparaison N-1) --------------------------------------------
+  // Bucket MENSUEL (pas configurable) sur une colonne de dates ISO 'AAAA-MM-JJ' : une valeur par mois qui a au moins une ligne
+  // datée, dans l'ordre chronologique. Depuis le 23/12/2026 c'est du JS pur, en une passe (la même sémantique que l'ancienne requête
+  // SQL de DuckDB-WASM, retiré le même jour : rien ne justifiait 34 Mo de moteur pour trois sommes courantes).
+  //   - `value`        : l'agrégat du mois (`sum`, `avg`, `count`, `min`, `max` ; un agrégat inconnu vaut `sum`) — `avg` divise par TOUTES
+  //                      les lignes datées du mois, une cellule vide ou non numérique comptant pour 0 (comme `AGGREGATORS.avg`) ; `min` et
+  //                      `max` ignorent ce qui n'est pas un nombre (un mois sans nombre vaut 0) ;
+  //   - `cumulative`   : somme courante des `value` depuis le début de la série ;
+  //   - `ytd`          : la même somme courante, qui repart de zéro à chaque nouvelle année (équivalent simplifié de TOTALYTD) ;
+  //   - `previousYear` : `value` du MÊME mois l'année précédente, retrouvé PAR SA CLÉ (jamais « 12 lignes plus haut » : un mois
+  //                      manquant après un filtre décalerait toute la comparaison) ; `null` si ce mois n'existe pas.
+  // Une ligne sans date ISO valide est ignorée (jamais comptée dans un mois). `period` est toujours le 1er du mois ('AAAA-MM-01').
+  function timeSeriesMeasures(rows, dateCol, measureCol, aggFn) {
+    if (typeof dateCol !== 'string' || !dateCol) throw new Error(`[GristBI.data] colonne de dates invalide: ${JSON.stringify(dateCol)}`);
+    if (typeof measureCol !== 'string' || !measureCol) throw new Error(`[GristBI.data] colonne de mesure invalide: ${JSON.stringify(measureCol)}`);
+    const months = new Map(); // 'AAAA-MM-01' -> { year, month, sum, count, lo, hi } (lo/hi = null tant qu'aucun nombre)
+    for (const row of rows || []) {
+      const iso = row ? row[dateCol] : null;
+      if (parseDateValue(iso) === null) continue;
+      const period = iso.slice(0, 7) + '-01';
+      let m = months.get(period);
+      if (!m) { m = { year: Number(iso.slice(0, 4)), month: iso.slice(5, 7), sum: 0, count: 0, lo: null, hi: null }; months.set(period, m); }
+      const raw = row[measureCol];
+      const n = (typeof raw === 'string' && !raw.trim()) ? null : finiteOrNull(typeof raw === 'bigint' ? Number(raw) : raw);
+      m.count += 1;
+      if (n !== null) {
+        m.sum += n;
+        m.lo = m.lo === null ? n : Math.min(m.lo, n);
+        m.hi = m.hi === null ? n : Math.max(m.hi, n);
+      }
+    }
+    const valueOf = (m) => {
+      if (aggFn === 'avg') return m.sum / m.count;
+      if (aggFn === 'count') return m.count;
+      if (aggFn === 'min') return m.lo; // null : aucun nombre ce mois-là
+      if (aggFn === 'max') return m.hi;
+      return m.sum;
+    };
+    const periods = Array.from(months.keys()).sort(); // 'AAAA-MM-01' à 4 chiffres d'année : l'ordre du texte est l'ordre du temps
+    const raw = new Map(periods.map((p) => [p, valueOf(months.get(p))]));
+    let cumulative = 0;
+    let ytd = 0;
+    let ytdYear = null;
+    return periods.map((period) => {
+      const m = months.get(period);
+      const value = raw.get(period);
+      if (m.year !== ytdYear) { ytdYear = m.year; ytd = 0; }
+      cumulative += value === null ? 0 : value;
+      ytd += value === null ? 0 : value;
+      const before = `${String(m.year - 1).padStart(4, '0')}-${m.month}-01`;
+      const prev = raw.has(before) ? raw.get(before) : null;
+      return { period, value: Number(value) || 0, cumulative: Number(cumulative) || 0, ytd: Number(ytd) || 0, previousYear: prev === null ? null : Number(prev) };
+    });
+  }
+
   return {
     calendarDays, isoDayShift, CALENDAR_MAX_DAYS, ganttTasks, ganttTicks, ganttLayout, GANTT_MAX_ROWS,
     GANTT_MAX_TICKS, sunburstLevels, sunburstTree, sunburstFilterToggles, sunburstNodeSelected,
@@ -672,6 +727,6 @@
     smallMultiplesRange, SMALL_MULTIPLES_MAX, niceStep, histogramBins, histogramFilter, histogramBinIsActive,
     HISTOGRAM_MAX_BINS, boxStatsByGroup, quantileSorted, BOX_MAX_OUTLIERS, BOX_MIN_RELIABLE, BOX_MAX_GROUPS,
     sankeyFlows, topFlows, SANKEY_MAX_NODES, SANKEY_MAX_LINKS, HEAT_RAMPS, heatStops, heatColor, heatTextColor,
-    heatRange, heatCellColors
+    heatRange, heatCellColors, timeSeriesMeasures
   };
 });

@@ -115,7 +115,7 @@ const refusedWith = (fn, pattern, why) => assert.throws(fn, (e) => e.code === 'L
     const doc = fakeDocument();
     const l = loader.create({ document: doc });
     const seen = [];
-    l.register({ 'kit-dialogs': async () => { seen.push('dialogs'); return { Dialogs: 1 }; }, duckdb: () => ({ ok: true }) });
+    l.register({ 'kit-dialogs': async () => { seen.push('dialogs'); return { Dialogs: 1 }; }, 'kit-noms': () => ({ ok: true }) });
     l.register({ 'kit-dialogs': () => { throw new Error('une 2e table ne remplace pas la 1re'); } });
     assert.deepStrictEqual(await l.module('kit-dialogs'), { Dialogs: 1 });
     assert.deepStrictEqual(seen, ['dialogs']);
@@ -124,7 +124,7 @@ const refusedWith = (fn, pattern, why) => assert.throws(fn, (e) => e.code === 'L
     await assert.rejects(l.module('constructor'), (e) => e.code === 'LOADER_REFUSED', 'pas de nom pris dans Object.prototype');
     await assert.rejects(l.module('__proto__'), (e) => e.code === 'LOADER_REFUSED');
     await tick();
-    assert.deepStrictEqual(await l.module('duckdb'), { ok: true }, 'la table enregistrée avant la fin du chargement reste valable après');
+    assert.deepStrictEqual(await l.module('kit-noms'), { ok: true }, 'la table enregistrée avant la fin du chargement reste valable après');
 
     // modules.js ne s'est pas chargé (page en file://, fichier absent) : échec immédiat, pas une attente sans fin
     const lateDoc = fakeDocument('loading');
@@ -132,17 +132,17 @@ const refusedWith = (fn, pattern, why) => assert.throws(fn, (e) => e.code === 'L
     const waiting = late.module('kit-dialogs');
     lateDoc.listeners.DOMContentLoaded.forEach((fn) => fn());
     await assert.rejects(waiting, (e) => e.code === 'LOADER_FAILED' && /modules\.js/.test(e.message));
-    await assert.rejects(late.module('duckdb'), (e) => e.code === 'LOADER_FAILED', 'et les demandes suivantes aussi');
+    await assert.rejects(late.module('kit-noms'), (e) => e.code === 'LOADER_FAILED', 'et les demandes suivantes aussi');
     // ... mais enregistré avant DOMContentLoaded (le cas normal : les modules s'exécutent avant l'événement) : tout marche
     const okDoc = fakeDocument('loading');
     const ok = loader.create({ document: okDoc });
-    const early = ok.module('duckdb');
-    ok.register({ duckdb: () => 'chargé' });
+    const early = ok.module('kit-noms');
+    ok.register({ 'kit-noms': () => 'chargé' });
     okDoc.listeners.DOMContentLoaded.forEach((fn) => fn());
     assert.strictEqual(await early, 'chargé');
     await tick();
-    assert.strictEqual(await ok.module('duckdb'), 'chargé');
-    await assert.rejects(loader.module('duckdb'), (e) => e.code === 'LOADER_FAILED', 'hors navigateur : refus propre');
+    assert.strictEqual(await ok.module('kit-noms'), 'chargé');
+    await assert.rejects(loader.module('kit-noms'), (e) => e.code === 'LOADER_FAILED', 'hors navigateur : refus propre');
     console.log('OK loader — modules : par nom seulement, table posée une fois, échec immédiat si js/modules.js manque, rien d\'attendu pour toujours');
   }
 
@@ -165,15 +165,14 @@ const refusedWith = (fn, pattern, why) => assert.throws(fn, (e) => e.code === 'L
     // modules.js : des chemins littéraux, une ligne par module permis, des fichiers qui existent
     const modules = stripComments(read('js/modules.js'));
     const entries = Array.from(modules.matchAll(/'([a-z0-9-]+)': \(\) => import\('(\.\.?\/[A-Za-z0-9_./-]+\.m?js)'\)/g)).map((m) => [m[1], m[2]]);
-    assert.deepStrictEqual(entries.map((e) => e[0]), ['kit-ambiance', 'kit-marque', 'kit-noms', 'kit-gfs-link', 'kit-dialogs', 'kit-composants', 'kit-names-update', 'kit-i18n', 'duckdb']);
+    assert.deepStrictEqual(entries.map((e) => e[0]), ['kit-ambiance', 'kit-marque', 'kit-noms', 'kit-gfs-link', 'kit-dialogs', 'kit-composants', 'kit-names-update', 'kit-i18n'], 'js/modules.js : les modules du kit seulement (DuckDB-WASM, retiré le 23/12/2026, n\'y est plus)');
     assert.strictEqual((modules.match(/\bimport\(/g) || []).length, entries.length, 'tous les import() de modules.js sont des chemins littéraux');
     for (const [name, rel] of entries) {
       assert.ok(!/(https?:|\/\/)/.test(rel), name + ' : un chemin du dépôt, jamais une adresse');
-      if (name === 'duckdb') assert.ok(fs.existsSync(path.join(ROOT, 'js', rel)), name + ' : le fichier existe');
       if (name.startsWith('kit-') && fs.existsSync(path.join(ROOT, 'kit'))) assert.ok(fs.existsSync(path.join(ROOT, 'js', rel)), name + ' : le fichier du kit existe');
     }
     // ceux qui demandent un module le font par son NOM
-    for (const [file, name] of [['js/dialogs.js', 'kit-dialogs'], ['js/greyed.js', 'kit-composants'], ['js/main-core.js', 'kit-ambiance'], ['js/main-core.js', 'kit-gfs-link'], ['js/main-session.js', 'kit-names-update'], ['js/main-session.js', 'kit-i18n'], ['js/duckdb-engine.js', 'duckdb']]) {
+    for (const [file, name] of [['js/dialogs.js', 'kit-dialogs'], ['js/greyed.js', 'kit-composants'], ['js/main-core.js', 'kit-ambiance'], ['js/main-core.js', 'kit-gfs-link'], ['js/main-session.js', 'kit-names-update'], ['js/main-session.js', 'kit-i18n']]) {
       assert.ok(new RegExp(`loader\\.module\\('${name}'\\)`).test(read(file)), file + ' demande ' + name + ' par son nom');
     }
     for (const file of ['js/export.js', 'js/pptx-export.js', 'js/pdf-text.js', 'js/extensions.js']) {
@@ -191,7 +190,7 @@ const refusedWith = (fn, pattern, why) => assert.throws(fn, (e) => e.code === 'L
       const entry = html.search(/<script type="module" src="(\.\.\/)?js\/modules\.js"><\/script>/);
       assert.ok(relay >= 0 && relay < entry, f + ' : js/relais-securite.js déclaré en module ES avant js/modules.js');
       assert.strictEqual((html.match(/<script type="module"/g) || []).length, 2, f + ' : deux modules ES seulement (le relais, puis js/modules.js)');
-      for (const caller of ['dialogs.js', 'greyed.js', 'duckdb-engine.js', 'main-core.js', 'export.js', 'pptx-export.js', 'pdf-text.js', 'extensions.js']) {
+      for (const caller of ['dialogs.js', 'greyed.js', 'main-core.js', 'export.js', 'pptx-export.js', 'pdf-text.js', 'extensions.js']) {
         assert.ok(tag(caller) > tag('loader.js'), f + ' : le chargeur précède ' + caller);
       }
     }

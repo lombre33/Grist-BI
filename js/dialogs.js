@@ -19,7 +19,7 @@
  * widget (`GristBI.i18n`), jamais du kit — celui-ci n'a pas son propre dictionnaire ici.
  *
  * Chargé paresseusement par `GristBI.loader.module('kit-dialogs')` (js/loader.js : le même chargeur pour
- * `Ambiance.start()` dans js/main-core.js et pour js/duckdb-engine.js ; ce widget reste fait de scripts classiques). Si le kit est
+ * `Ambiance.start()` dans js/main-core.js ; ce widget reste fait de scripts classiques). Si le kit est
  * absent (clone sans `git submodule update --init`) ou ne se charge pas, repli sur les fonctions du
  * navigateur — jamais une saisie perdue ni une exception : hors d'un cadre isolé elles marchent.
  */

@@ -2,8 +2,8 @@
  * Lecture de la MISE EN PAGE d'un fichier Power BI (.pbix/.pbit — tous deux des archives ZIP) :
  * fonctions pures, testables sous Node (voir dev-tests/test-data.js), aucune dépendance au DOM ni
  * à l'API Grist. L'inflation DEFLATE (seule étape qui a besoin d'un environnement) est injectée en
- * paramètre plutôt qu'importée ici — même convention que js/data.js pour le calcul DuckDB (voir son
- * en-tête) : la vraie implémentation (`DecompressionStream('deflate-raw')`) vit côté navigateur
+ * paramètre plutôt qu'importée ici — même convention que js/data-export.js pour le calcul des mesures
+ * temporelles (voir son en-tête) : la vraie implémentation (`DecompressionStream('deflate-raw')`) vit côté navigateur
  * dans js/main.js, les tests Node lui substituent `zlib.inflateRawSync`.
  *
  * Portée DÉLIBÉRÉE : uniquement `Report/Layout` (quels visuels, quel type, quelles colonnes/mesures

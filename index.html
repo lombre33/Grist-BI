@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8" />
 <!-- Politique de sécurité du contenu (audit `gwaudit` C-CSP-01, 18/11/2026) : le filet quand une autre défense cède (js/safe-html.js, js/loader.js).
-     Aucun script en ligne : seul l'`importmap` ci-dessous est autorisé, par son empreinte (à refaire si son texte change : dev-tests/test-csp.js).
+     Aucun script en ligne (depuis le retrait de DuckDB-WASM, 23/12/2026, il n'y a plus d'`importmap` ni d'empreinte) : `dev-tests/test-csp.js` refuse tout script en ligne.
      `'unsafe-eval'` en script-src : le fichier que Grist sert (`grist-plugin-api.js`, un bundle webpack) s'exécute par `eval` ; sans cela `grist` reste indéfini et le
      widget ne démarre pas (régression du 18/11, corrigée le 19/11). NE PAS LE RETIRER : `dev-tests/test-browser.js` charge cette page avec un `eval` et échoue sinon.
      Aucun code de ce dépôt n'appelle `eval` ni `new Function` (`dev-tests/test-safe-html.js`, `test-loader.js`).
@@ -11,9 +11,9 @@
      plus bas) et PptxGenJS 4.0.1 chez jsDelivr (le repli de l'export PowerPoint, `js/pptx-export.js:PPTX_LIB_URL`). Les bibliothèques de GFS (extensions `d3-cloud` et `pdfjs`, copie de
      PptxGenJS) viennent de la copie de GFS, sur la même origine que l'app : `'self'` les couvre ; si GFS en donnait une d'un autre site, il l'écrirait par une consigne. Une adresse
      de plus = une ligne ici ET dans `dev-tests/test-csp.js`. `connect-src https:` ne change pas : l'adresse de téléchargement d'une pièce jointe est celle du serveur Grist de la
-     personne, qui varie. `style-src 'unsafe-inline'` : les
+     personne, qui varie. `worker-src 'self' blob:` reste après le retrait de DuckDB-WASM (23/12/2026) : l'extension pdf.js de GFS peut lancer un Worker, et le retirer n'a pas été mesuré. `style-src 'unsafe-inline'` : les
      styles posés par script (ECharts, photographie de la page). `base-uri 'none'` : règle S2 de GFS (consigne 025), la page n'a aucun élément « base ». `frame-ancestors` n'existe pas dans une balise `<meta>` : GFS et Grist cadrent le widget comme avant. -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-eval' 'wasm-unsafe-eval' 'sha256-32b09qgfkzdc6GLAfiouEFY+XmfAMUxoerF0iSh3O/w=' https://docs.getgrist.com/grist-plugin-api.js https://cdn.jsdelivr.net/npm/pptxgenjs@4.0.1/dist/pptxgen.bundle.js; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https: blob: data:; object-src 'none'; base-uri 'none'; form-action 'none'" />
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-eval' https://docs.getgrist.com/grist-plugin-api.js https://cdn.jsdelivr.net/npm/pptxgenjs@4.0.1/dist/pptxgen.bundle.js; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https: blob: data:; object-src 'none'; base-uri 'none'; form-action 'none'" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
 <title>Grist BI Dashboard (POC)</title>
 <!-- Marque blanche (js/marque-blanche.js, consigne GFS 038) : quand l'adresse du widget porte `marque=0`, pose `data-marque="blanche"` sur <html> AVANT le premier dessin (la feuille cache
@@ -33,27 +33,6 @@
      "Exporter en Excel" plutôt qu'à l'ouverture du widget — même origine, aucun CDN. Il a remplacé
      SheetJS 0.18.5 le 18/11/2026 (consigne GFS 017 : deux avis de sécurité, corrigés seulement à
      cdn.sheetjs.com) ; c'est le même fichier que celui que GFS sert à Publipostage+. -->
-<!-- DuckDB-WASM (js/vendor/duckdb/, MIT) : moteur SQL, fondation Tier 2 (voir ROADMAP.md/
-     HYPOTHESES.md) — chargé PARESSEUX uniquement (js/duckdb-engine.js), jamais au démarrage.
-     duckdb-browser.mjs importe "apache-arrow" (Apache-2.0) et "flatbuffers" (Apache-2.0) via des
-     spécificateurs nus qui n'existent pas nativement dans un navigateur sans bundler ; cette import
-     map les résout vers les copies vendorisées localement, toujours pas de CDN externe. Le préfixe
-     "./" est OBLIGATOIRE ici : la spec Import Maps n'accepte comme adresse "url-like" qu'une valeur
-     commençant par "/", "./" ou "../" (ou une URL absolue) — "js/vendor/..." sans préfixe est classé
-     comme un spécificateur nu invalide et TOUTE l'entrée est silencieusement remplacée par null
-     ("blocked by a null value"), jamais une erreur au chargement de la page. Bug réel trouvé le
-     29/09/2026 contre un vrai Grist (jamais détecté avant : dev-tests/harness.html vit dans un
-     sous-dossier, donc son import map utilise déjà "../js/vendor/..." qui satisfait la spec par
-     accident — voir HYPOTHESES.md). -->
-<script type="importmap">
-{
-  "imports": {
-    "apache-arrow": "./js/vendor/apache-arrow/Arrow.dom.mjs",
-    "flatbuffers": "./js/vendor/flatbuffers/mjs/flatbuffers.js",
-    "tslib": "./js/vendor/tslib/tslib.es6.mjs"
-  }
-}
-</script>
 <link rel="stylesheet" href="kit/css/composants.css" />
 <link rel="stylesheet" href="css/style.css" />
 <link rel="stylesheet" href="css/dash-styles.css" />
@@ -1261,7 +1240,6 @@
   <script src="js/grist-api.js"></script>
   <script src="js/grist-api-comments.js"></script>
   <script src="js/grist-api-host.js"></script>
-  <script src="js/duckdb-engine.js"></script>
   <script src="js/appbar.js"></script>
   <script src="js/bar-margin.js"></script>
   <script src="js/dialogs.js"></script>

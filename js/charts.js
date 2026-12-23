@@ -18,10 +18,10 @@
     sameValue, waterfallSeries, sortGroups, isSortableTile, isSeriesTile, sunburstFilterToggles, isSmallMultiplesTile, comboSeries, comboModeOf, histogramFilter, isBubbleTile, bubblePoints, bubbleDiameters, filterSelects, lineShapeOf, isStackedPercentTile, stackShares, supportsValueLabels, refLineValue, heatTextColor, isStackedTile, assembleSeries, paletteColors, escapeHtml, tileDrillLevels, currentDimension, rowsForTile
   } = GristBI.data;
   const { t } = GristBI.i18n;
-  const { CATEGORICAL_PALETTE, useDuckDb, setDuckDbThreshold, addRefLine, addTargetMarks, buildSmallMultiplesOption, bumpSeq, chartInstances, chartTheme, computeAggregateSingle, computeGroupBy, computeScatterSplit, computeSeriesGroups, computeTargetGroups, finalizeOption, fmtFor, getOrCreateChartInstance, isStale, loadingInstances, numericGrid, renderBox, renderBreadcrumb, renderCalendar, renderGantt, renderGauge, renderHeatmap, renderHistogram, renderKpi, renderMeasureChart, renderPivot, renderProgress, renderSankey, renderSeq, renderSunburst, renderTable, renderText, renderWordCloud, tableSort, toggleCellFilters, trackPending, whenSettled } = parts;
+  const { CATEGORICAL_PALETTE, addRefLine, addTargetMarks, buildSmallMultiplesOption, bumpSeq, chartInstances, chartTheme, computeAggregateSingle, computeGroupBy, computeScatterSplit, computeSeriesGroups, computeTargetGroups, finalizeOption, fmtFor, getOrCreateChartInstance, isStale, loadingInstances, numericGrid, renderBox, renderBreadcrumb, renderCalendar, renderGantt, renderGauge, renderHeatmap, renderHistogram, renderKpi, renderMeasureChart, renderPivot, renderProgress, renderSankey, renderSeq, renderSunburst, renderTable, renderText, renderWordCloud, tableSort, toggleCellFilters, trackPending, whenSettled } = parts;
 
   // Rend la promesse du dessin (ou `undefined` pour une tuile synchrone) : l'écran l'ignore, les exports l'attendent (js/export.js pour l'image
-  // d'un graphique) et `whenSettled` aussi (js/snapshot.js : rien n'est photographié tant qu'un calcul DuckDB est en vol).
+  // d'un graphique) et `whenSettled` aussi (js/snapshot.js : rien n'est photographié tant qu'un calcul est en vol).
   function renderTile(tile, state, container) {
     const pending = drawTile(tile, state, container);
     trackPending(pending);
@@ -142,7 +142,7 @@
       return;
     }
     // Mode mesure temporelle (voir renderMeasureChart) : un point est un mois CALCULÉ (bucket
-    // DuckDB), pas une vraie valeur de la dimension d'origine — rien de cohérent à filtrer/driller.
+    // calcul), pas une vraie valeur de la dimension d'origine — rien de cohérent à filtrer/driller.
     if (currentTile.type === 'bar' && currentTile.measureMode && currentTile.measureMode !== 'brut') return;
     // Radar (voir renderChart) : une seule série/un seul "polygone" couvrant TOUTES les valeurs de
     // la dimension à la fois (un axe par valeur) — le nom reçu au clic est alors celui de CE
@@ -173,13 +173,10 @@
     }
   }
 
-  // ASYNCHRONE depuis que l'agrégation peut passer par DuckDB-WASM au-delà du seuil (voir
-  // computeGroupBy) : récupère/crée l'instance ECharts et affiche le fil d'Ariane IMMÉDIATEMENT
-  // (ni l'un ni l'autre ne dépend du calcul), bascule l'instance en "chargement" seulement si ce
-  // rendu-ci va effectivement utiliser DuckDB (jamais pour les dashboards habituels, bien plus
-  // petits que le seuil — zéro changement visuel pour eux), puis attend l'agrégation avant de
-  // construire les séries ECharts, exactement comme renderMeasureChart le fait déjà pour les
-  // mesures temporelles.
+  // ASYNCHRONE (les calculs de `js/charts-core.js` rendent des promesses, que `renderTile` suit pour
+  // les exports) : récupère/crée l'instance ECharts et affiche le fil d'Ariane IMMÉDIATEMENT (ni
+  // l'un ni l'autre ne dépend du calcul), puis attend les agrégations avant de construire les
+  // séries ECharts.
   async function renderChart(tile, rows, state, container, drillPath) {
     const el = container.querySelector(`[data-tile-id="${tile.id}"] .tile-chart`);
     if (!el) return;
@@ -268,11 +265,8 @@
     const hasRadarEntity = !!(radarEntityRows && radarEntityRows.length);
 
     const seq = bumpSeq(tile.id);
-    const usingDuckDb = useDuckDb(rows);
-    if (usingDuckDb) instance.showLoading('default', { text: t('chart.computing'), color: CATEGORICAL_PALETTE[0], maskColor: 'rgba(255, 255, 255, 0.6)' });
-    // scatter a besoin de deux agrégations indépendantes (mesures X/Y) : lancées en parallèle, pas
-    // en séquence, pour ne payer qu'une seule fois la latence du plus lent des deux chargements
-    // DuckDB — même raisonnement que renderKpi (valeur + tendance). Radar "colonnes" : une moyenne
+    // scatter a besoin de deux agrégations indépendantes (mesures X/Y) : lancées ensemble, comme
+    // renderKpi (valeur + tendance). Radar "colonnes" : une moyenne
     // par axe, lancées en parallèle elles aussi, même raison. Radar + comparaison : la série de
     // l'entité comparée (ses propres lignes seulement) est elle aussi calculée en parallèle du
     // reste plutôt qu'après coup.
@@ -293,11 +287,6 @@
       computeTargetGroups(rows, dimension, tile) // colonne d'objectifs de la ligne de repère (lot 2), agrégée par catégorie
     ]);
     if (isStale(tile.id, seq) || instance.isDisposed()) return; // rendu plus récent entre-temps
-    // Inconditionnel, même raison que renderGauge ci-dessus : un rendu qui repasse sous le seuil
-    // pendant qu'un rendu précédent (au-dessus du seuil) pour cette même tuile est encore en vol
-    // doit quand même lever le masque que CE DERNIER a affiché, même si CE rendu-ci (le gagnant)
-    // n'utilise pas DuckDB lui-même — sinon le masque reste bloqué indéfiniment.
-    instance.hideLoading();
 
     const activeOnThisDimension = state.activeFilters.find((f) => f.column === dimension);
     // sameValue (pas !==) : le filtre stocke souvent params.name (toujours une chaîne ECharts),
@@ -605,7 +594,7 @@
       // - 'columns' (compétences en colonnes, demande du forum Grist — entretiens d'orientation :
       //   compétences déjà en colonnes, une ligne par élève) : un axe par colonne numérique choisie
       //   (tile.radarAxes), valeur = moyenne de cette colonne sur `rows` (radarColumnValues
-      //   ci-dessus, déjà calculé en tenant compte du seuil DuckDB).
+      //   ci-dessus).
       const axisNames = isRadarColumns ? radarAxesColumns : agg.map((d) => String(d.dimension));
       // Aucun axe (filtre qui ne laisse aucune ligne, colonnes pas encore choisies) : ECharts, en v5
       // comme en v6, lève « Cannot read properties of undefined (reading 'push') » sur un radar sans
@@ -843,7 +832,7 @@
   // via convertToPixel) - ne pas s'appuyer dessus pour de la logique applicative.
   function getInstance(tileId) { return chartInstances.get(tileId) || null; }
 
-  GristBI.charts = { renderTile, resizeAll, disposeTile, getInstance, whenSettled, setDuckDbThreshold };
+  GristBI.charts = { renderTile, resizeAll, disposeTile, getInstance, whenSettled };
 
   Object.assign(parts, { handleTileClick });
 })(window);

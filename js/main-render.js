@@ -742,7 +742,7 @@
 
   // Une feuille par PAGE, toutes les pages (voir GristBI.data.buildExportPagesAsync), et dans chaque page un bloc par tuile :
   // son graphique en image puis ses données, déjà agrégées/filtrées EXACTEMENT comme à l'écran (rowsForTile est la même fonction
-  // que charts.js), y compris pour une tuile en mode mesure (Cumul/YTD/N-1) calculée via DuckDB-WASM (voir js/export.js).
+  // que charts.js), y compris pour une tuile en mode mesure (Cumul/YTD/N-1) calculée par js/data-tiles.js:timeSeriesMeasures (voir js/export.js).
   // Les graphiques sont redessinés hors écran puis photographiés (quelques secondes pour un grand tableau de bord) : le bouton
   // est fermé pendant ce temps et le bandeau le dit, sinon un second clic lancerait un second export. Jamais vérifié en
   // conditions réelles Grist que le téléchargement se déclenche bien depuis l'iframe du widget (voir HYPOTHESES.md) —

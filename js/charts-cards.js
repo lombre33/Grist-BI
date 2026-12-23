@@ -12,7 +12,7 @@
   // Dessin des objectifs de la jauge : charts-targets.js, chargé APRÈS ce fichier (résolu à l'appel).
   const gaugeGoalGraphic = (...args) => parts.gaugeGoalGraphic(...args);
   const levelColor = (...args) => parts.levelColor(...args);
-  const { CATEGORICAL_PALETTE, useDuckDb, bumpSeq, chartInstances, chartTheme, clamp, computeAggregateSingle, computeGroupBy, computePivot, fmtFor, isStale, liveTile, measureText, trackLoading } = parts;
+  const { bumpSeq, chartInstances, chartTheme, clamp, computeAggregateSingle, computeGroupBy, computePivot, fmtFor, isStale, liveTile, measureText, trackLoading } = parts;
 
   // Tuile Texte : aucune donnée, aucune instance ECharts (donc rien à disposer ni à redimensionner). Le contenu
   // n'est reconstruit que s'il change : la tuile est mise en cache et re-rendue à chaque render() (js/main.js).
@@ -92,16 +92,13 @@
     }
   }
 
-  // ASYNCHRONE depuis que la valeur/la tendance peuvent passer par DuckDB-WASM au-delà du seuil
-  // (voir computeAggregateSingle/computeGroupBy) — les calculs sont indépendants (une
+  // ASYNCHRONE (voir computeAggregateSingle/computeGroupBy) — les calculs sont indépendants (une
   // tuile KPI n'a qu'une seule mesure mais potentiellement une dimension de tendance différente),
-  // lancés en parallèle plutôt qu'en séquence pour ne payer qu'une seule fois la latence du plus
-  // lent des deux. Sous le seuil (l'immense majorité des dashboards), les deux résolvent sur le
-  // même tick et rien ne change visuellement par rapport à l'ancien comportement synchrone.
+  // lancés ensemble ; les deux résolvent sur le même tick.
   async function renderKpi(tile, rows, container) {
     const seq = bumpSeq(tile.id);
     // Les groupes de la dimension de tendance servent deux fois : le delta (deux dernières périodes) et, si la
-    // tuile le demande, la courbe (toutes les périodes). Un seul calcul, DuckDB au-delà du seuil comme le reste.
+    // tuile le demande, la courbe (toutes les périodes). Un seul calcul.
     const hasTarget = Boolean(tile.targetColumn) || finiteTarget(tile.target) != null;
     const [value, groups, targetValue] = await Promise.all([
       computeAggregateSingle(rows, tile.measure, tile.aggFn),
@@ -371,8 +368,6 @@
       trackLoading(instance);
     }
     const seq = bumpSeq(tile.id);
-    const usingDuckDb = useDuckDb(rows);
-    if (usingDuckDb) instance.showLoading('default', { text: t('chart.computing'), color: CATEGORICAL_PALETTE[0], maskColor: 'rgba(255, 255, 255, 0.6)' });
     // Objectif (facultatif, comme la carte chiffre clé) : une colonne d'objectifs agrégée avec `targetAgg`, sinon la valeur saisie.
     const hasTarget = Boolean(tile.targetColumn) || finiteTarget(tile.target) != null;
     const [value, targetValue] = await Promise.all([
@@ -380,14 +375,6 @@
       tile.targetColumn ? computeAggregateSingle(rows, tile.targetColumn, targetAggOf(tile)) : Promise.resolve(tile.target)
     ]);
     if (isStale(tile.id, seq) || instance.isDisposed()) return;
-    // Inconditionnel (pas `if (usingDuckDb)`) : CE rendu-ci peut être sous le seuil (donc ne pas
-    // avoir affiché son propre masque) alors qu'un rendu précédent pour CETTE MÊME tuile, lui
-    // au-dessus du seuil, l'avait affiché puis a été invalidé par ce rendu-ci avant d'atteindre son
-    // propre hideLoading() (voir isStale ci-dessus) — sans cet appel inconditionnel, un filtre qui
-    // fait repasser une tuile sous le seuil pendant qu'un calcul DuckDB est encore en vol pour elle
-    // laisserait le masque de chargement bloqué indéfiniment sur un graphique pourtant à jour.
-    // hideLoading() est documenté comme sans effet si aucun masque n'est affiché.
-    instance.hideLoading();
     const gaugeFmt = fmtFor(tile, tile.measure);
     const min = Number.isFinite(tile.gaugeMin) ? tile.gaugeMin : 0;
     // Sans borne haute (tuile importée) : un « beau » nombre au-dessus de la valeur, pas 1,5 x la valeur (« 4 118 723 »).

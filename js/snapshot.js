@@ -133,7 +133,7 @@
     try { return instance.getDataURL({ type: 'png', pixelRatio: 0.25, backgroundColor: 'rgba(0,0,0,0)' }); } catch (e) { return ''; }
   }
 
-  // Attend que les graphiques aient fini de se dessiner : plus de « Calcul… » (agrégation DuckDB en cours), puis plus d'animation
+  // Attend que les graphiques aient fini de se dessiner : plus de « Calcul… » (un rendu qui attend un calcul), puis plus d'animation
   // d'entrée (deux vignettes successives identiques). Sans cela, un export lancé juste après un clic de filtre ou un changement de style
   // photographie des barres à moitié sorties. Borné : un graphique qui ne se stabilise jamais ne bloque pas l'export.
   async function settleCharts(hosts, maxMs) {

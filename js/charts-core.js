@@ -31,7 +31,7 @@
 
   // Numéro de rendu en cours par tuile, PARTAGÉ par tous les chemins de rendu asynchrones
   // (renderKpi/renderGauge/renderChart/renderPivot/renderMeasureChart, voir computeGroupBy et
-  // consorts plus bas) : un calcul SQL DuckDB est asynchrone, un nouveau rendu (filtre, édition,
+  // consorts plus bas) : un rendu peut être asynchrone (mesure temporelle, image, extension), un nouveau rendu (filtre, édition,
   // suppression, ou même un changement de type de rendu pour la MÊME tuile) peut démarrer avant
   // qu'un précédent n'ait fini — seul le résultat du DERNIER appel lancé pour une tuile donnée doit
   // s'appliquer, les autres sont silencieusement abandonnés à leur retour. Un seul compteur par
@@ -49,40 +49,16 @@
     return renderSeq.get(tileId) !== seq;
   }
 
-  // Volume à partir duquel une agrégation passerait par une requête SQL DuckDB-WASM plutôt que par la version JS pure de
-  // js/data.js. MESURÉ le 30/11/2026 (Chromium, DuckDB déjà chargé, 11 colonnes, un groupement par région, moyenne de plusieurs appels) :
-  //     lignes     JS pur     DuckDB
-  //      5 760     0,5 ms       80 ms
-  //     47 040     2,8 ms      343 ms
-  //    200 000      12 ms      849 ms
-  //    500 000      32 ms     2 163 ms
-  // DuckDB n'est jamais plus rapide ici : chaque appel recopie TOUTES les colonnes des lignes en CSV sur le fil principal (loadRowsAsTempTable)
-  // avant d'interroger, et ce coût dépasse de loin un seul passage JS (~65 ns par ligne). En plus, le tout PREMIER appel télécharge et compile le
-  // moteur (34 Mo : ~2,5 s en local, plus par le réseau) et chaque tuile attend ce chargement derrière « Calcul… » — sur le document de démo
-  // (5 760 lignes, déjà au-dessus de l'ancien seuil de 5 000) c'est ce qu'on voyait pendant plusieurs secondes à l'ouverture. Le seuil est donc
-  // porté au-delà de tout tableau qu'un document Grist sert raisonnablement (extrapolé : 5 M lignes = ~0,3 s en JS, ~20 s en DuckDB) ; les
-  // mesures façon DAX (Cumul/YTD/N-1, renderMeasureChart) appellent toujours DuckDB, elles. Un échec du moteur retombe sur le JS (repli ci-dessous).
-  // `GristBI.charts.setDuckDbThreshold(n)` ramène le seuil plus bas : réservé aux essais, pour continuer à exercer le chemin DuckDB (BigInt, repli).
-  const DUCKDB_ROW_THRESHOLD = 5000000;
-  let duckdbRowThreshold = DUCKDB_ROW_THRESHOLD;
-
-  function useDuckDb(rows) { return rows.length >= duckdbRowThreshold; }
-
-  function setDuckDbThreshold(n) {
-    duckdbRowThreshold = (typeof n === 'number' && n >= 0) ? n : DUCKDB_ROW_THRESHOLD;
-  }
-
+  // Les agrégations sont du JS pur (js/data.js), à tout volume. DuckDB-WASM, qui servait au-delà de 5 millions de lignes et aux mesures
+  // Cumul/YTD/N-1, a été RETIRÉ le 23/12/2026 : mesuré le 30/11/2026, il n'était jamais plus rapide que le JS (0,5 ms contre 80 ms pour 5 760
+  // lignes, 32 ms contre 2,2 s pour 500 000 : chaque appel recopiait TOUTES les colonnes en CSV) et son premier appel téléchargeait 34 Mo.
+  // Les fonctions ci-dessous restent `async` (les appelants les attendent déjà, ensemble, par `Promise.all`) mais rendent leur résultat tout de suite.
   async function computeGroupBy(rows, dimensionCol, measureCol, aggFn) {
-    if (useDuckDb(rows)) {
-      try { return await GristBI.duckdbEngine.groupByAggregate(rows, dimensionCol, measureCol, aggFn); }
-      catch (e) { console.warn('[GristBI] DuckDB indisponible pour cette agrégation, repli sur le calcul JS', e); }
-    }
     return groupByAggregate(rows, dimensionCol, measureCol, aggFn);
   }
 
-  // Séries multiples (`tile.seriesColumn`) : une agrégation par série, chacune sur SES lignes — donc
-  // chacune au-dessus du seuil DuckDB seulement si elle le mérite — lancées en parallèle (même
-  // raisonnement que le nuage de points : une seule latence DuckDB à payer). Le résultat est aligné
+  // Séries multiples (`tile.seriesColumn`) : une agrégation par série, chacune sur SES lignes, lancées
+  // en parallèle (même raisonnement que le nuage de points). Le résultat est aligné
   // sur les catégories par `GristBI.data.assembleSeries` (js/data.js).
   async function computeSeriesGroups(rows, dimensionCol, seriesColumn, measureCol, aggFn) {
     return Promise.all(splitBySeries(rows, seriesColumn, t('chart.series.empty')).map(async (sr) => ({
@@ -91,7 +67,7 @@
   }
 
   // Bulles avec une colonne de couleur (`tile.seriesColumn` d'un nuage de points) : pour chaque valeur de la colonne, les groupes
-  // X, Y et taille de SES lignes, en parallèle (une seule latence DuckDB à payer, comme computeSeriesGroups).
+  // X, Y et taille de SES lignes, en parallèle (comme computeSeriesGroups).
   async function computeScatterSplit(rows, dimensionCol, tile) {
     return Promise.all(splitBySeries(rows, tile.seriesColumn, t('chart.series.empty')).map(async (sr) => {
       const [gx, gy, gs] = await Promise.all([
@@ -104,18 +80,10 @@
   }
 
   async function computeAggregateSingle(rows, measureCol, aggFn) {
-    if (useDuckDb(rows)) {
-      try { return await GristBI.duckdbEngine.aggregateSingle(rows, measureCol, aggFn); }
-      catch (e) { console.warn('[GristBI] DuckDB indisponible pour cette agrégation, repli sur le calcul JS', e); }
-    }
     return aggregateSingle(rows, measureCol, aggFn);
   }
 
   async function computePivot(rows, rowDim, colDim, measureCol, aggFn) {
-    if (useDuckDb(rows)) {
-      try { return await GristBI.duckdbEngine.pivotTable(rows, rowDim, colDim, measureCol, aggFn); }
-      catch (e) { console.warn('[GristBI] DuckDB indisponible pour ce tableau croisé, repli sur le calcul JS', e); }
-    }
     return pivotTable(rows, rowDim, colDim, measureCol, aggFn);
   }
 
@@ -190,7 +158,7 @@
     return instance;
   }
 
-  // Instances qui affichent « Calcul… » (agrégation DuckDB en cours) : l'export (js/snapshot.js, js/pdf-export.js) attend qu'il n'y en
+  // Instances qui affichent « Calcul… » (un rendu qui attend un calcul) : l'export (js/snapshot.js, js/pdf-export.js) attend qu'il n'y en
   // ait plus avant de photographier la page, sinon le fichier garde le masque de chargement à la place du graphique.
   const loadingInstances = new Set();
 
@@ -201,7 +169,7 @@
     instance.hideLoading = (...args) => { loadingInstances.delete(instance); return hide(...args); };
   }
 
-  // Rendus asynchrones encore en vol (agrégation DuckDB d'une carte KPI, d'un tableau croisé, d'un graphique…) : un KPI ou un tableau
+  // Rendus asynchrones encore en vol (calcul d'une carte KPI, d'un tableau croisé, d'un graphique…) : un KPI ou un tableau
   // croisé n'a pas d'instance ECharts, donc pas de « Calcul… » à suivre — mais il écrit « – » tant que sa valeur n'est pas arrivée.
   const pendingRenders = new Set();
 
@@ -361,5 +329,5 @@
     return option;
   }
 
-  Object.assign(parts, { CATEGORICAL_PALETTE, setDuckDbThreshold, useDuckDb, bumpSeq, chartInstances, chartTheme, clamp, computeAggregateSingle, computeGroupBy, computePivot, computeScatterSplit, computeSeriesGroups, cssVar, finalizeOption, fmtFor, getOrCreateChartInstance, isStale, liveTile, loadingInstances, measureText, numericGrid, renderSeq, trackLoading, trackPending, whenSettled });
+  Object.assign(parts, { CATEGORICAL_PALETTE, bumpSeq, chartInstances, chartTheme, clamp, computeAggregateSingle, computeGroupBy, computePivot, computeScatterSplit, computeSeriesGroups, cssVar, finalizeOption, fmtFor, getOrCreateChartInstance, isStale, liveTile, loadingInstances, measureText, numericGrid, renderSeq, trackLoading, trackPending, whenSettled });
 })(window);

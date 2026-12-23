@@ -18,7 +18,7 @@
  * La composition des blocs (données de chaque tuile, y compris le calcul des mesures temporelles
  * Cumul/YTD/N-1) est faite par GristBI.data.buildExportPagesAsync, testée sous Node
  * (dev-tests/test-data.js) avec un calcul de mesure factice injecté : ce fichier ne fait QUE fournir
- * le VRAI calcul DuckDB-WASM (GristBI.duckdbEngine, lui non testable sous Node — voir CLAUDE.md §5),
+ * le VRAI calcul (GristBI.data.timeSeriesMeasures, JS pur depuis le retrait de DuckDB-WASM le 23/12/2026),
  * photographier les cartes et parler à `ExcelJS`. La mise en forme des cellules (`cellValue`) et
  * la construction du classeur (`buildWorkbook`) sont PURES vis-à-vis du DOM : ce fichier se charge
  * aussi sous Node (module.exports en bas) pour que dev-tests/test-data.js les exerce avec le vrai
@@ -50,7 +50,7 @@
   // Capturé de façon SYNCHRONE au chargement de CE script (document.currentScript n'est fiable
   // qu'à l'exécution synchrone initiale) : URL absolue d'ExcelJS, pour que le chemin reste correct
   // quel que soit le document HTML qui charge ce script (index.html à la racine, dev-tests/
-  // harness.html dans un sous-dossier) — même technique que js/duckdb-engine.js:VENDOR_BASE_URL.
+  // harness.html dans un sous-dossier).
   // Vide hors navigateur (Node : les tests passent l'objet ExcelJS eux-mêmes).
   const EXCELJS_LIB_URL = (typeof document !== 'undefined' && document.currentScript && document.currentScript.src)
     ? new URL('vendor/exceljs/exceljs.min.js', document.currentScript.src).href
@@ -111,7 +111,7 @@
       return { error: Number.isNaN(v) ? '#NUM!' : '#DIV/0!' };
     }
     if (typeof v === 'bigint') {
-      // DuckDB-WASM rend un entier en BigInt (voir CLAUDE.md §7, piège n°23) ; Excel n'a que des doubles.
+      // Un entier peut arriver en BigInt (voir CLAUDE.md §7, piège n°23) ; Excel n'a que des doubles.
       return (v <= BigInt(Number.MAX_SAFE_INTEGER) && v >= -BigInt(Number.MAX_SAFE_INTEGER)) ? Number(v) : String(v);
     }
     if (typeof v === 'boolean') return v;
@@ -470,7 +470,7 @@
   // (Cumul/YTD/N-1, voir js/data.js) : même appel que js/charts.js:renderMeasureChart, pour que
   // l'export contienne EXACTEMENT les mêmes valeurs que ce qui est affiché à l'écran.
   function computeMeasureSeries(tile, rows) {
-    return GristBI.duckdbEngine.timeSeriesMeasures(rows, tile.dateColumn, tile.measure, tile.aggFn);
+    return GristBI.data.timeSeriesMeasures(rows, tile.dateColumn, tile.measure, tile.aggFn);
   }
 
   // ---- Photographie des graphiques (navigateur seulement) ---------------------------------------------------

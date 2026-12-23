@@ -27,9 +27,8 @@
   // de travail courante) et `secondaryRows` (table secondaire choisie via le sélecteur, voir
   // js/main.js), sur `primaryJoinCol`/`secondaryJoinCol`. Chaque colonne de la table secondaire est
   // reportée préfixée `${secondaryTableId}.` pour ne jamais entrer en collision avec une colonne de
-  // la table principale (même homonyme). En JS pur plutôt que via DuckDB-WASM
-  // (js/duckdb-engine.js) : un enrichissement de lignes avant tout calcul n'est pas une agrégation —
-  // pas de coût de chargement WASM à payer pour ça, et ça reste testable sous Node comme le reste de
+  // la table principale (même homonyme). En JS pur : un enrichissement de
+  // lignes avant tout calcul n'est pas une agrégation — et ça reste testable sous Node comme le reste de
   // ce fichier (voir dev-tests/test-data.js).
   //
   // Comparaison de clé via `sameValue` (String(a) === String(b), voir plus haut) : même
