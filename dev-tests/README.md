@@ -12,8 +12,8 @@ tuile), `js/demo-data.js` (jeu de données de test de charge, cohérence avec le
 fixture de test Node pure, plus chargée par `index.html`/`dev-tests/harness.html`, voir plus bas),
 et `js/combobox.js` (filtrage/surlignage) sans navigateur ni API Grist. Les trois mesures de temps
 (Cumul, YTD, N-1 : `js/data-tiles.js:timeSeriesMeasures`, en JS pur depuis le retrait de DuckDB-WASM,
-23/12/2026) ont leur essai à part : `node dev-tests/test-time-series.js` (211 vérifications recomptées
-par une boucle indépendante, 17 versions fautives vues sur 17).
+23/12/2026) ont leur essai à part : `node dev-tests/test-time-series.js` (269 vérifications recomptées
+par une boucle indépendante, 21 versions fautives vues sur 21).
 
 ## Rangement des pages des tables internes (Node, aucune dépendance)
 

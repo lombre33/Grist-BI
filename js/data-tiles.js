@@ -666,7 +666,7 @@
   // Lignes de `rows` rangées par valeur de `seriesColumn` : `[{ key, name, rows }]`. `name` est le
 
   // --- Mesures temporelles façon DAX (Cumul, cumul annuel YTD, comparaison N-1) --------------------------------------------
-  // Bucket MENSUEL (pas configurable) sur une colonne de dates ISO 'AAAA-MM-JJ' : une valeur par mois qui a au moins une ligne
+  // Bucket MENSUEL (pas configurable) sur une colonne de dates ISO ('AAAA-MM-JJ', ou date-heure ISO sans fuseau, voir `isoDayOf`) : une valeur par mois qui a au moins une ligne
   // datée, dans l'ordre chronologique. Depuis le 23/12/2026 c'est du JS pur, en une passe (la même sémantique que l'ancienne requête
   // SQL de DuckDB-WASM, retiré le même jour : rien ne justifiait 34 Mo de moteur pour trois sommes courantes).
   //   - `value`        : l'agrégat du mois (`sum`, `avg`, `count`, `min`, `max` ; un agrégat inconnu vaut `sum`) — `avg` divise par TOUTES
@@ -677,13 +677,23 @@
   //   - `previousYear` : `value` du MÊME mois l'année précédente, retrouvé PAR SA CLÉ (jamais « 12 lignes plus haut » : un mois
   //                      manquant après un filtre décalerait toute la comparaison) ; `null` si ce mois n'existe pas.
   // Une ligne sans date ISO valide est ignorée (jamais comptée dans un mois). `period` est toujours le 1er du mois ('AAAA-MM-01').
+  // Une colonne de TEXTE qui porte des dates-heures ISO sans fuseau ('AAAA-MM-JJ HH:MM:SS', 'AAAA-MM-JJTHH:MM:SS', avec ou sans secondes ni fraction) est lue
+  // à son jour, comme l'ancienne requête SQL le faisait (rejoué le 23/12/2026 sur DuckDB, commit 6994088) ; ni fuseau ('Z', '+02:00' : le jour dépend du
+  // fuseau, jamais deviné — l'ancienne requête ne les lisait pas non plus), ni JJ/MM/AAAA, ni AAAA/MM/JJ, ni AAAA-M-J : elles ne sont lues nulle part
+  // ailleurs dans le widget (une colonne Date de Grist arrive déjà en 'AAAA-MM-JJ', voir `tableToRows`).
+  const ISO_DATE_TIME = /^(\d{4}-\d{2}-\d{2})(?:[T ](?:[01]\d|2[0-3]):[0-5]\d(?::[0-5]\d(?:\.\d+)?)?)?$/;
+  function isoDayOf(value) {
+    if (typeof value !== 'string') return null;
+    const m = ISO_DATE_TIME.exec(value);
+    return m && parseDateValue(m[1]) !== null ? m[1] : null;
+  }
   function timeSeriesMeasures(rows, dateCol, measureCol, aggFn) {
     if (typeof dateCol !== 'string' || !dateCol) throw new Error(`[GristBI.data] colonne de dates invalide: ${JSON.stringify(dateCol)}`);
     if (typeof measureCol !== 'string' || !measureCol) throw new Error(`[GristBI.data] colonne de mesure invalide: ${JSON.stringify(measureCol)}`);
     const months = new Map(); // 'AAAA-MM-01' -> { year, month, sum, count, lo, hi } (lo/hi = null tant qu'aucun nombre)
     for (const row of rows || []) {
-      const iso = row ? row[dateCol] : null;
-      if (parseDateValue(iso) === null) continue;
+      const iso = isoDayOf(row ? row[dateCol] : null);
+      if (iso === null) continue;
       const period = iso.slice(0, 7) + '-01';
       let m = months.get(period);
       if (!m) { m = { year: Number(iso.slice(0, 4)), month: iso.slice(5, 7), sum: 0, count: 0, lo: null, hi: null }; months.set(period, m); }

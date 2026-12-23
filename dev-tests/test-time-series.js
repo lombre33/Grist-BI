@@ -78,6 +78,18 @@ function checksOn(D) {
   eq(one('count'), ['2024-05', 9, 9, 9, null], 'comptage : les neuf lignes');
   eq(one('avg'), ['2024-05', 13 / 9, 13 / 9, 13 / 9, null], 'moyenne : 13 / 9 lignes');
 
+  // ---- Dates-heures ISO : une colonne de TEXTE 'AAAA-MM-JJ HH:MM:SS' est lue à son jour (rejoué sur l'ancien moteur DuckDB, 23/12/2026) -----------------
+  // Lues : espace ou T, avec ou sans secondes, avec ou sans fraction. Ignorées (comme l'ancienne requête, et comme tout le reste du widget) : fuseau (Z, +02:00),
+  // JJ/MM/AAAA, AAAA/MM/JJ, AAAA-M-J, heure impossible, date impossible, espace de fin, « T » sans heure.
+  const stamps = [
+    { D: '2024-06-05 10:30:00', M: 1 }, { D: '2024-06-20T23:59:59', M: 2 }, { D: '2024-07-03T10:30', M: 4 }, { D: '2024-07-04 10:30:00.123', M: 8 },
+    { D: '2024-06-05T10:30:00Z', M: 100 }, { D: '2024-06-05T10:30:00+02:00', M: 100 }, { D: '05/06/2024', M: 100 }, { D: '2024/06/05', M: 100 },
+    { D: '2024-6-5', M: 100 }, { D: '2024-06-05T25:00:00', M: 100 }, { D: '2024-06-05 10:60:00', M: 100 }, { D: '2024-13-45 10:00:00', M: 100 },
+    { D: '2024-06-05 ', M: 100 }, { D: '2024-06-05T', M: 100 }
+  ];
+  eq(compact(D.timeSeriesMeasures(stamps, 'D', 'M', 'sum')), [['2024-06', 3, 3, 3, null], ['2024-07', 12, 15, 15, null]], 'dates-heures ISO lues à leur jour, le reste ignoré');
+  eq(compact(D.timeSeriesMeasures(stamps.slice(0, 4), 'D', 'M', 'count')), [['2024-06', 2, 2, 2, null], ['2024-07', 2, 4, 4, null]], 'comptage des dates-heures');
+
   // ---- Limites ------------------------------------------------------------------------------------------------------------------------
   eq(D.timeSeriesMeasures([], 'D', 'M', 'sum'), [], 'aucune ligne : aucune période');
   eq(D.timeSeriesMeasures(null, 'D', 'M', 'sum'), [], 'lignes absentes : aucune période');
@@ -126,7 +138,11 @@ const mutants = [
   ['l\'an dernier cherché par rang', "const prev = raw.has(before) ? raw.get(before) : null;", "const at = periods.indexOf(period); const prev = at >= 1 ? raw.get(periods[at - 1]) : null;"],
   ['l\'an dernier : le mois précédent de la même année', "const before = `${String(m.year - 1).padStart(4, '0')}-${m.month}-01`;", "const before = `${String(m.year).padStart(4, '0')}-${m.month}-01`;"],
   ['périodes dans l\'ordre d\'arrivée', 'const periods = Array.from(months.keys()).sort();', 'const periods = Array.from(months.keys());'],
-  ['dates non valides gardées', 'if (parseDateValue(iso) === null) continue;', "if (typeof iso !== 'string') continue;"],
+  ['dates non valides gardées', 'return m && parseDateValue(m[1]) !== null ? m[1] : null;', "return typeof value === 'string' ? value.slice(0, 10) : null;"],
+  ['dates-heures ISO non lues', 'const m = ISO_DATE_TIME.exec(value);', 'const m = /^(\\d{4}-\\d{2}-\\d{2})$/.exec(value);'],
+  ['fuseau lu', '(?:\\.\\d+)?)?)?$/', '(?:\\.\\d+)?)?)?(?:Z|[+-]\\d{2}:\\d{2})?$/'],
+  ['heure non bornée', '(?:[01]\\d|2[0-3]):[0-5]\\d', '\\d{2}:\\d{2}'],
+  ['date impossible gardée dans une date-heure', 'return m && parseDateValue(m[1]) !== null ? m[1] : null;', 'return m ? m[1] : null;'],
   ['espaces comptés comme 0', "(typeof raw === 'string' && !raw.trim()) ? null :", ''],
   ['BigInt et texte numérique ignorés', "finiteOrNull(typeof raw === 'bigint' ? Number(raw) : raw)", "finiteOrNull(typeof raw === 'number' ? raw : null)"],
   ['colonne de dates non vérifiée', "if (typeof dateCol !== 'string' || !dateCol) throw new Error(", 'if (false) throw new Error('],
