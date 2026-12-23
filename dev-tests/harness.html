@@ -238,10 +238,18 @@
     <button id="export-pptx" type="button" class="menu-item" role="menuitem" data-close-popover data-i18n="bookmarks.exportPptx">Exporter en PPTX</button>
   </div>
 
+  <div id="tile-menu" class="popover popover-menu tile-menu" role="menu" aria-label="Autres actions" hidden>
+    <button id="tile-menu-left" type="button" class="menu-item" role="menuitem" data-i18n="tile.moveLeft">Déplacer vers la gauche</button>
+    <button id="tile-menu-right" type="button" class="menu-item" role="menuitem" data-i18n="tile.moveRight">Déplacer vers la droite</button>
+    <button id="tile-menu-data" type="button" class="menu-item" role="menuitem" data-i18n="tile.menu.data">Voir les données</button>
+    <div class="menu-separator" role="separator"></div>
+    <button id="tile-menu-remove" type="button" class="menu-item menu-item-danger" role="menuitem" data-i18n="tile.remove.aria">Supprimer</button>
+  </div>
+
   <div id="settings-modal" class="settings-modal" hidden>
-    <div class="settings-modal-content">
+    <div class="settings-modal-content" role="dialog" aria-modal="true" aria-labelledby="settings-title">
       <div class="settings-modal-header">
-        <h3 data-i18n="settings.button">Réglages</h3>
+        <h3 id="settings-title" data-i18n="settings.button">Réglages</h3>
         <button id="settings-close" type="button" class="settings-close" data-i18n-title="settings.close" data-i18n-aria="settings.close" title="Fermer" aria-label="Fermer">
           <svg class="icon icon-close" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M4 4l8 8M12 4l-8 8"/></svg>
         </button>
@@ -409,9 +417,9 @@
   </div>
 
   <div id="comments-modal" class="settings-modal" hidden>
-    <div class="settings-modal-content">
+    <div class="settings-modal-content" role="dialog" aria-modal="true" aria-labelledby="comments-title">
       <div class="settings-modal-header">
-        <h3 data-i18n="comments.modal.title">Commentaires</h3>
+        <h3 id="comments-title" data-i18n="comments.modal.title">Commentaires</h3>
         <button id="comments-close" type="button" class="settings-close" data-i18n-title="settings.close" data-i18n-aria="settings.close" title="Fermer" aria-label="Fermer">
           <svg class="icon icon-close" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M4 4l8 8M12 4l-8 8"/></svg>
         </button>
@@ -435,7 +443,7 @@
   </div>
 
   <div id="detail-modal" class="settings-modal" hidden>
-    <div class="settings-modal-content detail-modal-content">
+    <div class="settings-modal-content detail-modal-content" role="dialog" aria-modal="true" aria-labelledby="detail-modal-title">
       <div class="settings-modal-header">
         <h3 id="detail-modal-title"></h3>
         <button id="detail-close" type="button" class="settings-close" data-i18n-title="settings.close" data-i18n-aria="settings.close" title="Fermer" aria-label="Fermer">
@@ -449,9 +457,9 @@
   </div>
 
   <div id="pbix-import-modal" class="settings-modal" hidden>
-    <div class="settings-modal-content detail-modal-content">
+    <div class="settings-modal-content" role="dialog" aria-modal="true" aria-labelledby="pbix-import-title">
       <div class="settings-modal-header">
-        <h3 data-i18n="pbixImport.title">Importer un fichier Power BI</h3>
+        <h3 id="pbix-import-title" data-i18n="pbixImport.title">Importer un fichier Power BI</h3>
         <button id="pbix-import-close" type="button" class="settings-close" data-i18n-title="settings.close" data-i18n-aria="settings.close" title="Fermer" aria-label="Fermer">
           <svg class="icon icon-close" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M4 4l8 8M12 4l-8 8"/></svg>
         </button>
@@ -1115,6 +1123,8 @@
   <script src="../js/keywords.js"></script>
   <script src="../js/pdf-text.js"></script>
   <script src="../js/publications.js"></script>
+  
+  <script src="../js/app-windows.js"></script>
   <script src="../js/keywords-panel.js"></script>
   <script src="../js/internal-pages.js"></script>
   <script src="../js/widget-sections.js"></script>
@@ -1134,6 +1144,7 @@
   <script src="../js/main-suggest.js"></script>
   <script src="../js/main-filters.js"></script>
   <script src="../js/main-dialogs.js"></script>
+  <script src="../js/main-tile-menu.js"></script>
   <script src="../js/main-render.js"></script>
   <script src="../js/main-tables.js"></script>
   <script src="../js/main-session.js"></script>

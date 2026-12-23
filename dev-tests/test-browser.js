@@ -5918,11 +5918,14 @@ function auditFixture() {
   return { Ventes: salesTable(), BI_Dashboard_Config: config, _grist_Tables: meta, _grist_Tables_column: columns };
 }
 
-async function auditLot1Scenario(browser, origin, { framed }) {
-  const problems = [];
-  const verified = [];
-  const W = 700; const H = 400;
-  const context = await browser.newContext({ viewport: { width: W, height: H } });
+/**
+ * Ouvre l'app sur `auditFixture` dans une fenêtre de 700 × 400 (page directe ou cadre isolé), en français, une fois le rapport affiché. Toute erreur de
+ * console ou exception de page va dans `problems`. Rend de quoi jouer un scénario : `{ context, page, frame, settle, setMode, resize, say, contrast }`.
+ */
+const AUDIT_W = 700;
+const AUDIT_H = 400;
+async function openAuditPage(browser, origin, framed, problems) {
+  const context = await browser.newContext({ viewport: { width: AUDIT_W, height: AUDIT_H } });
   await context.addInitScript((fixture) => { window.__gristStubPreseed = fixture; }, auditFixture());
   await context.route((u) => u.hostname !== '127.0.0.1', (route) => {
     const u = new URL(route.request().url());
@@ -5932,32 +5935,46 @@ async function auditLot1Scenario(browser, origin, { framed }) {
   const page = await context.newPage();
   page.on('console', (m) => { if (m.type() === 'error') problems.push('console : ' + m.text().slice(0, 240)); });
   page.on('pageerror', (e) => problems.push('exception de page : ' + String(e.message || e).slice(0, 240)));
+  const kit = { context, page, frame: null };
+  kit.settle = (ms) => kit.frame.waitForTimeout(ms || 350);
+  kit.start = async () => {
+    await page.goto(origin + (framed ? '/__frame.html?w=' + AUDIT_W + '&h=' + AUDIT_H : '/index.html'), { waitUntil: 'load' });
+    kit.frame = page.mainFrame();
+    if (framed) { await page.waitForSelector('#app'); kit.frame = await (await page.$('#app')).contentFrame(); }
+    await kit.frame.waitForFunction(() => window.GristBI && GristBI.store && GristBI.store.getState().rows.length > 0 && GristBI.store.getState().pages.length === 3 && GristBI.mainParts.S.dashboardReady, null, { timeout: 25000 });
+    await kit.frame.evaluate(() => { GristBI.i18n.setLang('fr'); });
+    return kit.frame;
+  };
+  kit.setMode = async (mode) => { await kit.frame.evaluate((m) => { if (document.body.dataset.mode !== m) document.getElementById('mode-toggle').click(); }, mode); await kit.settle(); };
+  kit.resize = async (w, h) => {
+    await page.setViewportSize({ width: w, height: h });
+    if (framed) await page.evaluate((size) => { const f = document.getElementById('app'); f.style.width = size.w + 'px'; f.style.height = size.h + 'px'; }, { w, h });
+    await kit.settle(450);
+  };
+  kit.say = (label, value) => label + ' : ' + JSON.stringify(value);
+  // Chaque texte visible tient 4,5:1, en clair puis en sombre (le choix de la personne, `data-theme`).
+  kit.contrast = async (where) => {
+    for (const theme of ['clair', 'sombre']) {
+      await kit.frame.evaluate((dark) => { if (dark) document.documentElement.setAttribute('data-theme', 'dark'); else document.documentElement.removeAttribute('data-theme'); }, theme === 'sombre');
+      await kit.settle(300);
+      const res = await kit.frame.evaluate(auditContrastInPage);
+      if (res.low.length) problems.push(where + ' (' + theme + ') : ' + res.low.length + ' texte(s) sous 4,5:1 : ' + res.low.slice(0, 6).join(' | '));
+      if (!res.total) problems.push(where + ' (' + theme + ') : aucun texte mesuré');
+    }
+    await kit.frame.evaluate(() => { document.documentElement.removeAttribute('data-theme'); });
+    await kit.settle(300);
+  };
+  return kit;
+}
+
+async function auditLot1Scenario(browser, origin, { framed }) {
+  const problems = [];
+  const verified = [];
+  const W = AUDIT_W; const H = AUDIT_H;
+  const kit = await openAuditPage(browser, origin, framed, problems);
+  const { context, settle, setMode, resize, say, contrast } = kit;
   try {
-    await page.goto(origin + (framed ? '/__frame.html?w=' + W + '&h=' + H : '/index.html'), { waitUntil: 'load' });
-    let frame = page.mainFrame();
-    if (framed) { await page.waitForSelector('#app'); frame = await (await page.$('#app')).contentFrame(); }
-    await frame.waitForFunction(() => window.GristBI && GristBI.store && GristBI.store.getState().rows.length > 0 && GristBI.store.getState().pages.length === 3 && GristBI.mainParts.S.dashboardReady, null, { timeout: 25000 });
-    await frame.evaluate(() => { GristBI.i18n.setLang('fr'); });
-    const settle = (ms) => frame.waitForTimeout(ms || 350);
-    const setMode = async (mode) => { await frame.evaluate((m) => { if (document.body.dataset.mode !== m) document.getElementById('mode-toggle').click(); }, mode); await settle(); };
-    const resize = async (w, h) => {
-      await page.setViewportSize({ width: w, height: h });
-      if (framed) await page.evaluate((size) => { const f = document.getElementById('app'); f.style.width = size.w + 'px'; f.style.height = size.h + 'px'; }, { w, h });
-      await settle(450);
-    };
-    const say = (label, value) => label + ' : ' + JSON.stringify(value);
-    // Chaque texte visible tient 4,5:1, en clair puis en sombre (le choix de la personne, `data-theme`).
-    const contrast = async (where) => {
-      for (const theme of ['clair', 'sombre']) {
-        await frame.evaluate((dark) => { if (dark) document.documentElement.setAttribute('data-theme', 'dark'); else document.documentElement.removeAttribute('data-theme'); }, theme === 'sombre');
-        await settle(300);
-        const res = await frame.evaluate(auditContrastInPage);
-        if (res.low.length) problems.push(where + ' (' + theme + ') : ' + res.low.length + ' texte(s) sous 4,5:1 : ' + res.low.slice(0, 6).join(' | '));
-        if (!res.total) problems.push(where + ' (' + theme + ') : aucun texte mesuré');
-      }
-      await frame.evaluate(() => { document.documentElement.removeAttribute('data-theme'); });
-      await settle(300);
-    };
+    const frame = await kit.start();
 
     // --- 1. La barre du haut ---------------------------------------------------------------------------------------------------------------
     const bar = () => frame.evaluate(() => {
@@ -6383,6 +6400,281 @@ async function barMarginScenario(browser, origin, { mode }) {
   return { problems, verified };
 }
 
+/**
+ * Audit de l'interface, lot 2 « Un seul jeu de composants » (23/12/2026), à 700 × 400, au VRAI clavier et à la vraie souris :
+ *  1. l'en-tête d'une tuile : quatre boutons de 26 px en Édition, trois en Lecture, et le menu « ⋯ » joué sans souris (ouvrir, parcourir, déplacer, voir les
+ *     données, supprimer) : le focus n'est jamais perdu, une entrée sans effet est grisée et dit pourquoi, le menu tient dans la fenêtre ;
+ *  2. les cinq fenêtres : trois largeurs, une croix de 26 px toujours visible, Tab reste dedans, Échap et un clic à côté ferment, le focus revient ; une fenêtre qui a
+ *     quelque chose à perdre (commentaire commencé, fichier lu) reste et le dit ; une fenêtre du kit par-dessus prend Échap pour elle ;
+ *  3. aucune zone de clic sous 24 px, écran par écran (les marques de données — lignes d'un planning, marques d'un graphique, cases d'un tableau — à part).
+ */
+async function auditLot2Scenario(browser, origin, { framed }) {
+  const problems = [];
+  const verified = [];
+  const kit = await openAuditPage(browser, origin, framed, problems);
+  const { context, page, settle, setMode, resize, say, contrast } = kit;
+  const key = async (...names) => { for (const n of names) { await page.keyboard.press(n); await settle(60); } };
+  try {
+    const frame = await kit.start();
+    const setLang = async (lang) => { await frame.evaluate((l) => GristBI.i18n.setLang(l), lang); await settle(); };
+    // Ce qui a le focus, dit par ce qu'on y voit : le bouton « ⋯ » de telle tuile, telle entrée du menu, tel champ.
+    const focus = () => frame.evaluate(() => {
+      const el = document.activeElement; if (!el || el === document.body) return 'rien';
+      const tile = el.closest('.tile');
+      return (tile ? tile.dataset.tileId + ' ' : '') + (el.id || Array.from(el.classList).join('.') || el.tagName.toLowerCase());
+    });
+    const expectFocus = async (wanted, where) => { const seen = await focus(); if (seen !== wanted) problems.push(where + ' : le focus devait être sur « ' + wanted + ' », il est sur « ' + seen + ' »'); };
+
+    // --- 1. L'en-tête d'une tuile et son menu ------------------------------------------------------------------------------------------------
+    const header = (id) => frame.evaluate((tileId) => {
+      const tile = document.querySelector('.tile[data-tile-id="' + tileId + '"]');
+      const r = tile.querySelector('.tile-header').getBoundingClientRect();
+      return {
+        height: Math.round(r.height), order: Array.from(document.querySelectorAll('.tile[data-tile-id]')).map((x) => x.dataset.tileId),
+        buttons: Array.from(tile.querySelectorAll('.tile-actions button')).filter((b) => b.getClientRects().length).map((b) => { const x = b.getBoundingClientRect(); return { cls: b.className.split(' ')[0], w: x.width, h: x.height, aria: b.getAttribute('aria-label') || '', title: b.title }; }),
+      };
+    }, id);
+    const menu = () => frame.evaluate(() => {
+      const el = document.getElementById('tile-menu'); const r = el.getBoundingClientRect();
+      return {
+        open: !el.hidden && r.width > 0, name: el.getAttribute('aria-label') || '', inside: r.top >= 0 && r.left >= 0 && r.bottom <= window.innerHeight && r.right <= window.innerWidth, top: Math.round(r.top), bottom: Math.round(r.bottom),
+        items: Array.from(el.querySelectorAll('[role="menuitem"]')).filter((b) => b.getClientRects().length).map((b) => ({ id: b.id.replace('tile-menu-', ''), text: (b.textContent || '').trim(), off: b.getAttribute('aria-disabled') === 'true', title: b.title, h: Math.round(b.getBoundingClientRect().height) })),
+      };
+    });
+    await setMode('read');
+    await frame.hover('.tile[data-tile-id="t1"]');
+    await settle(250);
+    const h1 = await header('t1');
+    if (h1.buttons.map((b) => b.cls).join(' ') !== 'tile-zoom tile-comments tile-detail') problems.push(say('Lecture : agrandir, commentaires et détail attendus dans l\'en-tête', h1.buttons.map((b) => b.cls)));
+    await setMode('edit');
+    const h2 = await header('t1');
+    if (h2.buttons.map((b) => b.cls).join(' ') !== 'tile-edit tile-zoom tile-comments tile-more') problems.push(say('Édition : modifier, agrandir, commentaires et « ⋯ » attendus dans l\'en-tête', h2.buttons.map((b) => b.cls)));
+    for (const b of h1.buttons.concat(h2.buttons)) {
+      if (b.w !== 26 || b.h !== 26) problems.push(say('un bouton d\'en-tête de tuile fait 26 × 26 px', b));
+      if (!b.aria || !b.title) problems.push(say('un bouton d\'en-tête de tuile a un nom et une infobulle', b));
+    }
+    // Sans souris : du bouton « Modifier » au « ⋯ » par Tab, puis Entrée.
+    await frame.focus('.tile[data-tile-id="t1"] .tile-edit');
+    await key('Tab', 'Tab', 'Tab');
+    await expectFocus('t1 tile-more.edit-only', 'trois Tab depuis « Modifier »');
+    await key('Enter');
+    const m1 = await menu();
+    if (!m1.open || !m1.inside) problems.push(say('Entrée sur « ⋯ » : le menu devait s\'ouvrir, entier dans la fenêtre', m1));
+    if (m1.items.map((i) => i.text).join(' | ') !== 'Déplacer vers la gauche | Déplacer vers la droite | Voir les données | Supprimer') problems.push(say('les entrées du menu', m1.items.map((i) => i.text)));
+    if (!m1.name.includes('Montant par région')) problems.push('le menu devait dire de quelle tuile il parle : « ' + m1.name + ' »');
+    if (m1.items.some((i) => i.h < 24)) problems.push(say('une entrée du menu sous 24 px', m1.items));
+    if (!m1.items[0].off || m1.items[0].title !== 'Cette tuile ne peut pas aller plus à gauche.' || m1.items[1].off || m1.items[1].title) problems.push(say('la première tuile : « Déplacer vers la gauche » grisé, avec sa raison ; « vers la droite » non', m1.items.slice(0, 2)));
+    await expectFocus('tile-menu-right', 'ouverture du menu (la première entrée est grisée)');
+    await key('ArrowDown'); await expectFocus('tile-menu-data', 'flèche du bas');
+    await key('End'); await expectFocus('tile-menu-remove', 'touche Fin');
+    await key('ArrowDown'); await expectFocus('tile-menu-left', 'flèche du bas depuis la dernière entrée');
+    await key('Enter');
+    const m2 = await menu();
+    if (!m2.open || (await header('t1')).order.join() !== 't1,t2') problems.push(say('une entrée grisée : rien ne bouge, le menu reste ouvert', m2.open));
+    await contrast('menu d\'une tuile');
+    await key('Escape');
+    if ((await menu()).open) problems.push('Échap : le menu devait se fermer');
+    await expectFocus('t1 tile-more.edit-only', 'menu refermé par Échap');
+    // Déplacer : la tuile change de place, le focus la suit.
+    await key('Enter', 'Enter');
+    await settle();
+    if ((await header('t1')).order.join() !== 't2,t1') problems.push('« Déplacer vers la droite » au clavier : t2 puis t1 attendus, vu ' + (await header('t1')).order.join());
+    await expectFocus('t1 tile-more.edit-only', 'après un déplacement');
+    await key('Enter');
+    const m3 = await menu();
+    if (m3.items[0].off || !m3.items[1].off || m3.items[1].title !== 'Cette tuile ne peut pas aller plus à droite.') problems.push(say('la dernière tuile : « vers la droite » grisé avec sa raison, « vers la gauche » non', m3.items.slice(0, 2)));
+    await key('Enter');
+    await settle();
+    if ((await header('t1')).order.join() !== 't1,t2') problems.push('« Déplacer vers la gauche » au clavier devait remettre la tuile à sa place');
+    // Voir les données : la fenêtre s'ouvre, Échap la ferme et rend le focus au « ⋯ ».
+    await key('Enter', 'ArrowDown', 'Enter');
+    await settle();
+    const detail = await frame.evaluate(() => ({ open: !document.getElementById('detail-modal').hidden, menu: !document.getElementById('tile-menu').hidden, inside: document.getElementById('detail-modal').contains(document.activeElement) }));
+    if (!detail.open || detail.menu || !detail.inside) problems.push(say('« Voir les données » : la fenêtre ouverte, le menu fermé, le focus dedans', detail));
+    await key('Escape');
+    if (!(await frame.evaluate(() => document.getElementById('detail-modal').hidden))) problems.push('Échap devait fermer la fenêtre des données');
+    await expectFocus('t1 tile-more.edit-only', 'fenêtre des données refermée');
+    // Le menu d'une tuile collée au bas de la fenêtre s'ouvre au-dessus : jamais coupé.
+    await frame.evaluate(() => { const more = document.querySelector('.tile[data-tile-id="t1"] .tile-more'); document.body.style.paddingTop = '240px'; document.body.style.minHeight = '1200px'; window.scrollTo(0, 0); window.scrollBy(0, more.getBoundingClientRect().bottom - window.innerHeight + 12); });
+    await settle(200);
+    await frame.click('.tile[data-tile-id="t1"] .tile-more');
+    await settle(200);
+    const low = await menu();
+    const moreTop = await frame.evaluate(() => Math.round(document.querySelector('.tile[data-tile-id="t1"] .tile-more').getBoundingClientRect().top));
+    if (!low.open || !low.inside || low.bottom > moreTop) problems.push(say('« ⋯ » au bas de la fenêtre : le menu devait s\'ouvrir au-dessus, entier', { low, moreTop }));
+    await key('Escape');
+    await frame.evaluate(() => { document.body.style.paddingTop = ''; document.body.style.minHeight = ''; window.scrollTo(0, 0); });
+    await setLang('en');
+    await frame.click('.tile[data-tile-id="t2"] .tile-more');
+    const mEn = await menu();
+    if (mEn.items.map((i) => i.text).join(' | ') !== 'Move left | Move right | View the data | Delete' || !mEn.name.startsWith('More actions')) problems.push(say('le menu en anglais', mEn));
+    await key('Escape');
+    await setLang('fr');
+    // Supprimer (la dernière entrée) : le focus va à la tuile qui reste, puis au bouton « Ajouter » quand il n'y en a plus.
+    const remove = async (id) => { await frame.focus('.tile[data-tile-id="' + id + '"] .tile-more'); await key('Enter', 'End', 'Enter'); await settle(); };
+    const kept = await frame.evaluate(() => JSON.parse(JSON.stringify(GristBI.store.getState().tiles)));
+    await remove('t1');
+    if ((await header('t2')).order.join() !== 't2') problems.push('« Supprimer » au clavier : il ne devait rester que t2');
+    await expectFocus('t2 tile-more.edit-only', 'une tuile supprimée');
+    await remove('t2');
+    await expectFocus('add-tile-open', 'dernière tuile supprimée');
+    await frame.evaluate((tiles) => { tiles.forEach((tile) => GristBI.store.addTile(tile)); }, kept);
+    await settle();
+    verified.push('en-tête d\'une tuile : 3 boutons de 26 px en Lecture, 4 en Édition ; menu « ⋯ » au clavier (ouvrir, flèches, déplacer dans les deux sens, données, supprimer), focus jamais perdu, entrée grisée avec sa raison, ouvert au-dessus en bas de fenêtre, fr et en');
+
+    // --- 2. Les fenêtres ----------------------------------------------------------------------------------------------------------------------
+    const win = (id) => frame.evaluate((modalId) => {
+      const modal = document.getElementById(modalId); const box = modal.querySelector('.settings-modal-content'); const cross = box.querySelector('.settings-close');
+      const r = box.getBoundingClientRect(); const c = cross.getBoundingClientRect();
+      const mid = document.elementFromPoint((c.left + c.right) / 2, (c.top + c.bottom) / 2);
+      return {
+        open: !modal.hidden, width: Math.round(r.width), top: Math.round(r.top), bottom: Math.round(r.bottom), scrolls: box.scrollHeight > box.clientHeight + 1,
+        cross: { w: c.width, h: c.height, seen: !!mid && cross.contains(mid) }, inside: box.contains(document.activeElement), note: (box.querySelector('.window-note').textContent || '').trim(),
+        noteSeen: box.querySelector('.window-note').getClientRects().length > 0, h: window.innerHeight,
+      };
+    }, id);
+    const data = async (button) => { await frame.click('#data-pill'); await frame.waitForSelector(button, { state: 'visible', timeout: 5000 }); await frame.click(button); await settle(); };
+    const WINDOWS = [
+      { id: 'settings-modal', name: 'Réglages', width: 668, open: () => frame.click('#open-settings'), back: 'open-settings' },
+      { id: 'comments-modal', name: 'Commentaires', width: 480, open: () => frame.click('.tile[data-tile-id="t1"] .tile-comments'), back: 't1 tile-comments' },
+      { id: 'keywords-modal', name: 'Mots-clés', width: 480, open: () => data('#open-keywords'), back: 'data-pill' },
+      { id: 'pbix-import-modal', name: 'Import', width: 480, open: () => data('#open-pbix-import'), back: 'data-pill' },
+    ];
+    for (const w of WINDOWS) {
+      await w.open();
+      await settle();
+      const a = await win(w.id);
+      if (!a.open || !a.inside) problems.push(say(w.name + ' : la fenêtre ouverte, le focus dedans', a));
+      if (a.width !== w.width) problems.push(w.name + ' : ' + a.width + ' px de large, attendu ' + w.width);
+      if (a.top < 0 || a.bottom > a.h) problems.push(say(w.name + ' : la fenêtre devait tenir dans la page', a));
+      if (a.cross.w !== 26 || a.cross.h !== 26) problems.push(say(w.name + ' : la croix fait 26 × 26 px', a.cross));
+      // En bas du contenu, la croix se voit et se clique toujours.
+      await frame.evaluate((id) => { const box = document.querySelector('#' + id + ' .settings-modal-content'); box.scrollTop = box.scrollHeight; }, w.id);
+      await settle(120);
+      if (!(await win(w.id)).cross.seen) problems.push(w.name + ' : contenu défilé jusqu\'en bas, la croix n\'est plus visible');
+      await contrast('fenêtre ' + w.name);
+      // Tab fait le tour de la fenêtre sans jamais en sortir, dans les deux sens.
+      const seen = new Set();
+      for (let i = 0; i < 40; i += 1) { await page.keyboard.press(i < 32 ? 'Tab' : 'Shift+Tab'); seen.add(await focus()); if (!(await win(w.id)).inside) { problems.push(w.name + ' : Tab est sorti de la fenêtre (« ' + await focus() + ' »)'); break; } }
+      if (seen.size < 3) problems.push(w.name + ' : Tab n\'atteint que ' + seen.size + ' élément(s)');
+      await key('Escape');
+      if ((await win(w.id)).open) problems.push(w.name + ' : Échap devait la fermer');
+      await expectFocus(w.back, w.name + ' refermée par Échap');
+      await w.open();
+      await settle(200);
+      await frame.click('#' + w.id, { position: { x: 6, y: 200 } });
+      await settle(200);
+      if ((await win(w.id)).open) problems.push(w.name + ' : un clic à côté devait la fermer');
+    }
+    // Dans une grande fenêtre, trois largeurs et pas une de plus : un choix (480), des données (720), les Réglages (960).
+    await resize(1200, 700);
+    const widths = {};
+    for (const w of WINDOWS) { await w.open(); await settle(200); widths[w.name] = (await win(w.id)).width; await key('Escape'); }
+    await frame.click('.tile[data-tile-id="t1"] .tile-more');
+    await frame.click('#tile-menu-data');
+    await settle(200);
+    widths.Données = (await win('detail-modal')).width;
+    await key('Escape');
+    if (JSON.stringify(widths) !== JSON.stringify({ Réglages: 960, Commentaires: 480, 'Mots-clés': 480, Import: 480, Données: 720 })) problems.push(say('à 1 200 px, trois largeurs de fenêtre : 480, 720 et 960', widths));
+    await resize(AUDIT_W, AUDIT_H);
+    // Un commentaire commencé : Échap et un clic à côté gardent la fenêtre, la phrase le dit ; la croix ferme.
+    await frame.click('.tile[data-tile-id="t1"] .tile-comments');
+    await settle();
+    await frame.click('#comment-text');
+    await page.keyboard.type('Les ventes du Nord');
+    for (const [how, act] of [['Échap', () => key('Escape')], ['un clic à côté', () => frame.click('#comments-modal', { position: { x: 6, y: 200 } })]]) {
+      await act();
+      await settle(200);
+      const k = await win('comments-modal');
+      if (!k.open || !k.noteSeen || k.note !== 'Ce commentaire n’est pas encore ajouté. La croix ferme sans le garder.') problems.push(say('un commentaire commencé, ' + how + ' : la fenêtre devait rester et le dire', k));
+      await expectFocus('comment-text', 'un commentaire commencé, ' + how);
+    }
+    await contrast('commentaire commencé');
+    await page.keyboard.type(' !');
+    if ((await win('comments-modal')).note) problems.push('la phrase devait partir dès qu\'on reprend la frappe');
+    if ((await frame.evaluate(() => document.getElementById('comment-text').value)) !== 'Les ventes du Nord !') problems.push('le commentaire commencé n\'a pas été gardé');
+    await frame.click('#comments-close');
+    if ((await win('comments-modal')).open) problems.push('la croix devait fermer la fenêtre des commentaires');
+    // Un fichier lu mais pas importé, puis une fenêtre du kit par-dessus : Échap ferme la SIENNE d'abord.
+    await data('#open-pbix-import');
+    await frame.setInputFiles('#csv-import-file', { name: 'ventes.csv', mimeType: 'text/csv', buffer: Buffer.from('Region,Montant\nNord,12\nSud,30\n') });
+    await frame.waitForSelector('#csv-import-preview', { state: 'visible', timeout: 5000 });
+    await key('Escape');
+    const im = await win('pbix-import-modal');
+    if (!im.open || im.note !== 'Ce fichier n’est pas encore importé. La croix ferme sans l’importer.') problems.push(say('un fichier lu, Échap : la fenêtre devait rester et le dire', im));
+    await expectFocus('csv-import-table-name', 'un fichier lu, Échap');
+    await frame.fill('#csv-import-table-name', '');
+    await frame.click('#csv-import-create');
+    const kitShown = () => frame.evaluate(() => Array.from(document.querySelectorAll('.pp-modal')).some((el) => getComputedStyle(el).display !== 'none'));
+    for (let i = 0; i < 30 && !(await kitShown()); i += 1) await settle(100);
+    if (!(await kitShown())) problems.push('un nom de table vide devait ouvrir un message');
+    await key('Escape');
+    await settle(200);
+    if (await kitShown()) problems.push('Échap devait fermer le message');
+    const after = await win('pbix-import-modal');
+    if (!after.open || after.note) problems.push(say('Échap sur le message : la fenêtre du dessous ne devait rien recevoir', after));
+    await frame.click('#pbix-import-close');
+    if ((await win('pbix-import-modal')).open) problems.push('la croix devait fermer la fenêtre d\'import');
+    verified.push('fenêtres : ' + WINDOWS.map((w) => w.name + ' ' + w.width + ' px').join(', ') + ' (à 1 200 px : 480, 720 et 960), croix de 26 px visible en bas du contenu, Tab reste dedans, Échap et un clic à côté ferment, focus rendu ; un commentaire commencé et un fichier lu gardent la fenêtre et le disent ; Échap ferme d\'abord le message du dessus');
+
+    // --- 3. Les zones de clic ------------------------------------------------------------------------------------------------------------------
+    const zones = (where) => frame.evaluate(() => {
+      const seen = (el) => { const cs = getComputedStyle(el); return el.getClientRects().length && cs.visibility !== 'hidden' && cs.display !== 'none'; };
+      const small = [];
+      let count = 0;
+      document.querySelectorAll('button, a[href], select, summary, input:not([type=hidden]), textarea, [role=button], [role=option], [role=tab], [role=menuitem], [role=radio]').forEach((el) => {
+        if (el.matches('.gantt-row')) return; // une ligne du planning est une marque de donnée, comme une barre
+        const box = /^(checkbox|radio)$/.test(el.type) ? (el.closest('label') || document.querySelector('label[for="' + el.id + '"]') || el) : el;
+        if (!seen(box)) return;
+        const r = box.getBoundingClientRect();
+        count += 1;
+        if (r.width < 23.9 || r.height < 23.9) small.push((el.id || String(el.className).split(' ')[0] || el.tagName) + ' ' + r.width.toFixed(1) + ' × ' + r.height.toFixed(1));
+      });
+      return { count, small: Array.from(new Set(small)) };
+    }).then((z) => {
+      if (z.small.length) problems.push(where + ' : ' + z.small.length + ' zone(s) de clic sous 24 px : ' + z.small.slice(0, 6).join(', '));
+      if (z.count < 5) problems.push(where + ' : seulement ' + z.count + ' zones mesurées');
+      return z.count;
+    });
+    await frame.evaluate(() => {
+      const s = GristBI.store;
+      s.addTile({ id: 't3', type: 'table', title: 'Table', columns: ['Region', 'Montant'] });
+      s.addTile({ id: 't4', type: 'progress', title: 'Progression', dimension: 'Region', measure: 'Montant', aggFn: 'sum', target: 3000 });
+      s.addTile({ id: 't5', type: 'line', title: 'Mois', dimension: 'Region', drillDimensions: ['Produit'], measure: 'Montant', aggFn: 'sum' });
+      s.toggleFilter('Region', 'Nord', 't1'); s.setAdvancedFilter('Quantite', { type: 'range', min: 1, max: 1000 }); s.saveBookmark('bm_zones', 'Nord récent');
+    });
+    await settle(500);
+    let measured = 0;
+    for (const mode of ['read', 'edit']) { await setMode(mode); measured += await zones('rapport, ' + (mode === 'read' ? 'Lecture' : 'Édition')); }
+    for (const toggle of ['filter-toggle', 'views-toggle', 'export-toggle', 'data-pill']) {
+      if (!(await frame.evaluate((id) => { const b = document.getElementById(id); return !!b && b.getClientRects().length > 0; }, toggle))) { problems.push('le bouton « ' + toggle + ' » n\'est pas dans la barre'); continue; }
+      await frame.click('#' + toggle);
+      await settle(200);
+      measured += await zones('menu « ' + toggle + ' »');
+      if (toggle === 'filter-toggle') { await frame.click('#filter-column-list button'); await settle(200); measured += await zones('menu Filtre, réglage'); }
+      await key('Escape');
+      await frame.evaluate(() => GristBI.appbar.closePopovers());
+    }
+    for (const w of WINDOWS) { await w.open(); await settle(200); measured += await zones('fenêtre ' + w.name); await key('Escape'); }
+    await frame.evaluate(() => { window.scrollTo(0, 0); });
+    await frame.click('#add-tile-open');
+    await settle(700);
+    measured += await zones('panneau, « Choisir »');
+    for (const type of ['bar', 'table', 'kpi', 'radar']) {
+      await frame.evaluate((x) => { GristBI.openTilePanel({ step: 'configure', type: x }); document.querySelectorAll('#tile-panel details').forEach((d) => { d.open = true; }); }, type);
+      await settle(250);
+      measured += await zones('panneau, « Régler » (' + type + ')');
+    }
+    verified.push('zones de clic : ' + measured + ' mesurées sur 16 écrans, aucune sous 24 px');
+    verified.push('contraste 4,5:1 en clair et en sombre (menu, fenêtres, phrase)');
+  } catch (e) {
+    problems.push('exception du scénario : ' + String(e && e.message || e).split('\n')[0]);
+  } finally {
+    await context.close();
+  }
+  return { problems, verified };
+}
+
 (async () => {
   const server = await startServer();
   const origin = 'http://127.0.0.1:' + server.address().port;
@@ -6462,6 +6754,12 @@ async function barMarginScenario(browser, origin, { mode }) {
     if (process.env.TEST_BROWSER_ONLY === 'mode') {
       report('un seul mode de couleur (page directe)', await modeScenario(browser, origin, { framed: false }), { violations: 'aucune erreur de console' });
       report('un seul mode de couleur (cadre isolé)', await modeScenario(browser, origin, { framed: true }), { violations: 'aucune erreur de console' });
+      await browser.close(); server.close(); process.exit(failed ? 1 : 0);
+    }
+    // `TEST_BROWSER_ONLY=audit2` : seulement le lot 2 de l'audit de l'interface (en-tête et menu d'une tuile, fenêtres, zones de clic). Jamais pour fusionner.
+    if (process.env.TEST_BROWSER_ONLY === 'audit2') {
+      report('audit de l\'interface, lot 2 (page directe, 700 × 400)', await auditLot2Scenario(browser, origin, { framed: false }), { violations: 'aucune erreur de console' });
+      report('audit de l\'interface, lot 2 (cadre isolé, 700 × 400)', await auditLot2Scenario(browser, origin, { framed: true }), { violations: 'aucune erreur de console' });
       await browser.close(); server.close(); process.exit(failed ? 1 : 0);
     }
     // `TEST_BROWSER_ONLY=audit1` : seulement le lot 1 de l'audit de l'interface (barre, vue et filtres, onglet vide, types d'abord). Jamais pour fusionner.
@@ -6574,6 +6872,8 @@ async function barMarginScenario(browser, origin, { mode }) {
     report('marge près de la barre flottante de GFS (faux GFS, 700 × 400 puis 1280 × 900) : quatre bords, vrai clic, Édition, zone qui change, retour à l\'origine, zone du contexte', await barMarginScenario(browser, origin, { mode: 'hosted' }), { violations: 'aucune erreur de console' });
     report('marge près de la barre flottante de GFS (page directe) : aucune marge', await barMarginScenario(browser, origin, { mode: 'direct' }), { violations: 'aucune erreur de console' });
     report('marge près de la barre flottante de GFS (cadre isolé sans GFS) : aucune marge', await barMarginScenario(browser, origin, { mode: 'framed' }), { violations: 'aucune erreur de console' });
+    report('audit de l\'interface, lot 2 (page directe, 700 × 400) : vrai clavier, en-tête et menu d\'une tuile, fenêtres, zones de clic', await auditLot2Scenario(browser, origin, { framed: false }), { violations: 'aucune erreur de console' });
+    report('audit de l\'interface, lot 2 (cadre isolé, 700 × 400)', await auditLot2Scenario(browser, origin, { framed: true }), { violations: 'aucune erreur de console' });
     // Réglages > Thème et couleurs (lot 3 de « Aligner l'habillage sur GFS », 03/12/2026) : vrais clics, matrice des priorités face aux thèmes de Grist, contrastes, verrous.
     report('thème et couleurs (page directe) : vrais clics, rechargement, matrice des priorités, contrastes, verrou par un style', await appearanceScenario(browser, origin, { framed: false }), { violations: 'aucune erreur de console' });
     report('thème et couleurs (cadre isolé) : stockage fermé dit, mêmes jetons et contrastes', await appearanceScenario(browser, origin, { framed: true }), { violations: 'aucune erreur de console' });

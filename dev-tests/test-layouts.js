@@ -464,7 +464,7 @@ const mk = (types) => types.map((type, i) => ({ id: `${type}${i}`, type }));
     const common = (px) => inContainer(px).filter((r) => r.selector.includes('#tiles:is(')).map(norm);
     const a = common(640);
     const b = common(900);
-    assert.ok(a.length >= 15, `${a.length} règles communes`);
+    assert.ok(a.length >= 13, `${a.length} règles communes`);
     assert.deepStrictEqual(a, b, 'les règles communes du bloc 640 et du bloc 900 sont identiques');
     // Les sélecteurs bruts sont bien ceux attendus (sinon la normalisation ci-dessus ne prouverait rien).
     assert.ok(inContainer(640).filter((r) => r.selector.includes('#tiles:is(')).every((r) => r.selector.includes('#tiles:is([data-layout="report"])')));
@@ -482,9 +482,13 @@ const mk = (types) => types.map((type, i) => ({ id: `${type}${i}`, type }));
   const board = rules.find((r) => r.selector === '#tiles[data-layout="board"]');
   assert.ok(board.decls['border-radius'] && board.decls.overflow === 'hidden', 'la Planche est UNE surface arrondie, rognée');
   assert.strictEqual(board.decls.gap, '0');
-  // Les boutons d'une tuile : par-dessus le titre en lecture à la souris seulement ; en flux en Édition et au toucher.
-  assert.ok(rules.some((r) => r.ctx.some((c) => c === '@media (hover: hover)') && r.selector.includes('.tile-actions') && r.decls.position === 'absolute'), 'boutons par-dessus le titre au survol');
-  assert.ok(rules.filter((r) => r.selector.includes('.tile-actions') && r.decls.position === 'absolute').every((r) => r.selector.startsWith('body:not([data-mode="edit"])') && r.ctx.includes('@media (hover: hover)')), 'jamais par-dessus en Édition ni sans survol');
+  // Les boutons d'une tuile : par-dessus le titre en lecture à la souris seulement ; en flux en Édition et au toucher. Une seule règle pour toutes les dispositions,
+  // grille comprise (audit de l'interface du 23/12/2026) : elle vit dans css/style.css, jamais recopiée dans css/layouts.css.
+  const over = (list) => list.filter((r) => r.selector.includes('.tile-actions') && r.decls.position === 'absolute');
+  assert.strictEqual(over(rules).length, 0, 'aucune copie de la règle dans css/layouts.css');
+  const overlay = over(parseCssRules(read('css', 'style.css')));
+  assert.strictEqual(overlay.length, 1, 'boutons par-dessus le titre au survol : une règle');
+  assert.ok(overlay[0].selector.startsWith('body:not([data-mode="edit"])') && overlay[0].ctx.includes('@media (hover: hover)'), 'jamais par-dessus en Édition ni sans survol');
   // Contrastes AA des textes de la Planche : titre de chiffre (muted) sur le fond teinté, dans les deux thèmes de css/style.css.
   {
     const base = parseCssRules(read('css', 'style.css'));

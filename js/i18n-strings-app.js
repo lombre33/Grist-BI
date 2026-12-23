@@ -146,6 +146,11 @@
     // bandeau #lang-toggle depuis le 29/09/2026 — placement de référence Publipostage+) ---
     'settings.button': { fr: 'Réglages', en: 'Settings' },
     'settings.close': { fr: 'Fermer', en: 'Close' },
+    // Échap ou un clic à côté d'une fenêtre qui a quelque chose à perdre (js/app-windows.js) : elle reste ouverte et le dit.
+    'windows.keep.comment': { fr: 'Ce commentaire n’est pas encore ajouté. La croix ferme sans le garder.', en: 'This comment is not added yet. The cross closes without keeping it.' },
+    'windows.keep.keywords': { fr: 'Le travail est en cours. La croix l’arrête et ferme.', en: 'The work is in progress. The cross stops it and closes.' },
+    'windows.keep.import': { fr: 'Ce fichier n’est pas encore importé. La croix ferme sans l’importer.', en: 'This file is not imported yet. The cross closes without importing it.' },
+    'windows.keep.importing': { fr: 'La table est en cours de création. La croix ferme la fenêtre, la création continue.', en: 'The table is being created. The cross closes the window, the creation goes on.' },
     'settings.language.title': { fr: 'Langue', en: 'Language' },
     'settings.language.fr': { fr: 'Français', en: 'French' },
     'settings.language.en': { fr: 'Anglais', en: 'English' },

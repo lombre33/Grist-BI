@@ -10,7 +10,9 @@
  *
  * Un seul panneau ouvert à la fois. Il se ferme : à Échap (le focus revient sur son bouton), à un
  * clic ailleurs, quand le focus sort (Tab), quand on en ouvre un autre. Placé en `position: fixed`
- * sous son bouton, rabattu dans le cadre du widget (le panneau de Grist peut ne faire que 700 × 400).
+ * sous son bouton (au-dessus s'il n'a pas la place dessous), rabattu dans le cadre du widget (le panneau
+ * de Grist peut ne faire que 700 × 400). Un bouton créé après le chargement (le « ⋯ » de chaque tuile, qui
+ * partagent UN panneau) se branche par `GristBI.appbar.bind(bouton)`.
  *
  * UMD comme js/data.js : les fonctions pures (`placePopover`, `tabKeyTarget`, `menuKeyTarget`, `fitTabsLevel`) se
  * testent sous Node (dev-tests/test-data.js) ; le câblage DOM n'a lieu que dans un navigateur.
@@ -27,11 +29,12 @@
 
   // --- Fonctions pures ---
 
-  // Position d'un panneau sous son bouton. `anchor` : { left, right, bottom } du bouton ;
-  // `size` : { width } du panneau ; `viewport` : { width, height } du cadre. Le bord gauche du panneau
+  // Position d'un panneau sous son bouton. `anchor` : { left, right, bottom, top? } du bouton ;
+  // `size` : { width, height? } du panneau ; `viewport` : { width, height } du cadre. Le bord gauche du panneau
   // s'aligne sur celui du bouton ; s'il déborde à droite, c'est son bord droit qui s'aligne sur le
   // bouton ; dans tous les cas il reste à `margin` px des bords. La hauteur maximale ne descend jamais
-  // sous 120 px (le panneau défile alors, plutôt que d'être rogné).
+  // sous 120 px (le panneau défile alors, plutôt que d'être rogné). Avec `anchor.top` et `size.height`, un panneau
+  // qui ne tient pas sous son bouton s'ouvre AU-DESSUS quand il y a plus de place (le menu d'une tuile du bas de l'écran).
   function placePopover(anchor, size, viewport, gap, margin) {
     const g = gap == null ? 6 : gap;
     const m = margin == null ? 8 : margin;
@@ -39,8 +42,15 @@
     if (left + size.width > viewport.width - m) left = anchor.right - size.width;
     left = Math.max(m, Math.min(left, viewport.width - size.width - m));
     const top = anchor.bottom + g;
-    const maxHeight = Math.max(120, viewport.height - top - m);
-    return { left, top, maxHeight };
+    const below = viewport.height - top - m;
+    if (anchor.top != null && size.height != null) {
+      const above = anchor.top - g - m;
+      if (size.height > below && above > below) {
+        const maxHeight = Math.max(120, above);
+        return { left, top: Math.max(m, anchor.top - g - Math.min(size.height, maxHeight)), maxHeight };
+      }
+    }
+    return { left, top, maxHeight: Math.max(120, below) };
   }
 
   // Onglet visé par une touche de flèche (bascule circulaire), ou `null` si la touche n'est pas gérée.
@@ -109,8 +119,9 @@
     const r = toggle.getBoundingClientRect();
     const win = doc.defaultView;
     const spot = placePopover(
-      { left: r.left, right: r.right, bottom: r.bottom },
-      { width: panel.offsetWidth },
+      { left: r.left, right: r.right, top: r.top, bottom: r.bottom },
+      // La hauteur du CONTENU (plus le trait) : `offsetHeight` serait déjà bornée par la hauteur maximale posée la fois d'avant.
+      { width: panel.offsetWidth, height: panel.scrollHeight + panel.offsetHeight - panel.clientHeight },
       { width: win.innerWidth, height: win.innerHeight }
     );
     panel.style.left = spot.left + 'px';
@@ -118,8 +129,17 @@
     panel.style.maxHeight = spot.maxHeight + 'px';
   }
 
-  // Rappels appelés à l'ouverture d'un panneau (après `hidden = false`, AVANT que le focus soit donné) :
-  // le menu Filtre y remet son 1er écran, pour que le champ `data-autofocus` soit déjà visible.
+  // Un panneau `position: fixed` ne suit pas la page : le menu d'une tuile reste collé à son bouton quand la page défile, et se
+  // ferme quand ce bouton sort de l'écran. (La barre est collante : ses menus ne bougent pas.) Le défilement DU panneau ne compte pas.
+  function onDocumentScroll(e) {
+    if (!openState || (e.target && e.target.nodeType === 1 && openState.panel.contains(e.target))) return;
+    const r = openState.toggle.getBoundingClientRect();
+    if (r.bottom <= 0 || r.top >= doc.defaultView.innerHeight) closePopovers(false);
+    else place();
+  }
+
+  // Rappels appelés à l'ouverture d'un panneau (après `hidden = false`, AVANT que le focus soit donné), avec le bouton qui l'ouvre :
+  // le menu Filtre y remet son 1er écran, pour que le champ `data-autofocus` soit déjà visible ; le menu d'une tuile y lit de quelle tuile il s'agit.
   const openHooks = {};
   function onOpen(panelId, fn) { openHooks[panelId] = fn; }
 
@@ -132,6 +152,9 @@
     if (returnFocus) toggle.focus();
   }
 
+  // Éléments d'un menu qu'on peut atteindre au clavier : une entrée grisée par `aria-disabled` en fait partie (on y lit sa raison), une entrée masquée non.
+  const menuItems = (panel) => Array.from(panel.querySelectorAll('[role="menuitem"]:not([disabled]):not([hidden])'));
+
   function openPopover(toggle) {
     const panel = doc.getElementById(toggle.dataset.popover);
     if (!panel) return;
@@ -139,14 +162,16 @@
     panel.hidden = false;
     toggle.setAttribute('aria-expanded', 'true');
     openState = { toggle, panel };
-    if (openHooks[panel.id]) openHooks[panel.id]();
+    if (openHooks[panel.id]) openHooks[panel.id](toggle);
     place();
     // Le focus va : à l'élément marqué `data-autofocus` (le champ qu'on veut remplir tout de suite),
-    // sinon au 1er élément d'un menu (role="menu"), sinon au panneau lui-même — jamais d'office dans
+    // sinon au 1er élément UTILISABLE d'un menu (role="menu"), sinon au panneau lui-même — jamais d'office dans
     // un champ à liste déroulante (un combobox ouvre sa liste au focus : le panneau « Données »
     // s'ouvrirait avec la liste des tables déjà dépliée par-dessus).
+    const items = panel.getAttribute('role') === 'menu' ? menuItems(panel) : [];
     const target = panel.querySelector('[data-autofocus]')
-      || (panel.getAttribute('role') === 'menu' ? panel.querySelector('[role="menuitem"]:not([disabled])') : null)
+      || items.find((item) => item.getAttribute('aria-disabled') !== 'true')
+      || items[0]
       || panel;
     target.focus();
   }
@@ -177,7 +202,7 @@
       return;
     }
     if (openState.panel.getAttribute('role') === 'menu') {
-      const items = Array.from(openState.panel.querySelectorAll('[role="menuitem"]:not([disabled])'));
+      const items = menuItems(openState.panel);
       const target = menuKeyTarget(e.key, items.indexOf(doc.activeElement), items.length);
       if (target != null) { e.preventDefault(); items[target].focus(); }
     }
@@ -193,21 +218,33 @@
     if (e.target.closest && e.target.closest('[data-close-popover]')) closePopovers(false);
   }
 
+  // Branche un bouton `data-popover` (ceux d'index.html au chargement, ceux des tuiles à leur création). Le panneau n'est branché qu'une fois.
+  const wiredPanels = new Set();
+  function bind(toggle) {
+    toggle.addEventListener('click', onToggleClick);
+    const panel = doc.getElementById(toggle.dataset.popover);
+    if (!panel || wiredPanels.has(panel)) return;
+    wiredPanels.add(panel);
+    panel.tabIndex = -1;
+    panel.addEventListener('click', onPanelClick);
+  }
+
   function init() {
     if (!doc) return;
-    doc.querySelectorAll('[data-popover]').forEach((toggle) => {
-      toggle.addEventListener('click', onToggleClick);
-      const panel = doc.getElementById(toggle.dataset.popover);
-      if (panel) { panel.tabIndex = -1; panel.addEventListener('click', onPanelClick); }
-    });
+    doc.querySelectorAll('[data-popover]').forEach(bind);
     doc.addEventListener('pointerdown', onDocumentPointerDown, true);
     // En phase de CAPTURE : ce test lit l'état AVANT que le combobox ait fermé sa liste (voir plus haut).
     doc.addEventListener('keydown', onDocumentKeyDown, true);
     doc.addEventListener('focusin', onDocumentFocusIn);
+    doc.addEventListener('scroll', onDocumentScroll, true);
     doc.defaultView.addEventListener('resize', place);
   }
 
   if (doc) init();
 
-  return { placePopover, tabKeyTarget, menuKeyTarget, fitTabsLevel, init, onOpen, closePopovers: () => closePopovers(false), isOpen: () => !!openState };
+  return {
+    placePopover, tabKeyTarget, menuKeyTarget, fitTabsLevel, init, bind, onOpen,
+    closePopovers: () => closePopovers(false),
+    isOpen: (panelId) => !!openState && (panelId === undefined || openState.panel.id === panelId)
+  };
 });

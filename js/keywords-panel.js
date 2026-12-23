@@ -187,7 +187,7 @@
     el.log.innerHTML = '';
     el.progress.hidden = true;
     el.error.hidden = true;
-    el.modal.hidden = false;
+    GristBI.appWindows.open(el.modal);
     GristBI.i18n.applyTranslations && GristBI.i18n.applyTranslations();
     const ok = await loadState().catch((e) => { console.warn('[GristBI] mots-clés : table illisible', e); return false; });
     el.noTable.hidden = ok;
@@ -205,10 +205,7 @@
     el.start.focus({ preventScroll: true });
   }
 
-  function close() {
-    if (job) job.controller.abort(); // le lot déjà prêt est écrit, le reste attend la prochaine fois
-    el.modal.hidden = true;
-  }
+  const close = () => { if (el) GristBI.appWindows.close(el.modal); };
 
   // ---------------------------------------------------------------------------------------------
   // Travail
@@ -358,7 +355,11 @@
     hooks = h;
     if (!collectElements()) return;
     el.openBtn.addEventListener('click', open);
-    el.closeBtn.addEventListener('click', close);
+    GristBI.appWindows.register(el.modal, {
+      closeButton: el.closeBtn,
+      keep: () => (job ? { key: 'windows.keep.keywords', field: el.stop } : null),
+      onClose: () => { if (job) job.controller.abort(); } // le lot déjà prêt est écrit, le reste attend la prochaine fois
+    });
     el.start.addEventListener('click', start);
     el.stop.addEventListener('click', () => { if (job) job.controller.abort(); });
     el.pdfAdd.addEventListener('click', onAddExtension);

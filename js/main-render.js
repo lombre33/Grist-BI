@@ -15,7 +15,7 @@
     echartsWarning, emptyState, emptyStateReadHintEl, emptyStateStatusEl, exportExcelBtn,
     exportPdfBtn, exportPptxBtn, exportToggleBtn, filterBadgesEl, filterCountEl, filterToggleBtn, flashTile,
     focusGridEl, focusLabelEl, focusResetBtn, focusZoneEl, genTileId, icon, modeToggleBtn, modeToggleLabelEl,
-    openCommentsModal, openDetailModal, pageTabsEl, renderCommentsModal, renderDetailModal, renderTimeEl,
+    openCommentsModal, openDetailModal, pageTabsEl, refreshTileMenu, renderCommentsModal, renderDetailModal, renderTimeEl,
     retryConnectBtn, importFileConnectBtn, rowCountEl, saveBookmarkBtn, showError, showNotice, startEditTile, store, tilesContainer,
     updateBookmarkBtn, viewChipEl, viewChipLeaveBtn, viewChipModifiedEl, viewChipNameEl,
     viewsActiveDotEl, viewsActiveNameEl, viewsEmptyEl, viewsListEl, viewsToggleBtn, welcomeAddBtn, welcomeEl, welcomeHelpEl,
@@ -309,14 +309,8 @@
           tableEl.setAttribute('aria-label', label);
         }
       }
-      const moveLeftBtn = el.querySelector('.tile-move-left');
-      const moveRightBtn = el.querySelector('.tile-move-right');
-      // Dans un agencement, une tuile ne dépasse que celles de son groupe (js/layouts.js:moveTarget) : sinon rien ne changerait à l'écran.
-      if (moveLeftBtn) moveLeftBtn.disabled = GristBI.layouts.moveTarget(layoutId, state.tiles, tile.id, -1) === null;
-      if (moveRightBtn) moveRightBtn.disabled = GristBI.layouts.moveTarget(layoutId, state.tiles, tile.id, 1) === null;
-      // Badge de compte sur le bouton "Commentaires" : recalculé à chaque rendu (comme
-      // moveLeftBtn/moveRightBtn ci-dessus), jamais seulement à la création de la tuile — un
-      // commentaire peut être ajouté alors que la tuile est déjà affichée depuis longtemps.
+      // Badge de compte sur le bouton "Commentaires" : recalculé à chaque rendu, jamais seulement à la création
+      // de la tuile — un commentaire peut être ajouté alors que la tuile est déjà affichée depuis longtemps.
       const commentsCountEl = el.querySelector('.tile-comments-count');
       if (commentsCountEl) {
         const n = GristBI.data.commentsForTile(state.comments, tile.id).length;
@@ -384,6 +378,7 @@
     // Même principe pour la modale de détail : un filtre posé/levé pendant qu'elle est ouverte doit
     // se refléter dans les lignes affichées, pas seulement au prochain clic sur le bouton Détail.
     renderDetailModal();
+    refreshTileMenu(); // un menu « ⋯ » resté ouvert dit l'état d'aujourd'hui, ou se ferme si sa tuile a disparu
   }
 
   // Une page ne se supprime jamais toute seule (state.js:removePage refuse de vider la dernière),
@@ -645,13 +640,11 @@
     // reconstruction (voir le commentaire en tête de render()).
     const header = `<div class="tile-header"><span class="tile-title" title="${escapeHtml(GristBI.i18n.tileTitle(tile))}">${escapeHtml(GristBI.i18n.tileTitle(tile))}</span><span class="tile-source-table" hidden></span>
         ${preview ? '' : `<span class="tile-actions">
-          <button class="tile-move-left edit-only" type="button" data-i18n-aria="tile.moveLeft" data-i18n-title="tile.moveLeft" aria-label="${escapeHtml(t('tile.moveLeft'))}" title="${escapeHtml(t('tile.moveLeft'))}">${icon('chevronLeft')}</button>
-          <button class="tile-move-right edit-only" type="button" data-i18n-aria="tile.moveRight" data-i18n-title="tile.moveRight" aria-label="${escapeHtml(t('tile.moveRight'))}" title="${escapeHtml(t('tile.moveRight'))}">${icon('chevronRight')}</button>
           <button class="tile-edit edit-only" type="button" data-i18n-aria="tile.edit.aria" data-i18n-title="tile.edit.title" aria-label="${escapeHtml(t('tile.edit.aria'))}" title="${escapeHtml(t('tile.edit.title'))}">${icon('edit')}</button>
           <button class="tile-zoom" type="button" aria-pressed="false" aria-label="${escapeHtml(t('tile.zoom.aria'))}" title="${escapeHtml(t('tile.zoom.title'))}">${icon('expand')}${icon('collapse')}</button>
           <button class="tile-comments" type="button" data-i18n-aria="tile.comments.aria" data-i18n-title="tile.comments.title" aria-label="${escapeHtml(t('tile.comments.aria'))}" title="${escapeHtml(t('tile.comments.title'))}">${icon('comment')}<span class="tile-comments-count" hidden></span></button>
-          <button class="tile-detail" type="button" data-i18n-aria="tile.detail.aria" data-i18n-title="tile.detail.title" aria-label="${escapeHtml(t('tile.detail.aria'))}" title="${escapeHtml(t('tile.detail.title'))}">${icon('search')}</button>
-          <button class="tile-remove edit-only" type="button" data-i18n-aria="tile.remove.aria" data-i18n-title="tile.remove.title" aria-label="${escapeHtml(t('tile.remove.aria'))}" title="${escapeHtml(t('tile.remove.title'))}">${icon('close')}</button>
+          <button class="tile-detail read-only" type="button" data-i18n-aria="tile.detail.aria" data-i18n-title="tile.detail.title" aria-label="${escapeHtml(t('tile.detail.aria'))}" title="${escapeHtml(t('tile.detail.title'))}">${icon('search')}</button>
+          <button class="tile-more edit-only" type="button" data-popover="tile-menu" aria-haspopup="menu" aria-controls="tile-menu" aria-expanded="false" data-i18n-aria="tile.more" data-i18n-title="tile.more" aria-label="${escapeHtml(t('tile.more'))}" title="${escapeHtml(t('tile.more'))}">${icon('more')}</button>
         </span>`}</div>`;
     GristBI.safeHtml.setHtml(el, tile.type === 'text'
       ? `${header}
@@ -673,10 +666,6 @@
          <div class="tile-breadcrumb" data-tile-id="${escapeHtml(tile.id)}" hidden></div>
          <div class="tile-chart" data-tile-id="${escapeHtml(tile.id)}"></div>`);
     if (preview) return el;
-    el.querySelector('.tile-remove').addEventListener('click', () => {
-      if (tile.id === S.editingTileId) closeTilePanel(false); // formulaire en cours d'édition sur une tuile qui disparaît
-      store.removeTile(tile.id);
-    });
     // Toujours la tuile VIVE du store, jamais l'objet capturé à la création de cet élément (mis en
     // cache et jamais reconstruit, voir render()) : après une modification, ce dernier serait périmé
     // (le formulaire d'édition rechargerait les anciennes valeurs).
@@ -687,14 +676,8 @@
     el.querySelector('.tile-zoom').addEventListener('click', () => { store.toggleZoom(tile.id); flashTile(tile.id); });
     el.querySelector('.tile-comments').addEventListener('click', () => openCommentsModal(liveTile()));
     el.querySelector('.tile-detail').addEventListener('click', () => openDetailModal(liveTile()));
-    // L'état est relu au clic (piège n°18), jamais figé à la création de la tuile : la page change d'agencement sans que la tuile soit recréée.
-    const moveBy = (direction) => {
-      const live = store.getState();
-      const target = GristBI.layouts.moveTarget(live.pageLayout, live.tiles, tile.id, direction);
-      if (target !== null) store.moveTile(tile.id, direction, target);
-    };
-    el.querySelector('.tile-move-left').addEventListener('click', () => moveBy(-1));
-    el.querySelector('.tile-move-right').addEventListener('click', () => moveBy(1));
+    // Déplacer, voir les données (en Édition) et supprimer : le menu « ⋯ », UN panneau pour toutes les tuiles (js/main-tile-menu.js).
+    GristBI.appbar.bind(el.querySelector('.tile-more'));
     return el;
   }
   // Pour js/export.js : la carte d'une tuile (sans ses boutons) reconstruite hors écran, pour photographier TOUTES les pages de l'export Excel.

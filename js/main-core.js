@@ -142,8 +142,7 @@
   const ICON_PATHS = {
     close: '<path d="M4 4l8 8M12 4l-8 8"/>',
     edit: '<path d="M12.9 2.1a2 2 0 0 1 2.8 2.8L5.6 15 2 16l1-3.6L12.9 2.1Z"/><path d="M10.6 4.4l2.8 2.8"/>',
-    chevronLeft: '<path d="M10 3l-5 5 5 5"/>',
-    chevronRight: '<path d="M6 3l5 5-5 5"/>',
+    more: '<circle cx="3.4" cy="8" r=".7"/><circle cx="8" cy="8" r=".7"/><circle cx="12.6" cy="8" r=".7"/>',
     warning: '<path d="M8 2.2l6.5 11.6H1.5L8 2.2Z"/><path d="M8 6.6v3.2"/><path d="M8 11.9v.01"/>',
     settings: '<circle cx="8" cy="8" r="2.3"/><path d="M8 2v1.6M8 12.4V14M14 8h-1.6M3.6 8H2M12.24 3.76l-1.13 1.13M4.89 11.11l-1.13 1.13M12.24 12.24l-1.13-1.13M4.89 4.89L3.76 3.76"/>',
     comment: '<path d="M2.5 3.5h11a1 1 0 0 1 1 1V10a1 1 0 0 1-1 1H6.5l-2.8 2.5V11H2.5a1 1 0 0 1-1-1V4.5a1 1 0 0 1 1-1Z"/>',

@@ -482,7 +482,7 @@
 
   function openSettingsAtOpening() {
     if (!settingsModal) return;
-    settingsModal.hidden = false;
+    GristBI.appWindows.open(settingsModal);
     if (openingSectionEl && !openingSectionEl.hidden && typeof openingSectionEl.scrollIntoView === 'function') openingSectionEl.scrollIntoView({ block: 'nearest' });
   }
 
