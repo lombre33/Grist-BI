@@ -216,10 +216,10 @@ function verifyWelcome(S) {
   const suggestions = block(S.html, '<div id="welcome-suggestions"', '<div id="empty-state"');
   ok(suggestions.indexOf('welcome.subtitle') === -1 && suggestions.indexOf('welcome-sub') === -1, 'les suggestions viennent tout de suite sous leur titre, sans phrase d\'explication');
   const empty = block(S.html, '<div id="empty-state"', '<button id="welcome-add"');
-  ok(/<div id="empty-state-readhint" class="empty-state-read read-only">/.test(empty), 'l\'écran vide est celui de la Lecture seulement');
-  ok(/<h2 class="empty-state-title" data-i18n="emptyState\.read\.title">/.test(empty) && /<p class="empty-state-text" data-i18n="emptyState\.read\.text">/.test(empty), 'un titre et une phrase');
-  ok(/<button id="empty-state-add" type="button" class="btn-primary" data-i18n="tilePanel\.welcomeAdd">/.test(empty), 'et un bouton qui fait le geste');
-  ok(/class="icon empty-state-icon"[^>]*aria-hidden="true"/.test(empty), 'l\'icône est un décor');
+  ok(/<div id="empty-state-readhint" class="gf-empty empty-state-read read-only">/.test(empty), 'l\'écran vide est celui du kit (`.gf-empty`), et celui de la Lecture seulement');
+  ok(/<h2 class="gf-empty-title" data-i18n="emptyState\.read\.title">/.test(empty) && /<p class="gf-empty-text" data-i18n="emptyState\.read\.text">/.test(empty), 'un titre et une phrase, ceux du kit');
+  ok(/<button id="empty-state-add" type="button" class="gf-btn gf-btn-primary" data-i18n="tilePanel\.welcomeAdd">/.test(empty), 'et un bouton qui fait le geste');
+  ok(/<span class="gf-empty-icon"><svg class="icon"[^>]*aria-hidden="true"/.test(empty), 'l\'icône est un décor, dans le cadre d\'icône du kit');
   ok(empty.indexOf('empty-state-hint') === -1, 'le long texte d\'explication n\'est plus dans le cadre');
   const help = S.html.match(/<details id="welcome-help" class="([^"]*)"( hidden)?>([\s\S]*?)<\/details>/);
   ok(help, '« Comment ça marche ? » est un bloc dépliable');
@@ -249,8 +249,9 @@ function verifyWelcome(S) {
 
   const rules = parseCssRules(S.css);
   eq(declOf(rules, 'body[data-mode="edit"] .empty-state.is-connected', 'display'), ['none'], 'en Édition, table connectée, le cadre n\'a plus rien à dire : il disparaît');
-  eq(declOf(rules, '.empty-state-read', 'display'), ['flex'], 'l\'écran vide est une colonne…');
+  eq(declOf(parseCssRules(read('kit', 'css', 'composants.css')), '.gf-empty', 'display'), ['flex'], 'l\'écran vide est une colonne : celle du kit…');
   eq(declOf(rules, '.empty-state-read[hidden]', 'display'), ['none'], '… donc `hidden` doit être redit (une règle d\'auteur `display` bat l\'attribut)');
+  for (const own of ['.empty-state-read', '.empty-state-icon', '.empty-state-title', '.empty-state-text']) ok(rulesFor(rules, own).length === 0 || own === '.empty-state-read' && declOf(rules, own, 'display').length === 0, `plus de style propre pour ${own} (c\'est celui du kit)`);
   ok(rules.some((r) => /^\.welcome:has\(#welcome-suggestions:not\(\[hidden\]\) > #welcome-suggestions-body:not\(\[hidden\]\)\) > #welcome-add$/.test(r.selector) && r.decls.display === 'none'), 'quand des suggestions sont proposées, le gros bouton « Ajouter » ne fait pas doublon avec celui de la barre');
   ok(declOf(rules, '.welcome-cards', 'grid-template-columns').some((v) => /minmax\(190px, 1fr\)/.test(v)), 'trois cartes de suggestion par rangée à 700 px (190 px au moins chacune)');
   ok(rulesFor(rules, '.welcome-sub').length === 0, 'plus de style pour la phrase retirée');
@@ -480,10 +481,10 @@ const MUTANTS = [
   ['l\'explication se montre en Lecture', 'html', '<details id="welcome-help" class="welcome-help edit-only" hidden>', swap('<details id="welcome-help" class="welcome-help edit-only" hidden>', '<details id="welcome-help" class="welcome-help" hidden>')],
   ['l\'explication se montre avant la connexion', 'html', '<details id="welcome-help" class="welcome-help edit-only" hidden>', swap('<details id="welcome-help" class="welcome-help edit-only" hidden>', '<details id="welcome-help" class="welcome-help edit-only">')],
   ['l\'explication est dépliée d\'office', 'html', '<details id="welcome-help" class="welcome-help edit-only" hidden>', swap('<details id="welcome-help" class="welcome-help edit-only" hidden>', '<details id="welcome-help" class="welcome-help edit-only" hidden open>')],
-  ['le long texte revient dans le cadre', 'html', '<div id="empty-state-readhint" class="empty-state-read read-only">', swap('<div id="empty-state-readhint" class="empty-state-read read-only">', '<p id="empty-state-hint-old" class="empty-state-hint">…</p><div id="empty-state-readhint" class="empty-state-read read-only">')],
-  ['l\'écran vide de la Lecture se montre en Édition', 'html', 'class="empty-state-read read-only"', swap('class="empty-state-read read-only"', 'class="empty-state-read"')],
-  ['l\'écran vide n\'a pas de bouton', 'html', '<button id="empty-state-add" type="button" class="btn-primary" data-i18n="tilePanel.welcomeAdd">', swap('<button id="empty-state-add" type="button" class="btn-primary" data-i18n="tilePanel.welcomeAdd">', '<button id="empty-state-add" type="button" class="btn-primary" data-i18n="tilePanel.welcomeAdd" hidden disabled>')],
-  ['la phrase d\'explication reste au-dessus des suggestions', 'html', '<h2 class="welcome-title" data-i18n="welcome.title">', swap('<h2 class="welcome-title" data-i18n="welcome.title">', '<p class="welcome-sub" data-i18n="welcome.subtitle"></p><h2 class="welcome-title" data-i18n="welcome.title">')],
+  ['le long texte revient dans le cadre', 'html', '<div id="empty-state-readhint" class="gf-empty empty-state-read read-only">', swap('<div id="empty-state-readhint" class="gf-empty empty-state-read read-only">', '<p id="empty-state-hint-old" class="empty-state-hint">…</p><div id="empty-state-readhint" class="gf-empty empty-state-read read-only">')],
+  ['l\'écran vide de la Lecture se montre en Édition', 'html', 'class="gf-empty empty-state-read read-only"', swap('class="gf-empty empty-state-read read-only"', 'class="gf-empty empty-state-read"')],
+  ['l\'écran vide n\'a pas de bouton', 'html', '<button id="empty-state-add" type="button" class="gf-btn gf-btn-primary" data-i18n="tilePanel.welcomeAdd">', swap('<button id="empty-state-add" type="button" class="gf-btn gf-btn-primary" data-i18n="tilePanel.welcomeAdd">', '<button id="empty-state-add" type="button" class="btn-primary" data-i18n="tilePanel.welcomeAdd" hidden disabled>')],
+  ['la phrase d\'explication reste au-dessus des suggestions', 'html', '<h2 class="welcome-title gf-section-title" data-i18n="welcome.title">', swap('<h2 class="welcome-title gf-section-title" data-i18n="welcome.title">', '<p class="welcome-sub" data-i18n="welcome.subtitle"></p><h2 class="welcome-title gf-section-title" data-i18n="welcome.title">')],
   ['l\'explication toujours visible', 'render', 'welcomeHelpEl.hidden = !connected;', swap('welcomeHelpEl.hidden = !connected;', 'welcomeHelpEl.hidden = false;')],
   ['le cadre ne sait pas que la table est connectée', 'render', 'emptyState.classList.toggle(\'is-connected\', connected);', cut('emptyState.classList.toggle(\'is-connected\', connected);')],
   ['l\'écran vide de la Lecture jamais montré', 'render', 'emptyStateReadHintEl.hidden = !connected;', swap('emptyStateReadHintEl.hidden = !connected;', 'emptyStateReadHintEl.hidden = true;')],

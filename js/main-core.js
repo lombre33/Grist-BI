@@ -125,6 +125,7 @@
   // Export PPTX (consigne GFS 041, js/pptx-export.js) : la copie figée de PptxGenJS que GFS donne quand la personne l'a choisie (`GfsLink.native('pptxgenjs')`), mon CDN sinon.
   GristBI.exportPptx.attach(S.gfsLinkReady);
   GristBI.gfsGestures.attach(S.gfsLinkReady); // boutons « Ouvrir Apps et extensions » et « Recharger » (js/gfs-gestures.js, consigne GFS 042)
+  GristBI.barMargin.attach(S.gfsLinkReady); // la marge près de la barre flottante de GFS : `GfsLink.bar()`/`onBar`, aux quatre bords (js/bar-margin.js, consigne GFS 046)
 
   GristBI.extensions.onChange(() => {
     if (typeof render === 'function' && store) render(store.getState());
@@ -198,6 +199,8 @@
 
 
   const emptyStateStatusEl = document.getElementById('empty-state-status');
+
+  const emptyStateTitleEl = document.getElementById('empty-state-title');
 
   const retryConnectBtn = document.getElementById('retry-connect');
   const importFileConnectBtn = document.getElementById('import-file-connect');
@@ -759,7 +762,7 @@
     detailCloseBtn, detailModal, detailModalEmptyEl, detailModalTableWrapEl, detailModalTitleEl,
     detailModalTruncatedEl, dimensionField, dimensionLabel, dimensionSelect, donutCheckbox, donutField,
     drillCrossFilterCheckbox, drillCrossFilterField, drillField, drillLabel, drillLevelsContainer, echartsWarning,
-    emptyState, emptyStateAddBtn, emptyStateReadHintEl, emptyStateStatusEl, endColumnField, endColumnSelect,
+    emptyState, emptyStateAddBtn, emptyStateReadHintEl, emptyStateStatusEl, emptyStateTitleEl, endColumnField, endColumnSelect,
     exportExcelBtn, exportPdfBtn, exportPptxBtn, exportToggleBtn, filterBackBtn, filterBadgesEl, filterColumnEmpty,
     filterColumnList, filterColumnNameEl, filterColumnSearch, filterColumnSelect, filterCountEl, filterDateEndInput,
     filterDateModeField, filterDateModeSelect, filterDateRangeField, filterDateStartInput, filterErrorEl,

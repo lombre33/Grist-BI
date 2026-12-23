@@ -109,7 +109,7 @@
         + (other ? `<p class="complete-card-table">${escapeHtml(t('tilePanel.complete.table', { table: s.table }))}</p>` : '')
         + (s.gapKey ? `<p class="complete-card-gap">${escapeHtml(t(s.gapKey, s.gapVars))}</p>` : '')
         + `<p class="complete-card-reason">${escapeHtml(t(s.reasonKey, s.reasonVars))}</p>`
-        + `<button type="button" class="btn-primary" ${attr}="${i}" aria-label="${escapeHtml(addAria)}">${escapeHtml(t('welcome.add'))}</button></div>`);
+        + `<button type="button" class="gf-btn gf-btn-sm" ${attr}="${i}" aria-label="${escapeHtml(addAria)}">${escapeHtml(t('welcome.add'))}</button></div>`);
       listEl.appendChild(li);
     });
   }
@@ -260,7 +260,7 @@
       li.className = 'complete-card join-card';
       GristBI.safeHtml.setHtml(li, `<div class="complete-body"><h4 class="complete-card-title">${escapeHtml(title)}</h4>`
         + `<p class="complete-card-reason">${escapeHtml(t(p.reasonKey, p.reasonVars))}</p>`
-        + `<button type="button" class="btn-primary" data-join="${i}" aria-label="${escapeHtml(t('tilePanel.join.addAria', { table: p.table, column: p.column }))}">${escapeHtml(t('tilePanel.join.add', { table: p.table }))}</button></div>`);
+        + `<button type="button" class="gf-btn gf-btn-sm" data-join="${i}" aria-label="${escapeHtml(t('tilePanel.join.addAria', { table: p.table, column: p.column }))}">${escapeHtml(t('tilePanel.join.add', { table: p.table }))}</button></div>`);
       tileJoinListEl.appendChild(li);
     });
     const showDone = paintJoinDone();
@@ -284,7 +284,7 @@
       li.className = 'complete-card join-card count-card';
       GristBI.safeHtml.setHtml(li, `<div class="complete-body"><h4 class="complete-card-title">${escapeHtml(t(p.titleKey, p.titleVars))}</h4>`
         + `<p class="complete-card-reason">${escapeHtml(t(p.reasonKey, p.reasonVars))}</p>`
-        + `<button type="button" class="btn-primary" data-count="${i}" aria-label="${escapeHtml(t('tilePanel.count.addAria', { table: p.table, column: p.column }))}">${escapeHtml(t('tilePanel.count.add', { table: p.table }))}</button></div>`);
+        + `<button type="button" class="gf-btn gf-btn-sm" data-count="${i}" aria-label="${escapeHtml(t('tilePanel.count.addAria', { table: p.table, column: p.column }))}">${escapeHtml(t('tilePanel.count.add', { table: p.table }))}</button></div>`);
       tileCountListEl.appendChild(li);
     });
     const showDone = paintCountDone();
@@ -357,7 +357,7 @@
     const btn = evt.target.closest('button[data-join]');
     const item = btn && joinItems[Number(btn.dataset.join)];
     if (!item) return;
-    btn.disabled = true;
+    GristBI.greyed.set(btn, t('grey.busy'), { silent: true });
     linkTable(item.join).then((joined) => {
       if (!joined) { renderJoin(); return; }
       joinDone = { table: item.table, column: item.column, axes: item.reasonVars.axes };
@@ -374,7 +374,7 @@
     const btn = evt.target.closest('button[data-count]');
     const item = btn && countItems[Number(btn.dataset.count)];
     if (!item) return;
-    btn.disabled = true;
+    GristBI.greyed.set(btn, t('grey.busy'), { silent: true });
     joinColumn(item.id, tileCountDoneEl).then((joined) => {
       if (!joined) { renderJoin(); return; }
       countDone = { id: item.id };
@@ -414,7 +414,7 @@
       GristBI.safeHtml.setHtml(li, `<div class="complete-body"><h4 class="complete-card-title">${escapeHtml(title)}</h4>`
         + `<div class="page-card-types" aria-hidden="true">${types}</div>`
         + `<p class="complete-card-reason">${escapeHtml(t(p.reasonKey, p.reasonVars))}</p>`
-        + `<button type="button" class="btn-primary" data-page="${i}" aria-label="${escapeHtml(t('tilePanel.pages.addAria', { page: p.pageName, n: p.tiles.length }))}">${escapeHtml(t('tilePanel.pages.add'))}</button></div>`);
+        + `<button type="button" class="gf-btn gf-btn-sm" data-page="${i}" aria-label="${escapeHtml(t('tilePanel.pages.addAria', { page: p.pageName, n: p.tiles.length }))}">${escapeHtml(t('tilePanel.pages.add'))}</button></div>`);
       tilePagesListEl.appendChild(li);
     });
     tilePagesEl.hidden = !items.length;
@@ -506,7 +506,7 @@
     const key = columnTableNames.join('\u0001');
     if (key !== columnTablesShown) {
       columnTablesShown = key;
-      GristBI.safeHtml.setHtml(columnTablesEl, columnTableNames.map((name) => `<button type="button" class="filter-table-btn" data-table="${escapeHtml(name)}" aria-pressed="false">${escapeHtml(name)}</button>`).join(''));
+      GristBI.safeHtml.setHtml(columnTablesEl, columnTableNames.map((name) => `<button type="button" class="gf-btn gf-btn-sm filter-table-btn" data-table="${escapeHtml(name)}" aria-pressed="false">${escapeHtml(name)}</button>`).join(''));
     }
     columnTablesEl.querySelectorAll('.filter-table-btn').forEach((btn) => btn.setAttribute('aria-pressed', btn.dataset.table === current ? 'true' : 'false'));
     updateColumnTableNote();

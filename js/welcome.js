@@ -409,7 +409,7 @@
       <h3 class="welcome-card-title">${escapeHtml(title)}</h3>
       ${other ? `<p class="welcome-card-table">${escapeHtml(t('welcome.table', { table: s.table }))}</p>` : ''}
       <p class="welcome-card-reason">${escapeHtml(t(s.reasonKey, s.reasonVars))}</p>
-      <button type="button" class="btn-primary" data-suggestion="${i}" aria-label="${escapeHtml(addAria)}">${escapeHtml(t('welcome.add'))}</button>
+      <button type="button" class="gf-btn gf-btn-sm" data-suggestion="${i}" aria-label="${escapeHtml(addAria)}">${escapeHtml(t('welcome.add'))}</button>
     </li>`;
   }
 

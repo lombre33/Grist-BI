@@ -465,9 +465,10 @@
     setText(openingStatusEl, status);
     setFoldValue('opening', value);
     setText(openingSetBtn, t('opening.set', { page: page ? page.name : '' }));
-    openingSetBtn.disabled = openingBusy || !ready || isCurrent;
+    const setWhy = openingBusy ? t('grey.busy') : (!ready ? t('grey.noTable') : (isCurrent ? t('opening.set.current') : ''));
+    GristBI.greyed.set(openingSetBtn, setWhy);
     openingClearBtn.hidden = !def;
-    openingClearBtn.disabled = openingBusy;
+    GristBI.greyed.set(openingClearBtn, openingBusy ? t('grey.busy') : '');
     setText(openingNoteEl, openingNote ? t(openingNote.key, openingNote.vars) : '');
   }
 

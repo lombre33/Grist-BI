@@ -12,7 +12,7 @@
   const {
     addPageBtn, addTileForm, advancedFilterBadgesEl, advancedFilterForm, blendPrimaryColumnInput,
     blendSecondaryColumnInput, blendSecondaryTableInput, chipsRowEl, clearFilterBtn, closeTilePanel, dataPillNameEl,
-    echartsWarning, emptyState, emptyStateReadHintEl, emptyStateStatusEl, exportExcelBtn,
+    echartsWarning, emptyState, emptyStateReadHintEl, emptyStateStatusEl, emptyStateTitleEl, exportExcelBtn,
     exportPdfBtn, exportPptxBtn, exportToggleBtn, filterBadgesEl, filterCountEl, filterToggleBtn, flashTile,
     focusGridEl, focusLabelEl, focusResetBtn, focusZoneEl, genTileId, icon, modeToggleBtn, modeToggleLabelEl,
     openCommentsModal, openDetailModal, pageTabsEl, refreshTileMenu, renderCommentsModal, renderDetailModal, renderTimeEl,
@@ -84,14 +84,18 @@
   // ici : ils sont reconstruits par renderBookmarks() à chaque rendu, et le menu Vues lui-même ne
   // s'ouvre pas tant que `viewsToggleBtn` est désactivé.
   function setTableDependentControlsEnabled(enabled) {
+    // Un champ qu'on ne peut pas remplir reste `disabled` ; un bouton est GRISÉ (js/greyed.js : un seul rendu, sa raison en infobulle, jamais masqué).
+    const why = enabled ? '' : t('grey.noTable');
     for (const form of [addTileForm, advancedFilterForm]) {
-      form.querySelectorAll('input, select, button, textarea').forEach((el) => { el.disabled = !enabled; });
+      form.querySelectorAll('input, select, textarea').forEach((el) => { el.disabled = !enabled; });
+      // Les flèches ▲ ▼ d'une colonne de table plate sont grisées pour LEUR raison (première ou dernière place) : ce n'est pas à ce rendu de les dégriser.
+      form.querySelectorAll('button:not(.col-move)').forEach((el) => GristBI.greyed.set(el, why));
     }
     for (const el of [saveBookmarkBtn, exportExcelBtn, exportPdfBtn, exportPptxBtn, addPageBtn,
-                       filterToggleBtn, viewsToggleBtn, exportToggleBtn, modeToggleBtn,
-                       blendSecondaryTableInput, blendPrimaryColumnInput, blendSecondaryColumnInput]) {
-      el.disabled = !enabled;
+                       filterToggleBtn, viewsToggleBtn, exportToggleBtn, modeToggleBtn]) {
+      GristBI.greyed.set(el, el.dataset.busy ? t('grey.busy') : why);
     }
+    for (const el of [blendSecondaryTableInput, blendPrimaryColumnInput, blendSecondaryColumnInput]) el.disabled = !enabled;
   }
 
   // Mode Lecture / Édition (audit UI/UX du 18/11/2026) : `body[data-mode]` masque en lecture tout ce
@@ -187,8 +191,11 @@
     welcomeHelpEl.hidden = !connected;
     emptyState.classList.toggle('is-connected', connected);
     emptyStateReadHintEl.hidden = !connected;
-    emptyStateStatusEl.hidden = connected;
-    emptyStateStatusEl.textContent = connected ? '' : connectionMessage();
+    // L'état de la connexion est un écran vide du kit : le titre est la forme courte, la phrase la forme complète (qu'on ne redit pas quand elle est la même).
+    const sentence = connected ? '' : connectionMessage();
+    emptyStateTitleEl.textContent = connected ? '' : connectionShortMessage();
+    emptyStateStatusEl.hidden = connected || sentence === emptyStateTitleEl.textContent;
+    emptyStateStatusEl.textContent = emptyStateStatusEl.hidden ? '' : sentence;
     retryConnectBtn.hidden = connected || S.connectionState !== 'failed';
     // Règle 17 du guide des apps de GFS (consigne 039) : « aucune table » ne renvoie plus seulement vers Grist, la personne peut importer un fichier ici.
     importFileConnectBtn.hidden = connected || S.connectionState !== 'noTables';
@@ -472,7 +479,7 @@
       // La page d'ouverture de CETTE vue de Grist (Réglages › « Ouverture de cette vue ») porte un petit repère, jamais seul : titre et nom accessible le disent.
       const isOpening = Boolean(openingPageId) && p.id === openingPageId;
       const openingAttrs = isOpening ? ` data-opening="true" title="${escapeHtml(t('opening.marker'))}" aria-label="${escapeHtml(t('opening.marker.aria', { page: p.name }))}"` : '';
-      return `<span class="page-tab-group${active ? ' active' : ''}"><button type="button" class="page-tab${active ? ' active' : ''}" role="tab" aria-selected="${active}" tabindex="${active ? 0 : -1}" data-page-id="${escapeHtml(p.id)}"${openingAttrs}>${escapeHtml(p.name)}</button>${removeBtn}</span>`;
+      return `<span class="page-tab-group${active ? ' active' : ''}"><button type="button" class="gf-tab page-tab${active ? ' active' : ''}" role="tab" aria-selected="${active}" tabindex="${active ? 0 : -1}" data-page-id="${escapeHtml(p.id)}"${openingAttrs}>${escapeHtml(p.name)}</button>${removeBtn}</span>`;
     }).join(''));
     const tabs = Array.from(pageTabsEl.querySelectorAll('.page-tab'));
     tabs.forEach((tab, index) => {
@@ -656,11 +663,11 @@
     // reconstruction (voir le commentaire en tête de render()).
     const header = `<div class="tile-header"><span class="tile-title" title="${escapeHtml(GristBI.i18n.tileTitle(tile))}">${escapeHtml(GristBI.i18n.tileTitle(tile))}</span><span class="tile-source-table" hidden></span>
         ${preview ? '' : `<span class="tile-actions">
-          <button class="tile-edit edit-only" type="button" data-i18n-aria="tile.edit.aria" data-i18n-title="tile.edit.title" aria-label="${escapeHtml(t('tile.edit.aria'))}" title="${escapeHtml(t('tile.edit.title'))}">${icon('edit')}</button>
-          <button class="tile-zoom" type="button" aria-pressed="false" aria-label="${escapeHtml(t('tile.zoom.aria'))}" title="${escapeHtml(t('tile.zoom.title'))}">${icon('expand')}${icon('collapse')}</button>
-          <button class="tile-comments" type="button" data-i18n-aria="tile.comments.aria" data-i18n-title="tile.comments.title" aria-label="${escapeHtml(t('tile.comments.aria'))}" title="${escapeHtml(t('tile.comments.title'))}">${icon('comment')}<span class="tile-comments-count" hidden></span></button>
-          <button class="tile-detail read-only" type="button" data-i18n-aria="tile.detail.aria" data-i18n-title="tile.detail.title" aria-label="${escapeHtml(t('tile.detail.aria'))}" title="${escapeHtml(t('tile.detail.title'))}">${icon('search')}</button>
-          <button class="tile-more edit-only" type="button" data-popover="tile-menu" aria-haspopup="menu" aria-controls="tile-menu" aria-expanded="false" data-i18n-aria="tile.more" data-i18n-title="tile.more" aria-label="${escapeHtml(t('tile.more'))}" title="${escapeHtml(t('tile.more'))}">${icon('more')}</button>
+          <button class="gf-btn gf-btn-quiet tile-edit edit-only" type="button" data-i18n-aria="tile.edit.aria" data-i18n-title="tile.edit.title" aria-label="${escapeHtml(t('tile.edit.aria'))}" title="${escapeHtml(t('tile.edit.title'))}">${icon('edit')}</button>
+          <button class="gf-btn gf-btn-quiet tile-zoom" type="button" aria-pressed="false" aria-label="${escapeHtml(t('tile.zoom.aria'))}" title="${escapeHtml(t('tile.zoom.title'))}">${icon('expand')}${icon('collapse')}</button>
+          <button class="gf-btn gf-btn-quiet tile-comments" type="button" data-i18n-aria="tile.comments.aria" data-i18n-title="tile.comments.title" aria-label="${escapeHtml(t('tile.comments.aria'))}" title="${escapeHtml(t('tile.comments.title'))}">${icon('comment')}<span class="tile-comments-count" hidden></span></button>
+          <button class="gf-btn gf-btn-quiet tile-detail read-only" type="button" data-i18n-aria="tile.detail.aria" data-i18n-title="tile.detail.title" aria-label="${escapeHtml(t('tile.detail.aria'))}" title="${escapeHtml(t('tile.detail.title'))}">${icon('search')}</button>
+          <button class="gf-btn gf-btn-quiet tile-more edit-only" type="button" data-popover="tile-menu" aria-haspopup="menu" aria-controls="tile-menu" aria-expanded="false" data-i18n-aria="tile.more" data-i18n-title="tile.more" aria-label="${escapeHtml(t('tile.more'))}" title="${escapeHtml(t('tile.more'))}">${icon('more')}</button>
         </span>`}</div>`;
     GristBI.safeHtml.setHtml(el, tile.type === 'text'
       ? `${header}
@@ -743,7 +750,7 @@
   exportExcelBtn.addEventListener('click', async () => {
     if (exportExcelBtn.dataset.busy) return;
     exportExcelBtn.dataset.busy = '1';
-    exportExcelBtn.disabled = true;
+    GristBI.greyed.set(exportExcelBtn, t('grey.busy'));
     if (renderTimeEl) renderTimeEl.textContent = t('export.xlsx.preparing');
     try {
       await ensureAllTileTables(); // les tuiles qui lisent une autre table (de toutes les pages) doivent l'avoir lue : sans elle leur feuille serait vide
@@ -754,7 +761,7 @@
       showError(t('export.failed'));
     } finally {
       delete exportExcelBtn.dataset.busy;
-      exportExcelBtn.disabled = !(Boolean(S.currentTableId) && S.dashboardReady);
+      GristBI.greyed.set(exportExcelBtn, Boolean(S.currentTableId) && S.dashboardReady ? '' : t('grey.noTable'));
       if (renderTimeEl && renderTimeEl.textContent === t('export.xlsx.preparing')) renderTimeEl.textContent = '';
     }
   });
@@ -765,7 +772,7 @@
   async function runPageExport(btn, run, failureMessage) {
     if (btn.dataset.busy) return;
     btn.dataset.busy = '1';
-    btn.disabled = true;
+    GristBI.greyed.set(btn, t('grey.busy'));
     try {
       await ensureAllTileTables();
       const exported = await run(store.getState());
@@ -775,7 +782,7 @@
       showError(failureMessage(e));
     } finally {
       delete btn.dataset.busy;
-      btn.disabled = !(Boolean(S.currentTableId) && S.dashboardReady);
+      GristBI.greyed.set(btn, Boolean(S.currentTableId) && S.dashboardReady ? '' : t('grey.noTable'));
     }
   }
 

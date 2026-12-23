@@ -391,7 +391,7 @@
   async function handleCsvImportConfirmYes() {
     if (!csvImportParsed || !csvImportPendingTableName) return;
     csvImportConfirmEl.hidden = true;
-    csvImportCreateBtn.disabled = true;
+    GristBI.greyed.set(csvImportCreateBtn, t('grey.busy'), { silent: true });
     csvImportStatusEl.textContent = t('pbixImport.csvCreating');
     try {
       const actualTableId = await GristBI.api.createTableFromRows(
@@ -417,7 +417,7 @@
       console.error('[GristBI] échec de la création de la table depuis le CSV importé', e);
       csvImportStatusEl.textContent = t('pbixImport.csvCreateFailed');
     } finally {
-      csvImportCreateBtn.disabled = false;
+      GristBI.greyed.set(csvImportCreateBtn, '');
     }
   }
 
@@ -435,7 +435,7 @@
   register(pbixImportModal, {
     closeButton: pbixImportCloseBtn,
     keep: () => {
-      if (csvImportCreateBtn.disabled) return { key: 'windows.keep.importing' };
+      if (GristBI.greyed.is(csvImportCreateBtn)) return { key: 'windows.keep.importing' };
       if (csvImportParsed) return { key: 'windows.keep.import', field: csvImportTableNameInput };
       return pbixImportSuggestions.length ? { key: 'windows.keep.import', field: pbixImportCreateBtn } : null;
     }

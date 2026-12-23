@@ -32,8 +32,7 @@
   function refreshMoveItem(item, state, direction, reasonKey) {
     item.hidden = state.zoomedTileIds.includes(tileId);
     const stuck = GristBI.layouts.moveTarget(state.pageLayout, state.tiles, tileId, direction) === null;
-    if (stuck) item.setAttribute('aria-disabled', 'true'); else item.removeAttribute('aria-disabled');
-    item.title = stuck ? t(reasonKey) : '';
+    GristBI.greyed.set(item, stuck ? t(reasonKey) : '', { silent: true }); // le grisé du kit : bord en pointillé, la raison en infobulle, le menu reste ouvert
   }
 
   // Appelée à l'ouverture et à chaque rendu : la tuile a pu être supprimée, déplacée ou agrandie pendant que le menu était ouvert.

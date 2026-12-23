@@ -138,11 +138,19 @@
   // filet : toute erreur (droits en lecture seule, règles d'accès, GFS qui refuse d'écrire `_grist_Pages`) est attrapée et dite UNE fois dans la
   // console — le widget marche pareil, ses pages restent simplement où Grist les a mises. Les appels sont SÉRIALISÉS (deux créations de table
   // rapprochées lisent chacune l'arbre dans l'état laissé par l'autre) et jamais attendus par leur appelant.
+  // **Dans GFS, ce rangement ne fait RIEN** (consigne GFS 044, 23/12/2026) : GFS range lui-même les pages des tables internes de TOUTES les apps (depuis le 03/12) ; deux rangeurs se
+  // contrediraient, et l'app n'a pas à lire `_grist_Pages` ni `_grist_Views_section` dans un document que GFS tient. Hors de GFS (Grist seul) le rangement reste le nôtre, inchangé.
+  // « Hébergé » se lit dans l'adresse du cadre (`gfs=<n>`, la règle de `kit/js/host.js:hostContract`, connue tout de suite et sans rien demander : le premier appel part pendant le
+  // démarrage, avant que le lien du kit ait répondu), jamais d'après un réglage de la page.
   let _organizeChain = Promise.resolve();
   let _organizeWarned = false;
+  function hostedByGfs() {
+    try { return /[?&]gfs=\d{1,6}(?:&|$)/.test(String((global.location && global.location.search) || '')); } catch (e) { return false; }
+  }
   async function runOrganizeInternalPages() {
     try {
       if (typeof grist === 'undefined' || !GristBI.internalPages) return null;
+      if (hostedByGfs()) return null;
       const [tables, pages, sections] = await Promise.all([
         grist.docApi.fetchTable('_grist_Tables'),
         grist.docApi.fetchTable('_grist_Pages'),

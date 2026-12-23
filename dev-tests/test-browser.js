@@ -232,11 +232,15 @@ function startServer() {
         try { const seed = JSON.parse(query.get('storage') || '{}'); if (seed && typeof seed === 'object') context.stockage = seed; } catch (e) { /* `storage=` mal formé : espace vide */ }
         if (role === 'true' || role === 'false') context.role = { proprietaire: role === 'true', responsableDe: [] };
         try { const given = JSON.parse(query.get('ouverture') || 'null'); if (given && typeof given === 'object') context.ouverture = given; } catch (e) { /* `ouverture=` mal formé : GFS n'a rien demandé */ }
+        try { const given = JSON.parse(query.get('barre') || 'null'); if (given && typeof given === 'object') context.barre = given; } catch (e) { /* `barre=` mal formé : rien ne recouvre le cadre */ } // consigne GFS 046 : la zone que la barre flottante recouvre, en pixels du cadre
+        const side = (name, fallback) => { const n = Number(query.get(name)); return Number.isInteger(n) && n >= 100 && n <= 4000 ? n : fallback; }; // `w=` et `h=` : la taille du cadre de l'app (1280 x 900 par défaut)
         for (const key of ['natives', 'secours']) { // consigne GFS 041 : la copie figée choisie (`natives`) et la copie de secours (`secours`), `{ id: { version, src, integrite, forme } }`
           try { const given = JSON.parse(query.get(key) || 'null'); if (given && typeof given === 'object') context[key] = given; } catch (e) { /* mal formé : rien donné */ }
         }
         res.writeHead(200, Object.assign({ 'content-type': TYPES['.html'] }, headers));
         res.end('<!doctype html><meta charset="utf-8"><body style="margin:0"><script>var CONTEXT = ' + JSON.stringify(context) + '; window.__calls = []; window.__replies = []; window.__seq = 0; window.__personAnswers = []; window.__installAnswers = []; window.__appsAnswers = []; window.__reloadAnswers = [];'
+          // consigne GFS 046 : GFS change la zone de la barre flottante (`barre`, ou `null` quand elle ne recouvre plus rien), l'événement du contrat 5.2 point 7
+          + 'window.__sendBar = function (barre) { document.getElementById("app").contentWindow.postMessage({ gfs: 0, type: "evenement", nom: "barre", data: { barre: barre } }, "*"); };'
           // consigne GFS 042 : GFS demande à l'app de se fermer (`fermer`, `args.raison`) ; la réponse du kit (`{ ferme }`) est notée avec le rang des appels de l'app, pour dire ce qui précède quoi
           + 'window.__askClose = function (raison) { var id = 9000 + window.__replies.length; document.getElementById("app").contentWindow.postMessage({ gfs: 0, type: "appel", nom: "fermer", id: id, args: { raison: raison } }, "*"); return id; };'
           + 'addEventListener("message", function (e) {'
@@ -262,7 +266,7 @@ function startServer() {
           + '  if (gesture && gesture.delai) setTimeout(reply, gesture.delai); else reply();'
           + ' } else send({ type: "erreur", code: "GFS_INCONNU", message: "Appel inconnu : " + m.nom });'
           + '});</script>'
-          + '<iframe id="app" sandbox="allow-scripts allow-downloads" src="/index.html?gfs=0' + (query.get('marque') === '0' ? '&marque=0' : '') + '" style="width:1280px;height:900px;border:0"></iframe>');
+          + '<iframe id="app" sandbox="allow-scripts allow-downloads" src="/index.html?gfs=0' + (query.get('marque') === '0' ? '&marque=0' : '') + '" style="width:' + side('w', 1280) + 'px;height:' + side('h', 900) + 'px;border:0"></iframe>');
         return;
       }
       if (pathname === '/__norelay.html') { // index.html SANS la ligne du relais S8 : prouve que la vérification du relais sait échouer
@@ -3187,7 +3191,7 @@ async function openingScenario(browser, origin, { mode }) {
     const set = await opened(frame);
     expectState(set, { table: 'Alpha', page: 'p_a2', marked: ['p_a2'], clearHidden: false }, 'réglage posé');
     if (!/Analyse/.test(set.note)) problems.push('réglage posé : la note ne nomme pas la page : « ' + set.note + ' »');
-    const disabled = await frame.evaluate(() => document.getElementById('opening-set').disabled);
+    const disabled = await frame.evaluate(() => document.getElementById('opening-set').getAttribute('aria-disabled') === 'true');
     if (!disabled) problems.push('réglage posé : le bouton reste actif alors que cette page est déjà la page d\'ouverture');
     const written = await sectionRows(frame);
     const mine = widgetOptionsOf(written.find((r) => r.id === 7));
@@ -3323,7 +3327,7 @@ async function commentTagScenario(browser, origin) {
     verified.push('« @ » en début de mot : choosePerson({ titre }) puis @[Nom](adresse), le `]` du nom retiré, la frappe continue');
 
     // 3. Un VRAI clic sur « Ajouter » : la valeur stockée est le texte, la liste montre une pastille (nom en texte, adresse en infobulle).
-    await page.click('#comment-form .btn-primary');
+    await page.click('#comment-form .gf-btn-primary');
     await page.waitForFunction((t) => GristBI.store.getState().comments.some((c) => c.Text === t), expected + 'merci', { timeout: 8000 })
       .catch(() => problems.push('le commentaire tagué n\'est pas dans le store'));
     const shown = await page.evaluate(() => ({
@@ -3377,7 +3381,7 @@ async function commentTagScenario(browser, origin) {
     await clear();
     await page.keyboard.type('@');
     await page.waitForFunction(() => document.getElementById('comment-text').value.includes('@['), null, { timeout: 5000 }).catch(() => {});
-    await page.click('#comment-form .btn-primary');
+    await page.click('#comment-form .gf-btn-primary');
     await page.waitForFunction(() => GristBI.store.getState().comments.filter((c) => /<img/.test(c.Text)).length === 1, null, { timeout: 8000 }).catch(() => problems.push('le commentaire à nom hostile n\'est pas enregistré'));
     const hostile = await page.evaluate(() => ({ imgs: document.querySelectorAll('#comments-list img').length, pwn: window.__pwn === 1, tags: [...document.querySelectorAll('#comments-list .comment-tag')].map((el) => el.textContent) }));
     if (hostile.imgs || hostile.pwn) problems.push('un nom de personne a été exécuté comme du balisage : ' + JSON.stringify(hostile));
@@ -3456,7 +3460,7 @@ async function gfsPersonScenario(browser, origin) {
     verified.push('« @ » : un vrai appel choisirPersonne({ titre }), la réponse de GFS devient @[Nom](adresse) (le `]` retiré, aucun autre champ de la fiche écrit), la frappe continue');
 
     // 3. Un VRAI clic sur « Ajouter » : le texte est enregistré, la liste montre la pastille.
-    await frame.click('#comment-form .btn-primary');
+    await frame.click('#comment-form .gf-btn-primary');
     await frame.waitForFunction((t) => GristBI.store.getState().comments.some((c) => c.Text === t), expected + 'merci', { timeout: 8000 }).catch(() => problems.push('le commentaire tagué n\'est pas dans le store'));
     const shown = await frame.evaluate(() => [...document.querySelectorAll('#comments-list .comment-tag')].map((el) => ({ text: el.textContent, title: el.getAttribute('title') })));
     if (JSON.stringify(shown) !== JSON.stringify([{ text: 'Anne Martin', title: 'anne@exemple.test' }])) problems.push('pastille attendue « Anne Martin » / anne@exemple.test, vu ' + JSON.stringify(shown));
@@ -3884,6 +3888,29 @@ async function gesturesScenario(browser, origin, { mode }) {
     // `openModel` doit rendre `false` sans attendre la personne (GFS attend cette réponse) : une course avec un délai dit si elle a attendu.
     const openModelFails = () => frame.evaluate(() => Promise.race([GristBI.openModel('vue-d-ensemble', 'rapport'), new Promise((resolve) => setTimeout(() => resolve('a attendu la personne'), 4000))]));
     const noButton = (buttons, label, where) => { if (buttons.includes(label)) problems.push(where + ' : le bouton « ' + label + ' » est offert alors que le geste est impossible : ' + JSON.stringify(buttons)); };
+    // Hors de GFS le geste est offert GRISÉ, par le grisé du kit (`confirmReason`) : le bouton reste visible, `aria-disabled` (jamais `disabled`), ses pointillés ;
+    // un vrai clic ne ferme pas la fenêtre et écrit la raison dans un paragraphe `role="status"` ; le texte grisé et la raison tiennent 4,5:1.
+    const checkGreyedGesture = async (lang, label, where) => {
+      const info = await frame.evaluate((name) => {
+        const modal = document.getElementById('pp-dialog-modal');
+        const btn = Array.from(modal.querySelectorAll('button')).find((b) => b.textContent.trim() === name && b.offsetParent !== null);
+        if (!btn) return null;
+        return { aria: btn.getAttribute('aria-disabled'), native: btn.disabled, grey: btn.classList.contains('gf-greyed'), dashed: getComputedStyle(btn).borderTopStyle };
+      }, label);
+      if (!info) { problems.push(where + ' : le bouton « ' + label + ' » doit rester visible, grisé : ' + JSON.stringify(await dialogButtons())); return; }
+      if (info.aria !== 'true' || info.native || !info.grey || info.dashed !== 'dashed') problems.push(where + ' : le bouton « ' + label + ' » n\'est pas grisé par le kit : ' + JSON.stringify(info));
+      if (T[lang].unavailable.test(await dialogText())) problems.push(where + ' : la raison est écrite avant tout clic');
+      await frame.click('#pp-dialog-modal button:has-text("' + label + '")', { force: true });
+      await frame.waitForTimeout(300);
+      if (!(await dialogOpen())) { problems.push(where + ' : un clic sur le bouton grisé ferme la fenêtre'); return; }
+      const reason = await frame.evaluate(() => { const p = document.querySelector('#pp-dialog-modal [role="status"]'); return p ? p.textContent.trim() : null; });
+      if (!reason || !T[lang].unavailable.test(reason) || !reason.includes(label)) problems.push(where + ' : la raison n\'est pas dite dans la fenêtre (role="status") : « ' + reason + ' »');
+      if (/\{|undefined|NaN/.test(reason || '')) problems.push(where + ' : variable restée dans la raison : « ' + reason + ' »');
+      const bad = await lowContrast(label);
+      if (bad.length) problems.push(where + ' : contraste du bouton grisé « ' + label + ' » sous 4,5:1 : ' + bad.join(' ; '));
+      const badReason = await lowContrast(T[lang].unavailable.source.slice(0, 6) === 'n’est ' ? 'disponible' : 'available');
+      if (badReason.length) problems.push(where + ' : contraste de la raison sous 4,5:1 : ' + badReason.join(' ; '));
+    };
 
     if (mode === 'apps') {
       await open('/__gfs.html?role=true', { hosted: true });
@@ -4065,32 +4092,25 @@ async function gesturesScenario(browser, origin, { mode }) {
       await failModel();
       for (const lang of ['fr', 'en']) {
         await setLang(lang);
-        // « Recharger » : l'app seule n'a aucun GFS à qui le demander : pas de bouton, la fenêtre dit pourquoi.
+        // « Recharger » : l'app seule n'a aucun GFS à qui le demander : le bouton est là, GRISÉ (le grisé du kit), et un clic dit pourquoi dans la même fenêtre.
         const outcome = await openModelFails();
         if (outcome !== false) problems.push('(' + lang + ') openModel hors de GFS doit rendre false tout de suite : ' + JSON.stringify(outcome));
         await waitDialog('(' + lang + ') modèle non ouvert hors de GFS');
+        await checkGreyedGesture(lang, T[lang].reload, '(' + lang + ') modèle non ouvert');
         const text = await dialogText();
-        const buttons = await dialogButtons();
-        noButton(buttons, T[lang].reload, '(' + lang + ') modèle non ouvert');
-        if (!T[lang].unavailable.test(text) || !text.includes(T[lang].reload)) problems.push('(' + lang + ') la fenêtre ne dit pas pourquoi « ' + T[lang].reload + ' » n\'est pas offert : « ' + text.slice(0, 260) + ' »');
         if (!text.includes(T[lang].modelTitle)) problems.push('(' + lang + ') titre : « ' + text.slice(0, 160) + ' »');
-        if (/\{|undefined|NaN/.test(text)) problems.push('(' + lang + ') variable restée dans la fenêtre : « ' + text.slice(0, 260) + ' »');
-        const bad = await lowContrast(T[lang].unavailable.source.slice(0, 6) === 'n’est ' ? 'disponible' : 'available');
-        if (bad.length) problems.push('(' + lang + ') contraste de la raison sous 4,5:1 : ' + bad.join(' ; '));
         await closeAnyDialog();
         // « Ouvrir Apps et extensions » : même chose.
         await frame.evaluate(() => { window.__offered = GristBI.gfsGestures.offer({ title: 'Titre', message: 'Message.', gesture: 'openApps' }); });
         await waitDialog('(' + lang + ') geste « Ouvrir Apps et extensions » hors de GFS');
-        const apps = await dialogText();
-        noButton(await dialogButtons(), T[lang].apps, '(' + lang + ') Ouvrir Apps et extensions');
-        if (!T[lang].unavailable.test(apps) || !apps.includes(T[lang].apps)) problems.push('(' + lang + ') la fenêtre ne dit pas pourquoi « ' + T[lang].apps + ' » n\'est pas offert : « ' + apps.slice(0, 260) + ' »');
+        await checkGreyedGesture(lang, T[lang].apps, '(' + lang + ') Ouvrir Apps et extensions');
         await closeAnyDialog();
         const shown = await frame.evaluate(() => window.__offered);
         if (!shown || shown.shown !== 'unavailable') problems.push('(' + lang + ') offer() devait rendre { shown: \'unavailable\' } : ' + JSON.stringify(shown));
       }
       const parentMessages = await frame.evaluate(() => (window.parent === window ? 'seul' : 'cadré'));
       if (parentMessages !== 'seul') problems.push('le mode « seul » a un parent : ' + parentMessages);
-      verified.push('l\'app seule : pas de bouton « Recharger » ni « Ouvrir Apps et extensions », la même fenêtre dit pourquoi (« n’est disponible que dans GFS », fr et en), `offer` rend { shown: \'unavailable\' }, aucun appel à GFS possible');
+      verified.push('l\'app seule : « Recharger » et « Ouvrir Apps et extensions » sont offerts GRISÉS par le kit (`aria-disabled`, pointillés, jamais `disabled`), un vrai clic ne ferme pas la fenêtre et dit pourquoi (« n’est disponible que dans GFS », fr et en, 4,5:1), `offer` rend { shown: \'unavailable\' }, aucun appel à GFS possible');
     }
   } catch (e) {
     problems.push('exception du scénario : ' + String(e && e.message || e).split('\n')[0]);
@@ -5200,7 +5220,9 @@ async function gaugeHistScenario(browser, origin, { framed }) {
 // et `secours`, avec la VRAIE bibliothèque (le fichier du paquet npm pptxgenjs@4.0.1, même empreinte que celle de jsDelivr) servie à la place de chaque adresse, puis le .pptx
 // relu (diapositives présentes). Quatre cas : `gfs` (copie figée choisie : jsDelivr n'est JAMAIS appelé), `cdn` (rien de choisi : comme avant), `badGfs` (la copie choisie
 // n'a pas la bonne empreinte : le navigateur la refuse, mon CDN prend le relais), `spare` (rien de choisi, mon CDN échoue : la copie de secours de GFS).
-// Ce que ça ne prouve pas : le vrai GFS (qui sert la copie, avec ses en-têtes) ni un vrai Grist ; l'adresse `gfs.example` est inventée.
+// Depuis la consigne 049 (23/12/2026) la politique ne nomme plus `https:` : la copie de GFS est servie SUR LA MÊME ORIGINE que l'app (`/__gfs-copie/…`, couverte par `'self'`), comme GFS le dit,
+// et un script d'un site non nommé est REFUSÉ par la politique (sonde du cas `cdn`). Ce que ça ne prouve pas : le vrai GFS (qui sert la copie, avec ses en-têtes, et dont l'origine réelle n'est pas
+// vérifiée ici) ni un vrai Grist ; le chemin `/__gfs-copie/` est inventé.
 const PPTX_CDN_SRC = 'https://cdn.jsdelivr.net/npm/pptxgenjs@4.0.1/dist/pptxgen.bundle.js';
 const PPTX_CDN_INTEGRITY = 'sha384-qb0Xhi7LLYpvW1HCK6oMrmDLSY9sy7vwm6ZlV6KjtrlL9yg30+YN4neTwnmX+Kp8';
 function realPptxLibrary() {
@@ -5223,8 +5245,8 @@ async function pptxSourceScenario(browser, origin, { mode }) {
   const verified = [];
   let library;
   try { library = realPptxLibrary(); } catch (e) { return { problems: ['PptxGenJS 4.0.1 introuvable (PPTXGENJS_FILE=<fichier> ou accès à npm) : ' + String(e.message || e).slice(0, 200)], verified }; }
-  const GFS_SRC = 'https://gfs.example/vendor/pptxgenjs/4.0.1/pptxgen.bundle.js';
-  const SPARE_SRC = 'https://gfs.example/secours/pptxgenjs/4.0.1/pptxgen.bundle.js';
+  const GFS_SRC = origin + '/__gfs-copie/vendor/pptxgenjs/4.0.1/pptxgen.bundle.js';
+  const SPARE_SRC = origin + '/__gfs-copie/secours/pptxgenjs/4.0.1/pptxgen.bundle.js';
   const copy = (src, integrite) => ({ version: '4.0.1', src, integrite, forme: 'script' });
   const natives = (mode === 'gfs' || mode === 'badGfs') ? { pptxgenjs: copy(GFS_SRC, mode === 'gfs' ? PPTX_CDN_INTEGRITY : 'sha384-' + 'A'.repeat(64)) } : null;
   const secours = mode === 'spare' ? { pptxgenjs: copy(SPARE_SRC, PPTX_CDN_INTEGRITY) } : null;
@@ -5233,7 +5255,7 @@ async function pptxSourceScenario(browser, origin, { mode }) {
   const context = await browser.newContext({ viewport: { width: 1280, height: 900 }, acceptDownloads: true });
   await context.addInitScript((fixture) => { window.__gristStubPreseed = fixture; }, joinFixture());
   const asked = [];
-  await context.route((u) => u.hostname !== '127.0.0.1', (route) => {
+  await context.route((u) => u.hostname !== '127.0.0.1' || u.pathname.startsWith('/__gfs-copie/'), (route) => {
     const u = new URL(route.request().url());
     const href = u.origin + u.pathname;
     if (u.hostname === 'docs.getgrist.com' && u.pathname === '/grist-plugin-api.js') return route.fulfill({ status: 200, contentType: 'text/javascript', body: gristApiBody() });
@@ -5251,7 +5273,8 @@ async function pptxSourceScenario(browser, origin, { mode }) {
     if (m.type() !== 'error') return;
     const where = (m.location() && m.location().url) || '';
     const text = m.text();
-    const deliberate = (mode === 'spare' && where === PPTX_CDN_SRC) || (mode === 'badGfs' && (where === GFS_SRC || /integrity|digest/i.test(text)));
+    const deliberate = (mode === 'spare' && where === PPTX_CDN_SRC) || (mode === 'badGfs' && (where === GFS_SRC || /integrity|digest/i.test(text)))
+      || (mode === 'cdn' && /Content Security Policy/i.test(text) && text.includes('autre-site.example'));
     if (deliberate) expected.push(text.slice(0, 120)); else problems.push('console : ' + text.slice(0, 240));
   });
   page.on('pageerror', (e) => problems.push('exception de page : ' + String(e.message || e).slice(0, 240)));
@@ -5298,8 +5321,21 @@ async function pptxSourceScenario(browser, origin, { mode }) {
     }
     if (mode === 'cdn') {
       if (!touched(PPTX_CDN_SRC)) problems.push('mon CDN n\'a pas été demandé');
-      if (asked.some((u) => u.startsWith('https://gfs.example'))) problems.push('GFS a été appelé alors que rien n\'était choisi ni donné en secours : ' + asked.join(', '));
+      if (asked.some((u) => u.includes('/__gfs-copie/'))) problems.push('GFS a été appelé alors que rien n\'était choisi ni donné en secours : ' + asked.join(', '));
       else verified.push('rien de choisi : mon CDN seul, comme avant');
+      // Règle S4 (consigne 049) : un script d'un site que la politique ne nomme pas est refusé AVANT toute requête, même avec une empreinte.
+      const probe = await frame.evaluate(() => new Promise((resolve) => {
+        const timer = setTimeout(() => resolve({ violated: false }), 4000);
+        document.addEventListener('securitypolicyviolation', (e) => { clearTimeout(timer); resolve({ violated: true, directive: e.effectiveDirective, blocked: e.blockedURI }); }, { once: true });
+        const el = document.createElement('script');
+        el.src = 'https://autre-site.example/x.js';
+        el.integrity = 'sha384-' + 'A'.repeat(64);
+        el.crossOrigin = 'anonymous';
+        document.head.appendChild(el);
+      }));
+      if (!probe.violated || !/script-src/.test(probe.directive || '')) problems.push('un script d\'un site non nommé n\'a pas été refusé par script-src : ' + JSON.stringify(probe));
+      else if (asked.some((u) => u.includes('autre-site.example'))) problems.push('la requête vers un site non nommé est partie malgré la politique');
+      else verified.push('un script d\'un site non nommé est refusé par script-src (' + probe.blocked + '), sans requête');
     }
     if (mode === 'badGfs') {
       if (!touched(GFS_SRC) || !touched(PPTX_CDN_SRC)) problems.push('la copie à fausse empreinte puis mon CDN auraient dû être demandés : ' + asked.join(', '));
@@ -6107,8 +6143,8 @@ async function auditLot1Scenario(browser, origin, { framed }) {
       const help = $('welcome-help'); const panel = $('tile-panel'); const read = $('empty-state-readhint'); const add = $('empty-state-add');
       return {
         mode: document.body.dataset.mode, w: window.innerWidth, h: window.innerHeight,
-        frame: shown($('empty-state')), read: shown(read), readTitle: shown(read) ? (read.querySelector('.empty-state-title').textContent || '').trim() : '',
-        readText: shown(read) ? (read.querySelector('.empty-state-text').textContent || '').trim() : '',
+        frame: shown($('empty-state')), read: shown(read), readTitle: shown(read) ? (read.querySelector('.gf-empty-title').textContent || '').trim() : '',
+        readText: shown(read) ? (read.querySelector('.gf-empty-text').textContent || '').trim() : '',
         addBox: shown(add) ? box(add) : null, addText: (add.textContent || '').trim(),
         suggestions: shown($('welcome-suggestions')), cards: Array.from(document.querySelectorAll('#welcome-cards .welcome-card')).filter(shown).map(box),
         bigAdd: shown($('welcome-add')), help: shown(help), helpOpen: !!help.open,
@@ -6220,6 +6256,205 @@ async function auditLot1Scenario(browser, origin, { framed }) {
   return { problems, verified };
 }
 
+// Consigne GFS 046 (23/12/2026) : la marge près de la barre flottante de GFS. GFS ne réserve aucune place : le cadre de l'app va jusqu'au bord et la barre flotte par-dessus ; le kit rend la ZONE à laisser
+// libre (`GfsLink.bar()`, `onBar`). Ici un faux GFS donne cette zone (au contexte, puis par l'événement `barre`), aux quatre bords, et l'essai regarde ce que la page montre vraiment : les variables posées,
+// la place de chaque bouton, onglet et tuile (aucun ne doit rester sous la zone, au haut comme au bas du défilement) — après avoir vu, SANS marge, que la zone recouvrirait bien quelque chose.
+async function barMarginScenario(browser, origin, { mode }) {
+  const problems = [];
+  const verified = [];
+  const sizes = mode === 'hosted' ? [{ w: 700, h: 400 }, { w: 1280, h: 900 }] : [{ w: 700, h: 400 }];
+  for (const { w: W, h: H } of sizes) {
+    const context = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+    await context.addInitScript((fixture) => { window.__gristStubPreseed = fixture; }, auditFixture());
+    await context.route((u) => u.hostname !== '127.0.0.1', (route) => {
+      const u = new URL(route.request().url());
+      if (u.hostname === 'docs.getgrist.com' && u.pathname === '/grist-plugin-api.js') route.fulfill({ status: 200, contentType: 'text/javascript', body: gristApiBody() });
+      else { problems.push('requête vers un autre site : ' + u.origin + u.pathname); route.abort(); }
+    });
+    const page = await context.newPage();
+    page.on('console', (m) => { if (m.type() === 'error') problems.push('console : ' + m.text().slice(0, 240)); });
+    page.on('pageerror', (e) => problems.push('exception de page : ' + String(e.message || e).slice(0, 240)));
+    const tag = W + ' × ' + H;
+    const zones = {
+      gauche: { bord: 'gauche', epaisseur: 33, zone: { x: 0, y: 20, largeur: 37, hauteur: H - 40 } },
+      droite: { bord: 'droite', epaisseur: 33, zone: { x: W - 38, y: 20, largeur: 38, hauteur: H - 40 } },
+      haut: { bord: 'haut', epaisseur: 33, zone: { x: 100, y: 0, largeur: W - 200, hauteur: 37 } },
+      bas: { bord: 'bas', epaisseur: 33, zone: { x: 100, y: H - 37, largeur: W - 200, hauteur: 37 } },
+    };
+    const expected = { // la marge que le plan doit poser pour chaque bord (gouttière de 16 px sur les côtés, de 24 px en bas)
+      gauche: { '--bar-left': '21px', '--bar-chrome-left': '21px' },
+      droite: { '--bar-right': '22px', '--bar-chrome-right': '22px' },
+      haut: { '--bar-chrome-top': '37px' },
+      bas: { '--bar-bottom': '13px' },
+    };
+    try {
+      const query = mode === 'hosted' ? '/__gfs.html?w=' + W + '&h=' + H : mode === 'framed' ? '/__frame.html?w=' + W + '&h=' + H : '/index.html';
+      if (mode === 'direct') await page.setViewportSize({ width: W, height: H });
+      await page.goto(origin + query, { waitUntil: 'load' });
+      let frame = page.mainFrame();
+      if (mode !== 'direct') { await page.waitForSelector('#app'); frame = await (await page.$('#app')).contentFrame(); }
+      await frame.waitForFunction(() => window.GristBI && GristBI.store && GristBI.store.getState().rows.length > 0 && GristBI.mainParts.S.dashboardReady, null, { timeout: 25000 });
+      await frame.evaluate(() => {
+        GristBI.i18n.setLang('fr');
+        for (let i = 0; i < 24; i += 1) GristBI.store.addTile({ id: 'bm' + i, type: 'kpi', title: 'Chiffre ' + (i + 1), measure: 'Montant', aggFn: 'sum' });
+      });
+      const settle = (ms) => frame.waitForTimeout(ms || 400);
+      const setMode = async (m) => { await frame.evaluate((x) => { if (document.body.dataset.mode !== x) document.getElementById('mode-toggle').click(); }, m); await settle(); };
+      await settle(700);
+      const inner = await frame.evaluate(() => ({ w: window.innerWidth, h: window.innerHeight }));
+      if (inner.w !== W || inner.h !== H) problems.push(tag + ' : la zone de l\'app fait ' + inner.w + ' × ' + inner.h);
+      // Ce que la page porte : les variables et l'attribut posés sur <html>, la barre du haut, et les éléments qui recouvriraient la zone (seulement ce qu'on voit : un élément caché derrière la barre collante ne compte pas).
+      const probe = (zone, where) => frame.evaluate(({ z, bottom }) => {
+        window.scrollTo(0, bottom ? document.documentElement.scrollHeight : 0);
+        const root = document.documentElement;
+        const vars = {};
+        ['--bar-left', '--bar-right', '--bar-bottom', '--bar-chrome-top', '--bar-chrome-left', '--bar-chrome-right'].forEach((name) => { const v = root.style.getPropertyValue(name); if (v) vars[name] = v; });
+        const label = (el) => (el.id ? '#' + el.id : '') + (el.className && typeof el.className === 'string' ? '.' + el.className.trim().split(/\s+/)[0] : '') + ' ' + el.tagName.toLowerCase();
+        const under = [];
+        document.querySelectorAll('button, [role="tab"], .page-tab, input:not([type="hidden"]), select, a[href], .tile').forEach((el) => {
+          const r = el.getBoundingClientRect();
+          if (r.width <= 0 || r.height <= 0) return;
+          const left = Math.max(r.left, z.x); const right = Math.min(r.right, z.x + z.w); const top = Math.max(r.top, z.y); const bot = Math.min(r.bottom, z.y + z.h);
+          if (right - left <= 0.5 || bot - top <= 0.5) return;
+          let seen = false;
+          for (let i = 1; i <= 3 && !seen; i += 1) for (let j = 1; j <= 3 && !seen; j += 1) {
+            const hit = document.elementFromPoint(left + ((right - left) * i) / 4, top + ((bot - top) * j) / 4);
+            if (hit && el.contains(hit)) seen = true;
+          }
+          if (seen) under.push(label(el) + ' [' + Math.round(r.left) + ',' + Math.round(r.top) + ' ' + Math.round(r.width) + '×' + Math.round(r.height) + ']');
+        });
+        const chrome = document.getElementById('chrome').getBoundingClientRect();
+        const appbar = document.querySelector('.appbar');
+        const firstTab = document.querySelector('.page-tab');
+        const tab = firstTab ? firstTab.getBoundingClientRect() : null;
+        return {
+          attribute: root.hasAttribute('data-bar-inset'), vars, under,
+          chromeLeft: Math.round(chrome.left), chromeRight: Math.round(chrome.right), chromeHeight: Math.round(chrome.height), width: window.innerWidth,
+          tabLeft: tab ? Math.round(tab.left) : null,
+          scrollsSideways: document.documentElement.scrollWidth > window.innerWidth + 1,
+          barClipped: appbar.scrollWidth > appbar.clientWidth + 1,
+          bodyPadding: [getComputedStyle(document.body).paddingLeft, getComputedStyle(document.body).paddingRight, getComputedStyle(document.body).paddingBottom],
+        };
+      }, { z: { x: zone.x, y: zone.y, w: zone.largeur, h: zone.hauteur }, bottom: where === 'bottom' });
+      const say = (label, value) => label + ' : ' + JSON.stringify(value);
+      const sendBar = async (bar) => { await page.evaluate((b) => window.__sendBar(b), bar); await settle(500); };
+      // Le défilement où la zone de ce bord est à l'écart d'un chargement qui défile : en bas pour la barre du bas (le contenu passe dessous en route), en haut et en bas pour les autres.
+      const places = (edge) => (edge === 'bas' ? ['bottom'] : ['top', 'bottom']);
+
+      await setMode('read');
+      // --- 1. Sans zone (rien ne recouvre le cadre, ou hors de GFS) : rien n'est posé, et la zone de chaque bord recouvrirait bien quelque chose (le contrôle sait voir) ---
+      const base = {};
+      for (const edge of Object.keys(zones)) {
+        for (const where of places(edge)) {
+          const p = await probe(zones[edge].zone, where);
+          base[edge + where] = p;
+          if (p.attribute || Object.keys(p.vars).length) problems.push(tag + ' (' + mode + ', sans zone, ' + edge + ') : une marge est posée sans zone : ' + JSON.stringify(p.vars));
+          if (p.bodyPadding.join() !== '16px,16px,24px') problems.push(say(tag + ' (' + mode + ', sans zone) : le remplissage de la page a changé', p.bodyPadding));
+          if (mode === 'hosted' && !p.under.length) problems.push(tag + ' (sans marge, ' + edge + ', ' + where + ') : la zone ne recouvre rien, le contrôle ne verrait aucun défaut');
+        }
+      }
+      if (mode !== 'hosted') {
+        verified.push(tag + ' : sans GFS aucune marge, aucun attribut, remplissage de la page inchangé (16, 16, 24 px)');
+        continue;
+      }
+      verified.push(tag + ' : sans marge la zone de chaque bord recouvre bien des éléments (' + ['gauche', 'droite', 'haut', 'bas'].map((e) => e + ' ' + base[e + places(e)[0]].under.length).join(', ') + ')');
+
+      // --- 2. Les quatre bords, par l'événement `barre` : la marge attendue, plus rien sous la zone, la barre du haut pleine largeur, pas de défilement de côté ---
+      for (const edge of ['gauche', 'droite', 'haut', 'bas']) {
+        await sendBar(zones[edge]);
+        for (const where of places(edge)) {
+          const p = await probe(zones[edge].zone, where);
+          const label = tag + ' (' + edge + ', ' + where + ')';
+          if (!p.attribute) problems.push(label + ' : l\'attribut data-bar-inset manque');
+          if (JSON.stringify(p.vars) !== JSON.stringify(expected[edge])) problems.push(say(label + ' : variables posées (attendu ' + JSON.stringify(expected[edge]) + ')', p.vars));
+          if (p.under.length) problems.push(say(label + ' : des éléments restent sous la zone de la barre', p.under.slice(0, 6)));
+          if (p.chromeLeft < -1 || p.chromeRight > p.width + 1 || p.chromeLeft > 1 || p.chromeRight < p.width - 1) problems.push(label + ' : la barre du haut n\'est plus pleine largeur : ' + p.chromeLeft + ' à ' + p.chromeRight + ' sur ' + p.width);
+          if (p.scrollsSideways) problems.push(label + ' : la page défile de côté');
+          if (p.barClipped) problems.push(label + ' : la barre du haut est rognée');
+        }
+        // La marge ne se pose qu'au bord de la barre : les autres côtés gardent le remplissage d'origine.
+        const pad = (await probe(zones[edge].zone, 'top')).bodyPadding;
+        const wantPad = edge === 'gauche' ? ['37px', '16px', '24px'] : edge === 'droite' ? ['16px', '38px', '24px'] : edge === 'bas' ? ['16px', '16px', '37px'] : ['16px', '16px', '24px'];
+        if (pad.join() !== wantPad.join()) problems.push(say(tag + ' (' + edge + ') : remplissage de la page (attendu ' + wantPad.join(' ') + ')', pad));
+      }
+      verified.push(tag + ' : les quatre bords, ' + Object.keys(expected).map((e) => e + ' ' + Object.values(expected[e])[0]).join(', ') + ', plus rien sous la zone en haut ni en bas du défilement');
+
+      // --- 3. Un vrai clic de souris sur un onglet, avec la barre à gauche : la page marche toujours, et c'est bien l'onglet qui reçoit le clic ---
+      await sendBar(zones.gauche);
+      await probe(zones.gauche.zone, 'top');
+      const second = await frame.evaluate(() => { const r = document.querySelectorAll('.page-tab')[1].getBoundingClientRect(); const f = document.getElementById('app'); return { x: r.left + r.width / 2, y: r.top + r.height / 2, hit: document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2).closest('.page-tab') !== null }; });
+      const offset = await page.evaluate(() => { const r = document.getElementById('app').getBoundingClientRect(); return { x: r.left, y: r.top }; });
+      if (!second.hit) problems.push(tag + ' : le centre du 2e onglet n\'est pas un onglet après la marge');
+      await page.mouse.click(offset.x + second.x, offset.y + second.y);
+      await settle(450);
+      const cur = await frame.evaluate(() => GristBI.store.getState().currentPageId);
+      if (cur !== 'p_analyse') problems.push(tag + ' : un vrai clic sur le 2e onglet n\'a pas ouvert « Analyse » : ' + cur);
+      await frame.evaluate(() => GristBI.store.setCurrentPage('p_ventes'));
+      verified.push(tag + ' : un vrai clic sur le 2e onglet, barre à gauche, ouvre « Analyse »');
+
+      // --- 4. L'Édition (plus de boutons) : la barre à gauche et à droite laisse toujours la zone libre ---
+      await setMode('edit');
+      for (const edge of ['gauche', 'droite']) {
+        await sendBar(zones[edge]);
+        const p = await probe(zones[edge].zone, 'top');
+        if (p.under.length) problems.push(say(tag + ' (Édition, ' + edge + ') : des éléments restent sous la zone', p.under.slice(0, 6)));
+        if (p.barClipped || p.scrollsSideways) problems.push(tag + ' (Édition, ' + edge + ') : barre rognée ou page qui défile de côté');
+      }
+      verified.push(tag + ' : en Édition, à gauche et à droite, plus rien sous la zone');
+      await setMode('read');
+
+      // --- 5. La zone change, puis disparaît : la marge suit, et la page revient EXACTEMENT à sa mise en page d'origine ---
+      await sendBar(zones.gauche);
+      await sendBar({ bord: 'gauche', epaisseur: 8, zone: { x: 0, y: 20, largeur: 12, hauteur: H - 40 } }); // tombe dans la gouttière de 16 px que la page laisse déjà
+      const gutter = await probe(zones.gauche.zone, 'top');
+      if (gutter.attribute || Object.keys(gutter.vars).length) problems.push(say(tag + ' : une zone dans la gouttière ne devait rien poser', gutter.vars));
+      await sendBar(zones.droite);
+      const right = await probe(zones.droite.zone, 'top');
+      if (right.vars['--bar-right'] !== '22px' || right.vars['--bar-left']) problems.push(say(tag + ' : de la gauche à la droite, la marge devait suivre', right.vars));
+      await sendBar({ bord: 'ailleurs', epaisseur: 33, zone: { x: 0, y: 0, largeur: 40, hauteur: 40 } }); // forme hors contrat : le kit rend null, rien n'est posé
+      await sendBar(null);
+      const none = await probe(zones.gauche.zone, 'top');
+      if (none.attribute || Object.keys(none.vars).length) problems.push(say(tag + ' : barre disparue, la marge devait partir', none.vars));
+      const b0 = base['gauchetop'];
+      if (none.tabLeft !== b0.tabLeft || none.chromeHeight !== b0.chromeHeight) problems.push(say(tag + ' : barre disparue, la page n\'est pas revenue à sa mise en page (onglet ' + none.tabLeft + ' contre ' + b0.tabLeft + ', barre ' + none.chromeHeight + ' contre ' + b0.chromeHeight + ')', none.bodyPadding));
+      verified.push(tag + ' : zone dans la gouttière = rien, changement de bord suivi, forme hors contrat = rien, barre disparue = page identique à l\'origine');
+    } catch (e) {
+      problems.push('exception du scénario (' + tag + ') : ' + String(e && e.message || e).split('\n')[0]);
+    } finally {
+      await context.close();
+    }
+  }
+  // --- 6. Au démarrage : la zone donnée par le CONTEXTE de GFS (et non par un événement) est posée avant que la personne agisse ---
+  if (mode === 'hosted') {
+    const context = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+    await context.addInitScript((fixture) => { window.__gristStubPreseed = fixture; }, auditFixture());
+    await context.route((u) => u.hostname !== '127.0.0.1', (route) => {
+      const u = new URL(route.request().url());
+      if (u.hostname === 'docs.getgrist.com' && u.pathname === '/grist-plugin-api.js') route.fulfill({ status: 200, contentType: 'text/javascript', body: gristApiBody() });
+      else { problems.push('requête vers un autre site : ' + u.origin + u.pathname); route.abort(); }
+    });
+    const page = await context.newPage();
+    page.on('console', (m) => { if (m.type() === 'error') problems.push('console : ' + m.text().slice(0, 240)); });
+    page.on('pageerror', (e) => problems.push('exception de page : ' + String(e.message || e).slice(0, 240)));
+    try {
+      const bar = { bord: 'bas', epaisseur: 33, zone: { x: 100, y: 363, largeur: 500, hauteur: 37 } };
+      await page.goto(origin + '/__gfs.html?w=700&h=400&barre=' + encodeURIComponent(JSON.stringify(bar)), { waitUntil: 'load' });
+      await page.waitForSelector('#app');
+      const frame = await (await page.$('#app')).contentFrame();
+      await frame.waitForFunction(() => window.GristBI && GristBI.store && GristBI.mainParts.S.dashboardReady, null, { timeout: 25000 });
+      await frame.waitForTimeout(700);
+      const start = await frame.evaluate(() => ({ attribute: document.documentElement.hasAttribute('data-bar-inset'), bottom: document.documentElement.style.getPropertyValue('--bar-bottom'), pad: getComputedStyle(document.body).paddingBottom }));
+      if (!start.attribute || start.bottom !== '13px' || start.pad !== '37px') problems.push('au démarrage, la zone du contexte de GFS devait poser 13 px en bas : ' + JSON.stringify(start));
+      verified.push('au démarrage la zone du contexte de GFS (barre en bas) pose déjà 13 px en bas');
+    } catch (e) {
+      problems.push('exception du scénario (démarrage) : ' + String(e && e.message || e).split('\n')[0]);
+    } finally {
+      await context.close();
+    }
+  }
+  return { problems, verified };
+}
+
 /**
  * Audit de l'interface, lot 2 « Un seul jeu de composants » (23/12/2026), à 700 × 400, au VRAI clavier et à la vraie souris :
  *  1. l'en-tête d'une tuile : quatre boutons de 26 px en Édition, trois en Lecture, et le menu « ⋯ » joué sans souris (ouvrir, parcourir, déplacer, voir les
@@ -6241,7 +6476,7 @@ async function auditLot2Scenario(browser, origin, { framed }) {
     const focus = () => frame.evaluate(() => {
       const el = document.activeElement; if (!el || el === document.body) return 'rien';
       const tile = el.closest('.tile');
-      return (tile ? tile.dataset.tileId + ' ' : '') + (el.id || Array.from(el.classList).join('.') || el.tagName.toLowerCase());
+      return (tile ? tile.dataset.tileId + ' ' : '') + (el.id || Array.from(el.classList).filter((c) => !c.startsWith('gf-')).join('.') || el.tagName.toLowerCase());
     });
     const expectFocus = async (wanted, where) => { const seen = await focus(); if (seen !== wanted) problems.push(where + ' : le focus devait être sur « ' + wanted + ' », il est sur « ' + seen + ' »'); };
 
@@ -6251,7 +6486,7 @@ async function auditLot2Scenario(browser, origin, { framed }) {
       const r = tile.querySelector('.tile-header').getBoundingClientRect();
       return {
         height: Math.round(r.height), order: Array.from(document.querySelectorAll('.tile[data-tile-id]')).map((x) => x.dataset.tileId),
-        buttons: Array.from(tile.querySelectorAll('.tile-actions button')).filter((b) => b.getClientRects().length).map((b) => { const x = b.getBoundingClientRect(); return { cls: b.className.split(' ')[0], w: x.width, h: x.height, aria: b.getAttribute('aria-label') || '', title: b.title }; }),
+        buttons: Array.from(tile.querySelectorAll('.tile-actions button')).filter((b) => b.getClientRects().length).map((b) => { const x = b.getBoundingClientRect(); return { cls: b.className.split(' ').find((c) => c.startsWith('tile-')), w: x.width, h: x.height, aria: b.getAttribute('aria-label') || '', title: b.title }; }),
       };
     }, id);
     const menu = () => frame.evaluate(() => {
@@ -6517,6 +6752,168 @@ async function auditLot2Scenario(browser, origin, { framed }) {
 }
 
 /**
+ * Consigne GFS 047 (kit 0.52.0), à 700 × 400, au vrai clic : les composants communs sont VRAIMENT ceux du kit et le bleu plein est unique.
+ *  - UN seul bouton à fond bleu plein par couche de l'écran (la page, ou le menu / la fenêtre ouverts par-dessus), en clair et en sombre ;
+ *  - un bouton plein, une grande action de fenêtre, un onglet, un titre de section et un bouton d'en-tête de tuile ont les MESURES d'un élément neuf du kit
+ *    (fond, couleur, arrondi, police, hauteur) : aucune feuille du widget ne les redessine ;
+ *  - un élément grisé porte `.gf-greyed` + `aria-disabled` (jamais `disabled`) et se lit à 4,5:1 (`auditContrastInPage`).
+ * `TEST_BROWSER_ONLY=composants` le joue seul (jamais pour fusionner).
+ */
+async function composantsScenario(browser, origin, { framed }) {
+  const problems = [];
+  const verified = [];
+  const kit = await openAuditPage(browser, origin, framed, problems);
+  const { context, page, settle, setMode, say, contrast } = kit;
+  try {
+    const frame = await kit.start();
+    const key = async (name) => { await page.keyboard.press(name); await settle(250); };
+    const fills = (layer) => frame.evaluate((sel) => {
+      const root = sel ? document.querySelector(sel) : document.body;
+      const shown = (el) => { for (let e = el; e; e = e.parentElement) { const cs = getComputedStyle(e); if (e.hidden || cs.display === 'none' || cs.visibility === 'hidden') return false; } const r = el.getBoundingClientRect(); return r.width > 0 && r.height > 0; };
+      const parse = (c) => { const m = c.match(/rgba?\(([^)]+)\)/) || c.match(/color\(srgb ([^)]+)\)/); if (!m) return null; const p = m[1].split(/[ ,/]+/).filter(Boolean).map(Number); const k = /color\(/.test(c) ? 255 : 1; return { r: p[0] * k, g: p[1] * k, b: p[2] * k, a: p.length > 3 ? p[3] : 1 }; };
+      const out = [];
+      if (!root) return ['(couche absente)'];
+      root.querySelectorAll('button, a, [role="button"], summary, .bar-count').forEach((el) => {
+        if (!shown(el)) return;
+        const c = parse(getComputedStyle(el).backgroundColor);
+        if (c && c.a >= 0.95 && c.b - c.r > 60 && c.b > 120) out.push(el.id || (el.className || el.tagName).toString().split(' ').slice(0, 3).join('.'));
+      });
+      return out;
+    }, layer || '');
+    // Un seul bleu plein par couche, dans les deux thèmes ; `expect` = les identifiants attendus.
+    const oneFill = async (where, layer, expect) => {
+      for (const theme of ['clair', 'sombre']) {
+        await frame.evaluate((dark) => { if (dark) document.documentElement.setAttribute('data-theme', 'dark'); else document.documentElement.removeAttribute('data-theme'); }, theme === 'sombre');
+        await settle(200);
+        const got = await fills(layer);
+        if (got.length > 1 || got.join() !== expect.join()) problems.push(say(where + ' (' + theme + ') : bleu plein attendu ' + JSON.stringify(expect) + ', vu', got));
+      }
+      await frame.evaluate(() => { document.documentElement.removeAttribute('data-theme'); });
+      await settle(150);
+    };
+
+    const play = async (lang) => {
+    await frame.evaluate((l) => { GristBI.i18n.setLang(l); }, lang);
+    await settle(300);
+    // --- 1. Les pages, sans rien d'ouvert -----------------------------------------------------------------------------------------------------
+    await setMode('read');
+    await frame.evaluate(() => { GristBI.store.setCurrentPage('p_ventes'); window.scrollTo(0, 0); });
+    await settle(400);
+    await oneFill('Lecture, tableau de bord', '', []);
+    await contrast('Lecture, tableau de bord');
+    await frame.evaluate(() => { GristBI.store.setCurrentPage('p_analyse'); window.scrollTo(0, 0); });
+    await settle(450);
+    await oneFill('Lecture, onglet vide', '', ['empty-state-add']);
+    await contrast('Lecture, onglet vide');
+    await frame.evaluate(() => { GristBI.store.setCurrentPage('p_ventes'); window.scrollTo(0, 0); });
+    await setMode('edit');
+    await settle(400);
+    await oneFill('Édition, tableau de bord', '', ['add-tile-open']);
+    await contrast('Édition, tableau de bord');
+    await frame.evaluate(() => { GristBI.store.setCurrentPage('p_analyse'); window.scrollTo(0, 0); });
+    await settle(700);
+    await oneFill('Édition, onglet vide et ses suggestions', '', ['welcome-add-all']);
+    await contrast('Édition, onglet vide');
+    if (lang === 'fr') verified.push('un seul bleu plein sur la page (Lecture : l\'action de l\'onglet vide ; Édition : « Ajouter » de la barre, puis « Ajouter ces visualisations » quand l\'accueil est là), en clair et en sombre');
+
+    // --- 2. Le panneau d'ajout, au vrai clic ----------------------------------------------------------------------------------------------------
+    await frame.evaluate(() => { GristBI.store.setCurrentPage('p_ventes'); window.scrollTo(0, 0); });
+    await settle(400);
+    await frame.click('#add-tile-open');
+    await frame.waitForSelector('#tile-panel:not([hidden]) #tile-type-grid .type-card', { timeout: 8000 });
+    await settle(500);
+    await oneFill('panneau d\'ajout, étape « Choisir »', '', []);
+    await frame.evaluate(() => { GristBI.closeTilePanel(false); GristBI.openTilePanel({ type: 'bar' }); });
+    await settle(700);
+    await oneFill('panneau d\'ajout, étape « Régler »', '', ['submit-tile']);
+    await contrast('panneau d\'ajout, étape « Régler »');
+    await frame.evaluate(() => { GristBI.closeTilePanel(false); });
+    await settle(400);
+    if (lang === 'fr') verified.push('panneau d\'ajout : aucun bleu à l\'étape « Choisir », UN seul (« Ajouter la visualisation ») à l\'étape « Régler », « Ajouter » de la barre en teinte douce');
+
+    // --- 3. Un menu et des fenêtres : une couche chacun -------------------------------------------------------------------------------------------
+    await frame.click('#filter-toggle');
+    await frame.waitForSelector('#filter-column-list .filter-column-item', { state: 'visible', timeout: 8000 });
+    await frame.click('#filter-column-list .filter-column-item');
+    await frame.waitForSelector('#apply-advanced-filter', { state: 'visible', timeout: 8000 });
+    await settle(300);
+    await oneFill('menu Filtre, étape 2', '#filter-popover', ['apply-advanced-filter']);
+    await key('Escape');
+    const WINDOWS = [
+      { id: 'settings-modal', name: 'Réglages', fills: [], open: () => frame.click('#open-settings') },
+      { id: 'comments-modal', name: 'Commentaires', fills: ['gf-btn.gf-btn-lg.gf-btn-primary'], open: () => frame.click('.tile[data-tile-id="t1"] .tile-comments') },
+      { id: 'keywords-modal', name: 'Mots-clés', fills: [], open: async () => { await frame.click('#data-pill'); await frame.waitForSelector('#open-keywords', { state: 'visible', timeout: 5000 }); await frame.click('#open-keywords'); } },
+      { id: 'pbix-import-modal', name: 'Import', fills: null, open: async () => { await frame.click('#data-pill'); await frame.waitForSelector('#open-pbix-import', { state: 'visible', timeout: 5000 }); await frame.click('#open-pbix-import'); } },
+    ];
+    for (const w of WINDOWS) {
+      await w.open();
+      await frame.waitForFunction((id) => !document.getElementById(id).hidden, w.id, { timeout: 5000 });
+      await settle(300);
+      const got = await fills('#' + w.id);
+      if (got.length > 1) problems.push(say(w.name + ' : plus d\'un bleu plein dans la fenêtre', got));
+      if (w.fills && got.join() !== w.fills.join()) problems.push(say(w.name + ' : bleu plein attendu ' + JSON.stringify(w.fills) + ', vu', got));
+      if (!w.fills && got.some((id) => !/pbix-import|csv-import/.test(id))) problems.push(say(w.name + ' : un bleu plein qui n\'est pas l\'action de l\'import', got));
+      // Une action de fenêtre est la grande taille du kit ; la croix est un bouton discret.
+      const sizes = await frame.evaluate((id) => Array.from(document.querySelectorAll('#' + id + ' .gf-btn-primary')).filter((b) => b.getBoundingClientRect().width > 0).map((b) => Math.round(b.getBoundingClientRect().height)), w.id);
+      if (sizes.some((h) => h < 30)) problems.push(say(w.name + ' : l\'action de la fenêtre devait être un grand bouton du kit (30 px au moins)', sizes));
+      await contrast('fenêtre ' + w.name);
+      await key('Escape');
+    }
+    if (lang === 'fr') verified.push('menu Filtre et quatre fenêtres : chacun sa couche, UN seul bleu plein (ou aucun), grandes actions de 30 px au moins, contraste 4,5:1');
+
+    // --- 4. Mesures : un élément du widget = un élément neuf du kit ----------------------------------------------------------------------------
+    await frame.evaluate(() => { GristBI.store.setCurrentPage('p_analyse'); window.scrollTo(0, 0); });
+    await settle(700);
+    const reference = await frame.evaluate(() => {
+      const holder = document.createElement('div');
+      holder.style.cssText = 'position:absolute;left:-9999px;top:0;';
+      holder.innerHTML = '<button id="ref-primary" class="gf-btn gf-btn-primary">x</button><button id="ref-lg" class="gf-btn gf-btn-lg gf-btn-primary">x</button><button id="ref-quiet" class="gf-btn gf-btn-quiet">x</button><h2 id="ref-title" class="gf-section-title">x</h2><div class="gf-tabs"><button id="ref-tab" class="gf-tab">x</button></div>';
+      document.body.appendChild(holder);
+      const take = (el, props) => { const cs = getComputedStyle(el); const o = {}; props.forEach((p) => { o[p] = cs[p]; }); return o; };
+      const BTN = ['backgroundColor', 'color', 'borderRadius', 'fontSize', 'fontWeight', 'height'];
+      const out = {
+        primary: take(holder.querySelector('#ref-primary'), BTN), lg: take(holder.querySelector('#ref-lg'), BTN), quiet: take(holder.querySelector('#ref-quiet'), BTN),
+        title: take(holder.querySelector('#ref-title'), ['fontSize', 'fontWeight', 'textTransform', 'letterSpacing', 'color']),
+        tab: take(holder.querySelector('#ref-tab'), ['fontSize', 'fontWeight', 'color', 'paddingLeft', 'paddingRight', 'borderBottomWidth']),
+      };
+      holder.remove();
+      return out;
+    });
+    const actual = (sel, props) => frame.evaluate(([s, ps]) => { const el = document.querySelector(s); if (!el) return null; const cs = getComputedStyle(el); const o = {}; ps.forEach((p) => { o[p] = cs[p]; }); return o; }, [sel, props]);
+    const BTN = ['backgroundColor', 'color', 'borderRadius', 'fontSize', 'fontWeight', 'height'];
+    const same = (what, a, b) => { if (!a) { problems.push(what + ' : élément introuvable'); return; } const diff = Object.keys(b).filter((k) => a[k] !== b[k]); if (diff.length) problems.push(say(what + ' : devait avoir les mesures d\'un élément neuf du kit (écart sur ' + diff.join(', ') + ')', diff.map((k) => [k, a[k], b[k]]))); };
+    same('bouton plein « Ajouter ces visualisations »', await actual('#welcome-add-all', BTN), reference.primary);
+    same('titre de section « Pour commencer »', await actual('#welcome-suggestions-body .welcome-title', ['fontSize', 'fontWeight', 'textTransform', 'letterSpacing', 'color']), reference.title);
+    same('un onglet de page (inactif)', await actual('#page-tabs .page-tab:not(.active)', ['fontSize', 'fontWeight', 'color', 'paddingLeft', 'paddingRight', 'borderBottomWidth']), reference.tab);
+    await frame.evaluate(() => { GristBI.store.setCurrentPage('p_ventes'); window.scrollTo(0, 0); });
+    await settle(500);
+    const header = await frame.evaluate(() => Array.from(document.querySelectorAll('.tile[data-tile-id="t1"] .tile-actions .gf-btn')).filter((b) => b.getBoundingClientRect().width > 0).map((b) => Math.round(b.getBoundingClientRect().height)));
+    if (header.length !== 4 || header.some((h) => h !== 26)) problems.push(say('en-tête d\'une tuile en Édition : quatre boutons discrets du kit de 26 px de haut', header));
+    // Un élément grisé du menu d'une tuile : la classe du kit, `aria-disabled`, jamais `disabled`.
+    await frame.click('.tile[data-tile-id="t1"] .tile-more');
+    await frame.waitForSelector('#tile-menu', { state: 'visible', timeout: 5000 });
+    await settle(250);
+    const greyed = await frame.evaluate(() => Array.from(document.querySelectorAll('#tile-menu .gf-greyed')).map((el) => ({ id: el.id, aria: el.getAttribute('aria-disabled'), disabled: el.disabled, title: !!el.getAttribute('title'), cursor: getComputedStyle(el).cursor })));
+    if (!greyed.length) problems.push('menu « ⋯ » de la première tuile : « Déplacer à gauche » devait être grisé (classe .gf-greyed)');
+    greyed.forEach((g) => { if (g.aria !== 'true' || g.disabled || !g.title) problems.push(say('un élément grisé : aria-disabled="true", jamais disabled, la raison en infobulle', g)); });
+    await contrast('menu « ⋯ » d\'une tuile');
+    await key('Escape');
+    if (lang === 'fr') verified.push('mesures : bouton plein, titre de section, onglet, en-tête de tuile (4 x 26 px) = un élément neuf du kit ; un grisé = .gf-greyed + aria-disabled + infobulle, 4,5:1');
+    };
+    for (const lang of ['fr', 'en']) {
+      const before = problems.length;
+      await play(lang);
+      for (let i = before; i < problems.length; i++) problems[i] += ' [' + lang + ']';
+    }
+    verified.push('les deux langues (fr, en) rejouées à l\'identique');
+  } catch (e) {
+    problems.push('exception du scénario : ' + String(e.message || e).split('\n')[0]);
+  }
+  await context.close();
+  return { problems, verified };
+}
+
+/**
  * Audit de l'interface, lot 4 « Les parcours » (23/12/2026), à 700 × 400, vraie souris et vrai clavier :
  *  1. les Réglages : deux groupes, une ligne par réglage qui dit ce qui est choisi, tout sur un écran ; une ligne se déplie au clavier, sa valeur suit le choix ;
  *  2. le menu Données : fermé, il tient sans défiler ; « Joindre une autre table » s'ouvre à la demande ; les lignes de menu ont la même hauteur partout ;
@@ -6703,11 +7100,14 @@ async function auditLot4Scenario(browser, origin, { framed }) {
     frame = page.mainFrame();
     if (framed) { await page.waitForSelector('#app'); frame = await (await page.$('#app')).contentFrame(); }
     kit.frame = frame; // `settle` attend dans le cadre d'après le rechargement
-    await frame.waitForFunction(() => window.GristBI && GristBI.mainParts && document.getElementById('empty-state-status').textContent.trim(), null, { timeout: 8000 });
+    await frame.waitForFunction(() => window.GristBI && GristBI.mainParts && document.getElementById('empty-state-title').textContent.trim(), null, { timeout: 8000 });
     await frame.evaluate(() => {
       GristBI.i18n.setLang('fr'); window.__sentences = [];
-      const el = document.getElementById('empty-state-status'); const note = () => { const text = el.getClientRects().length ? el.textContent.trim() : ''; if (window.__sentences[window.__sentences.length - 1] !== text) window.__sentences.push(text); };
-      note(); new MutationObserver(note).observe(el, { childList: true, characterData: true, subtree: true });
+      // L'écran de connexion est un écran vide du kit : sa forme courte est le titre, la phrase qui explique est le texte (audit de l'interface, consigne GFS 047).
+      // On note chaque phrase VISIBLE dans l'ordre où elle apparaît pour la première fois.
+      const els = ['empty-state-title', 'empty-state-status'].map((id) => document.getElementById(id));
+      const note = () => els.forEach((el) => { const text = el.getClientRects().length ? el.textContent.trim() : ''; if (text && !window.__sentences.includes(text)) window.__sentences.push(text); });
+      note(); els.forEach((el) => new MutationObserver(note).observe(el, { childList: true, characterData: true, subtree: true, attributes: true }));
     });
     await frame.waitForFunction(() => GristBI.mainParts.S.dashboardReady, null, { timeout: 20000 });
     await settle(300);
@@ -6804,6 +7204,12 @@ async function auditLot4Scenario(browser, origin, { framed }) {
       report('un seul mode de couleur (cadre isolé)', await modeScenario(browser, origin, { framed: true }), { violations: 'aucune erreur de console' });
       await browser.close(); server.close(); process.exit(failed ? 1 : 0);
     }
+    // `TEST_BROWSER_ONLY=composants` : seulement les composants communs du kit (consigne GFS 047) : un seul bleu plein, mesures du kit, grisé unique. Jamais pour fusionner.
+    if (process.env.TEST_BROWSER_ONLY === 'composants') {
+      report('composants du kit (page directe, 700 × 400)', await composantsScenario(browser, origin, { framed: false }), { violations: 'aucune erreur de console' });
+      report('composants du kit (cadre isolé, 700 × 400)', await composantsScenario(browser, origin, { framed: true }), { violations: 'aucune erreur de console' });
+      await browser.close(); server.close(); process.exit(failed ? 1 : 0);
+    }
     // `TEST_BROWSER_ONLY=audit4` : seulement le lot 4 de l'audit de l'interface (Réglages, menu Données, noms vides, ouverture lente). Jamais pour fusionner.
     if (process.env.TEST_BROWSER_ONLY === 'audit4') {
       report('audit de l\'interface, lot 4 (page directe, 700 × 400)', await auditLot4Scenario(browser, origin, { framed: false }), { violations: 'aucune erreur de console' });
@@ -6820,6 +7226,11 @@ async function auditLot4Scenario(browser, origin, { framed }) {
     if (process.env.TEST_BROWSER_ONLY === 'audit1') {
       report('audit de l\'interface, lot 1 (page directe, 700 × 400)', await auditLot1Scenario(browser, origin, { framed: false }), { violations: 'aucune erreur de console' });
       report('audit de l\'interface, lot 1 (cadre isolé, 700 × 400)', await auditLot1Scenario(browser, origin, { framed: true }), { violations: 'aucune erreur de console' });
+      await browser.close(); server.close(); process.exit(failed ? 1 : 0);
+    }
+    // `TEST_BROWSER_ONLY=bar` : seulement la marge près de la barre flottante de GFS (consigne 046). Jamais pour fusionner.
+    if (process.env.TEST_BROWSER_ONLY === 'bar') {
+      for (const mode of ['hosted', 'direct', 'framed']) report('marge près de la barre flottante de GFS : ' + mode, await barMarginScenario(browser, origin, { mode }), { violations: 'aucune erreur de console' });
       await browser.close(); server.close(); process.exit(failed ? 1 : 0);
     }
     // `TEST_BROWSER_ONLY=windows` : seulement les formes d'ambiance des fenêtres et du panneau (Lot 2 de l'habillage GFS). Jamais pour fusionner.
@@ -6917,8 +7328,15 @@ async function auditLot4Scenario(browser, origin, { framed }) {
     // Audit de l'interface, lot 1 « Place au contenu » (23/12/2026) : la barre sur une ligne, la vue et les filtres, l'onglet vide, les types d'abord, à 700 × 400.
     report('audit de l\'interface, lot 1 (page directe, 700 × 400) : vrais gestes, barre, vue et filtres, onglet vide, types d\'abord', await auditLot1Scenario(browser, origin, { framed: false }), { violations: 'aucune erreur de console' });
     report('audit de l\'interface, lot 1 (cadre isolé, 700 × 400)', await auditLot1Scenario(browser, origin, { framed: true }), { violations: 'aucune erreur de console' });
+    // Consigne GFS 046 (23/12/2026) : la marge près de la barre flottante de GFS, aux quatre bords, par le contexte puis par l'événement `barre` d'un faux GFS ; hors de GFS rien ne change.
+    report('marge près de la barre flottante de GFS (faux GFS, 700 × 400 puis 1280 × 900) : quatre bords, vrai clic, Édition, zone qui change, retour à l\'origine, zone du contexte', await barMarginScenario(browser, origin, { mode: 'hosted' }), { violations: 'aucune erreur de console' });
+    report('marge près de la barre flottante de GFS (page directe) : aucune marge', await barMarginScenario(browser, origin, { mode: 'direct' }), { violations: 'aucune erreur de console' });
+    report('marge près de la barre flottante de GFS (cadre isolé sans GFS) : aucune marge', await barMarginScenario(browser, origin, { mode: 'framed' }), { violations: 'aucune erreur de console' });
     report('audit de l\'interface, lot 2 (page directe, 700 × 400) : vrai clavier, en-tête et menu d\'une tuile, fenêtres, zones de clic', await auditLot2Scenario(browser, origin, { framed: false }), { violations: 'aucune erreur de console' });
     report('audit de l\'interface, lot 2 (cadre isolé, 700 × 400)', await auditLot2Scenario(browser, origin, { framed: true }), { violations: 'aucune erreur de console' });
+    // Consigne GFS 047 (kit 0.52.0) : les composants communs du kit sont vraiment ceux de l'écran, un seul bleu plein par couche, un seul grisé, à 700 × 400.
+    report('composants du kit (page directe, 700 × 400) : un seul bleu plein par couche, mesures du kit, grisé unique', await composantsScenario(browser, origin, { framed: false }), { violations: 'aucune erreur de console' });
+    report('composants du kit (cadre isolé, 700 × 400)', await composantsScenario(browser, origin, { framed: true }), { violations: 'aucune erreur de console' });
     report('audit de l\'interface, lot 4 (page directe, 700 × 400) : Réglages sur un écran, menu Données sans défilement, noms et commentaires vides, ouverture lente', await auditLot4Scenario(browser, origin, { framed: false }), { violations: 'aucune erreur de console' });
     report('audit de l\'interface, lot 4 (cadre isolé, 700 × 400)', await auditLot4Scenario(browser, origin, { framed: true }), { violations: 'aucune erreur de console' });
     // Réglages > Thème et couleurs (lot 3 de « Aligner l'habillage sur GFS », 03/12/2026) : vrais clics, matrice des priorités face aux thèmes de Grist, contrastes, verrous.

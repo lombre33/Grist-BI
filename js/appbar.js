@@ -178,7 +178,7 @@
 
   function onToggleClick(e) {
     const toggle = e.currentTarget;
-    if (toggle.disabled) return;
+    if (toggle.disabled || toggle.getAttribute('aria-disabled') === 'true') return;
     if (openState && openState.toggle === toggle) closePopovers(false);
     else openPopover(toggle);
   }

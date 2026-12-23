@@ -11,7 +11,7 @@
  *
  *   GristBI.dialogs.prompt({ title, label?, value?, confirmLabel?, emptyMessage? }) -> Promise<string | null>
  *     (`null` : annulé ; `''` : champ laissé vide)
- *   GristBI.dialogs.confirm({ title, message?, confirmLabel?, danger? }) -> Promise<boolean>
+ *   GristBI.dialogs.confirm({ title, message?, confirmLabel?, danger?, confirmReason? }) -> Promise<boolean>  (`confirmReason` : le bouton de validation reste GRISÉ, un clic dit pourquoi)
  *   GristBI.dialogs.notice({ title?, message }) -> Promise<void>
  *
  * Toujours à appeler avec `await` (ou en ignorant la promesse pour un simple message) : la fenêtre
@@ -74,10 +74,15 @@
 
   async function confirm(opts) {
     const Dialogs = await loadKit();
-    if (!Dialogs) return global.confirm(opts.message || opts.title);
+    // Sans le kit, la boîte du navigateur n'a pas de bouton grisé : la raison s'écrit alors dans son texte, et un « OK » ne vaut rien (le bouton ne pouvait pas servir).
+    if (!Dialogs) {
+      const text = [opts.message || opts.title, opts.confirmReason].filter(Boolean).join(' ');
+      return opts.confirmReason ? (global.alert(text), false) : global.confirm(text);
+    }
     return Dialogs.confirm({
       title: opts.title, message: opts.message,
-      confirmLabel: opts.confirmLabel || t('dialog.confirm'), cancelLabel: opts.cancelLabel || t('dialog.cancel'), danger: !!opts.danger
+      confirmLabel: opts.confirmLabel || t('dialog.confirm'), cancelLabel: opts.cancelLabel || t('dialog.cancel'), danger: !!opts.danger,
+      confirmReason: opts.confirmReason || undefined
     });
   }
 

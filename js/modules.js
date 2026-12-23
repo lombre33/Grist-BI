@@ -10,6 +10,7 @@
  * modules ne sont chargés qu'à la demande (rien ici ne s'exécute au démarrage hors l'enregistrement).
  *
  *  - kit-ambiance, kit-gfs-link, kit-dialogs : le kit commun des apps Grist Factory (sous-module Git `kit/`).
+ *  - kit-composants : les composants communs du kit (consigne GFS 047 : bouton, grisé, écran vide, onglets, titre de section ; js/greyed.js en lit le grisé).
  *  - kit-marque, kit-noms : la marque blanche (`marque=0`, consigne GFS 038) : `Marque.start()` retire du DOM tout `data-sans-marque` ; `noms.js` porte les noms de la suite
  *    (js/marque-blanche.js les reprend pour traduire dès le premier dessin, puis adopte ceux du kit).
  *  - kit-names-update, kit-i18n : la fenêtre commune de mise à jour des noms (consigne GFS 030) et la langue du kit (la même instance que celle des fenêtres :
@@ -22,6 +23,7 @@ window.GristBI.loader.register({
   'kit-noms': () => import('../kit/js/noms.js'),
   'kit-gfs-link': () => import('../kit/js/gfs-link.js'),
   'kit-dialogs': () => import('../kit/js/dialogs.js'),
+  'kit-composants': () => import('../kit/js/composants.js'),
   'kit-names-update': () => import('../kit/js/names-update/index.js'),
   'kit-i18n': () => import('../kit/js/i18n.js'),
   'duckdb': () => import('./vendor/duckdb/duckdb-browser.mjs')

@@ -277,7 +277,7 @@ async function verify(src) {
 
 const MUTANTS = [
   // Réglages
-  ['le style passe avant la langue', 'html', '<h4 class="settings-group-title"><span data-i18n="settings.group.doc">', '<h4 class="settings-group-title"><span data-i18n="settings.group.autre">'],
+  ['le style passe avant la langue', 'html', '<h4 class="settings-group-title gf-section-title"><span data-i18n="settings.group.doc">', '<h4 class="settings-group-title gf-section-title"><span data-i18n="settings.group.autre">'],
   ['un groupe ne dit plus pour qui il vaut', 'html', ' <small data-i18n="settings.group.me.note">sans effet pour les autres personnes</small>', ''],
   ['le style est déplié d\'office', 'html', '<details class="settings-section fold" id="settings-style-section">', '<details class="settings-section fold" id="settings-style-section" open>'],
   ['la disposition n\'est plus une ligne', 'html', '<details class="settings-section fold" id="settings-layout-section">', '<div class="settings-section" id="settings-layout-section">'],
@@ -294,7 +294,7 @@ const MUTANTS = [
   ['« Joindre » se montre en Lecture', 'html', '<details id="blend-bar" class="fold edit-only">', '<details id="blend-bar" class="fold">'],
   ['les tables liées ne sont plus nommées', 'session', "joinsValueEl.textContent = joins.map((j) => j.alias).join(', ');", ''],
   ['la table jointe n\'est plus dite', 'session', "blendValueEl.textContent = (currentBlend && currentBlend.secondaryTableId) || '';", "blendValueEl.textContent = '';"],
-  ['l\'import n\'est plus une ligne de menu', 'html', '<button id="open-pbix-import" type="button" class="menu-item edit-only"', '<button id="open-pbix-import" type="button" class="btn-secondary edit-only"'],
+  ['l\'import n\'est plus une ligne de menu', 'html', '<button id="open-pbix-import" type="button" class="menu-item edit-only"', '<button id="open-pbix-import" type="button" class="gf-btn edit-only"'],
   ['les lignes du menu Données sont plus hautes', 'css', '.popover-data .fold-head { min-height: 33px;', '.popover-data .fold-head { min-height: 38px;'],
   // Noms vides
   ['un nom vide est accepté', 'dialogs', 'if (text) return text;', 'return text;'],

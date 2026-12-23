@@ -418,6 +418,13 @@
     'dialog.cancel': { fr: 'Annuler', en: 'Cancel' },
     'dialog.close': { fr: 'Fermer', en: 'Close' },
     'dialog.notice.title': { fr: 'Information', en: 'Notice' },
+    'grey.title': { fr: 'Pas disponible pour l’instant', en: 'Not available right now' },
+    'grey.noTable': { fr: 'Disponible dès qu’une table est connectée.', en: 'Available once a table is connected.' },
+    'grey.busy': { fr: 'En cours…', en: 'In progress…' },
+    'keywords.start.noSource': { fr: 'Choisissez d’abord une colonne source.', en: 'Choose a source column first.' },
+    'tileForm.columns.first': { fr: 'Déjà en première position.', en: 'Already first.' },
+    'tileForm.columns.last': { fr: 'Déjà en dernière position.', en: 'Already last.' },
+    'opening.set.current': { fr: 'Cette vue s’ouvre déjà sur cet onglet.', en: 'This view already opens on this tab.' },
 
     // --- Extensions de GFS (js/extensions.js, consigne 019) : une fonction d'extension est grisée, jamais masquée ---
     'ext.name.nuage-de-mots': { fr: 'Nuage de mots', en: 'Word cloud' },

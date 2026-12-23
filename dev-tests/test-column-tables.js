@@ -114,7 +114,7 @@ function wiringChecks(src) {
   ok(/const current = S\.columnTable \|\| workingTableOf\(store\.getState\(\)\)/.test(panel), 'la table de travail est le choix par défaut');
   ok(/if \(key !== columnTablesShown\) \{/.test(panel) && /btn\.setAttribute\('aria-pressed'/.test(panel), 'les boutons ne sont reconstruits que si la liste des tables change : le focus reste sur le bouton cliqué');
   ok(/columnTablesEl\.addEventListener\('click'/.test(panel) && /chooseColumnTable\(btn\.dataset\.table\)/.test(panel), 'un clic sur un bouton choisit la table');
-  ok(/class="filter-table-btn" data-table="\$\{escapeHtml\(name\)\}"/.test(panel), 'le nom de la table est échappé');
+  ok(/class="gf-btn gf-btn-sm filter-table-btn" data-table="\$\{escapeHtml\(name\)\}"/.test(panel), 'le nom de la table est échappé');
 
   // Choisir une table : champ et résultats vidés, colonnes de CETTE table (lue en silence, 8 s au plus), le dernier choix compte.
   const choose = panel.slice(panel.indexOf('async function chooseColumnTable('), panel.indexOf('function resetColumnTable('));

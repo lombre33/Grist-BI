@@ -637,8 +637,8 @@
         + `<button type="button" class="col-move" data-dir="1" aria-label="${escapeHtml(t('tileForm.columns.down', { column: col }))}">▼</button>`);
       li.querySelector('span').textContent = col;
       li.querySelector('input').checked = checkedSet.has(col);
-      li.querySelector('[data-dir="-1"]').disabled = i === 0;
-      li.querySelector('[data-dir="1"]').disabled = i === order.length - 1;
+      GristBI.greyed.set(li.querySelector('[data-dir="-1"]'), i === 0 ? t('tileForm.columns.first') : '', { silent: true });
+      GristBI.greyed.set(li.querySelector('[data-dir="1"]'), i === order.length - 1 ? t('tileForm.columns.last') : '', { silent: true });
       tileColumnsList.appendChild(li);
     });
     // Colonnes des tables liées qu'on n'a pas encore jointes : cocher l'une d'elles pose la jointure (js/main-form.js), puis la colonne prend sa place.
@@ -664,7 +664,7 @@
     });
     if (focusCol) {
       const li = Array.from(tileColumnsList.children).find((n) => n.dataset.col === focusCol && !n.dataset.pending);
-      const btn = li && li.querySelector(`[data-dir="${focusDir}"]:not(:disabled)`) || (li && li.querySelector('.col-move:not(:disabled)'));
+      const btn = li && li.querySelector(`[data-dir="${focusDir}"]:not(:disabled):not([aria-disabled="true"])`) || (li && li.querySelector('.col-move:not(:disabled):not([aria-disabled="true"])'));
       if (btn) btn.focus({ preventScroll: true });
     }
   }

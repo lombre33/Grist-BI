@@ -7,10 +7,13 @@
      `'unsafe-eval'` en script-src : le fichier que Grist sert (`grist-plugin-api.js`, un bundle webpack) s'exécute par `eval` ; sans cela `grist` reste indéfini et le
      widget ne démarre pas (régression du 18/11, corrigée le 19/11). NE PAS LE RETIRER : `dev-tests/test-browser.js` charge cette page avec un `eval` et échoue sinon.
      Aucun code de ce dépôt n'appelle `eval` ni `new Function` (`dev-tests/test-safe-html.js`, `test-loader.js`).
-     `https:` en script-src : GFS donne l'adresse de ses bibliothèques (extensions) à l'exécution et nous ne la connaissons pas ; le chargeur y exige une empreinte
-     `integrity`. `connect-src https:` : l'adresse de téléchargement d'une pièce jointe est celle que Grist donne avec le jeton. `style-src 'unsafe-inline'` : les
+     `script-src` ne nomme que deux adresses ENTIÈRES d'un autre site (règle S4 de GFS, consigne 049, 23/12/2026 : plus de `https:` ouvert à tout script) : l'API que Grist sert (la première balise de script de la page,
+     plus bas) et PptxGenJS 4.0.1 chez jsDelivr (le repli de l'export PowerPoint, `js/pptx-export.js:PPTX_LIB_URL`). Les bibliothèques de GFS (extensions `d3-cloud` et `pdfjs`, copie de
+     PptxGenJS) viennent de la copie de GFS, sur la même origine que l'app : `'self'` les couvre ; si GFS en donnait une d'un autre site, il l'écrirait par une consigne. Une adresse
+     de plus = une ligne ici ET dans `dev-tests/test-csp.js`. `connect-src https:` ne change pas : l'adresse de téléchargement d'une pièce jointe est celle du serveur Grist de la
+     personne, qui varie. `style-src 'unsafe-inline'` : les
      styles posés par script (ECharts, photographie de la page). `base-uri 'none'` : règle S2 de GFS (consigne 025), la page n'a aucun élément « base ». `frame-ancestors` n'existe pas dans une balise `<meta>` : GFS et Grist cadrent le widget comme avant. -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-eval' 'wasm-unsafe-eval' 'sha256-32b09qgfkzdc6GLAfiouEFY+XmfAMUxoerF0iSh3O/w=' https:; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https: blob: data:; object-src 'none'; base-uri 'none'; form-action 'none'" />
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-eval' 'wasm-unsafe-eval' 'sha256-32b09qgfkzdc6GLAfiouEFY+XmfAMUxoerF0iSh3O/w=' https://docs.getgrist.com/grist-plugin-api.js https://cdn.jsdelivr.net/npm/pptxgenjs@4.0.1/dist/pptxgen.bundle.js; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https: blob: data:; object-src 'none'; base-uri 'none'; form-action 'none'" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
 <title>Grist BI Dashboard (POC)</title>
 <!-- Marque blanche (js/marque-blanche.js, consigne GFS 038) : quand l'adresse du widget porte `marque=0`, pose `data-marque="blanche"` sur <html> AVANT le premier dessin (la feuille cache
@@ -51,9 +54,11 @@
   }
 }
 </script>
+<link rel="stylesheet" href="kit/css/composants.css" />
 <link rel="stylesheet" href="css/style.css" />
 <link rel="stylesheet" href="css/dash-styles.css" />
 <link rel="stylesheet" href="css/layouts.css" />
+<link rel="stylesheet" href="css/bar-margin.css" />
 <link rel="stylesheet" href="kit/css/windows.css" />
 <link rel="stylesheet" href="kit/css/names-update.css" />
 </head>
@@ -67,37 +72,37 @@
     <header class="appbar" id="appbar">
       <h1 class="sr-only" data-i18n="topbar.title">Dashboard BI</h1>
 
-      <button id="data-pill" type="button" class="pill" data-popover="data-popover" aria-haspopup="dialog" aria-expanded="false">
+      <button id="data-pill" type="button" class="gf-btn pill" data-popover="data-popover" aria-haspopup="dialog" aria-expanded="false">
         <svg class="icon icon-db" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M2.5 3.5h11v9h-11zM2.5 7h11M6.5 3.5v9"/></svg>
         <span id="data-pill-name" class="pill-name">…</span>
         <small id="row-count" class="row-count"></small>
         <svg class="icon icon-chev icon-chev" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M4 6l4 4 4-4"/></svg>
       </button>
 
-      <div id="page-tabs" class="page-tabs" role="tablist" data-i18n-aria="pages.tablist" aria-label="Onglets"></div>
-      <button id="add-page" type="button" class="bar-btn bar-btn-icon edit-only" data-i18n-title="pages.addPage.title" data-i18n-aria="pages.addPage.title" title="Ajouter un onglet" aria-label="Ajouter un onglet">
+      <div id="page-tabs" class="page-tabs gf-tabs" role="tablist" data-i18n-aria="pages.tablist" aria-label="Onglets"></div>
+      <button id="add-page" type="button" class="gf-btn gf-btn-quiet bar-btn bar-btn-icon edit-only" data-i18n-title="pages.addPage.title" data-i18n-aria="pages.addPage.title" title="Ajouter un onglet" aria-label="Ajouter un onglet">
         <svg class="icon icon-plus" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M8 3v10M3 8h10"/></svg>
       </button>
 
       <span class="appbar-spacer"></span>
 
-      <button id="filter-toggle" type="button" class="bar-btn" data-popover="filter-popover" aria-haspopup="dialog" aria-expanded="false" data-i18n-aria="bar.filter" aria-label="Filtre">
+      <button id="filter-toggle" type="button" class="gf-btn gf-btn-quiet bar-btn" data-popover="filter-popover" aria-haspopup="dialog" aria-expanded="false" data-i18n-aria="bar.filter" aria-label="Filtre">
         <svg class="icon icon-filter" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M2 3h12l-4.5 5.5V13l-3-1.5V8.5L2 3Z"/></svg><span class="bar-label" data-i18n="bar.filter">Filtre</span><span id="filter-count" class="bar-count" hidden></span>
       </button>
-      <button id="views-toggle" type="button" class="bar-btn" data-popover="views-popover" aria-haspopup="dialog" aria-expanded="false">
+      <button id="views-toggle" type="button" class="gf-btn gf-btn-quiet bar-btn" data-popover="views-popover" aria-haspopup="dialog" aria-expanded="false">
         <svg class="icon icon-bookmark" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M4 2.5h8v11L8 10.5l-4 3v-11Z"/></svg><span class="bar-label" data-i18n="bar.views">Vues</span><span id="views-active-name" class="bar-view-name" hidden></span><span id="views-active-dot" class="bar-dot" hidden aria-hidden="true"></span><svg class="icon icon-chev icon-chev" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M4 6l4 4 4-4"/></svg>
       </button>
-      <button id="export-toggle" type="button" class="bar-btn" data-popover="export-popover" aria-haspopup="menu" aria-expanded="false" data-i18n-aria="bar.export" aria-label="Exporter">
+      <button id="export-toggle" type="button" class="gf-btn gf-btn-quiet bar-btn" data-popover="export-popover" aria-haspopup="menu" aria-expanded="false" data-i18n-aria="bar.export" aria-label="Exporter">
         <svg class="icon icon-download" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M8 2.5v8M4.5 7.5L8 11l3.5-3.5M3 13.5h10"/></svg><span class="bar-label" data-i18n="bar.export">Exporter</span><svg class="icon icon-chev icon-chev" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M4 6l4 4 4-4"/></svg>
       </button>
-      <button id="add-tile-open" type="button" class="bar-btn bar-btn-primary bar-btn-add edit-only" aria-haspopup="dialog" aria-controls="tile-panel" aria-expanded="false" data-i18n-aria="tilePanel.open.aria" aria-label="Ajouter une visualisation">
+      <button id="add-tile-open" type="button" class="gf-btn gf-btn-primary bar-btn bar-btn-add edit-only" aria-haspopup="dialog" aria-controls="tile-panel" aria-expanded="false" data-i18n-aria="tilePanel.open.aria" aria-label="Ajouter une visualisation">
         <svg class="icon icon-plus" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M8 3v10M3 8h10"/></svg><span class="bar-label bar-label-keep" data-i18n="tilePanel.open">Ajouter</span>
       </button>
       <span class="appbar-sep" aria-hidden="true"></span>
-      <button id="mode-toggle" type="button" class="bar-btn bar-btn-mode" aria-pressed="false">
+      <button id="mode-toggle" type="button" class="gf-btn bar-btn bar-btn-mode" aria-pressed="false">
         <svg class="icon icon-pencil icon-mode-edit" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M11.5 2.5l2 2L5 13l-2.8.8L3 11l8.5-8.5Z"/></svg><svg class="icon icon-check icon-mode-done" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M3.5 8.5l3 3 6-7"/></svg><span id="mode-toggle-label" class="bar-label">Modifier</span>
       </button>
-      <button id="open-settings" type="button" class="settings-btn" data-i18n-title="settings.button" data-i18n-aria="settings.button" title="Réglages" aria-label="Réglages">
+      <button id="open-settings" type="button" class="gf-btn gf-btn-quiet settings-btn" data-i18n-title="settings.button" data-i18n-aria="settings.button" title="Réglages" aria-label="Réglages">
         <svg class="icon icon-settings" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="3.2"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
       </button>
       <span class="badge-alpha" data-i18n="topbar.badgeAlpha">Alpha</span>
@@ -123,7 +128,7 @@
       </span>
       <span id="filter-badges" class="filter-badges"></span>
       <span id="advanced-filter-badges" class="filter-badges"></span>
-      <button id="clear-filter" type="button" class="btn-secondary btn-chip" data-i18n-aria="topbar.clearFilters" data-i18n-title="topbar.clearFilters" aria-label="Effacer les filtres" title="Effacer les filtres" hidden>
+      <button id="clear-filter" type="button" class="gf-btn gf-btn-sm btn-chip" data-i18n-aria="topbar.clearFilters" data-i18n-title="topbar.clearFilters" aria-label="Effacer les filtres" title="Effacer les filtres" hidden>
         <svg class="icon icon-close" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M4 4l8 8M12 4l-8 8"/></svg><span data-i18n="topbar.clearFilters.short">Effacer</span>
       </button>
     </div>
@@ -193,7 +198,7 @@
        panneau était justement le défaut relevé (retour d'Antoine du 18/11/2026). -->
   <div id="filter-popover" class="popover popover-filter" role="dialog" data-i18n-aria="filters.popover.aria" aria-label="Filtre" hidden>
     <div id="filter-step-columns" class="filter-step">
-      <p class="pop-title" data-i18n="filters.popover.title">Filtrer sur quelle colonne ?</p>
+      <p class="pop-title gf-section-title" data-i18n="filters.popover.title">Filtrer sur quelle colonne ?</p>
       <div id="filter-table-field" class="filter-table-field" hidden>
         <span id="filter-table-label" class="filter-table-label" data-i18n="filters.table.label">Table</span>
         <div id="filter-tables" class="filter-tables" role="group" aria-labelledby="filter-table-label"></div>
@@ -205,7 +210,7 @@
     </div>
     <form id="advanced-filter-form" class="filter-form" hidden>
       <div class="filter-step-head">
-        <button id="filter-back" type="button" class="link-btn" data-i18n="filters.back">← Colonnes</button>
+        <button id="filter-back" type="button" class="gf-btn gf-btn-quiet gf-btn-sm" data-i18n="filters.back">← Colonnes</button>
         <span id="filter-column-name" class="filter-column-name"></span>
       </div>
       <p id="filter-link-note" class="tile-advice tile-link-note" role="status" aria-live="polite" hidden></p>
@@ -250,8 +255,8 @@
       </div>
       <p id="filter-error" class="field-error" role="alert" hidden></p>
       <div class="pop-actions">
-        <button id="filter-cancel" type="button" class="btn-secondary" data-close-popover data-i18n="dialog.cancel">Annuler</button>
-        <button id="apply-advanced-filter" type="submit" class="btn-primary" data-i18n="filters.apply">Ajouter le filtre</button>
+        <button id="filter-cancel" type="button" class="gf-btn" data-close-popover data-i18n="dialog.cancel">Annuler</button>
+        <button id="apply-advanced-filter" type="submit" class="gf-btn gf-btn-primary" data-i18n="filters.apply">Ajouter le filtre</button>
       </div>
     </form>
   </div>
@@ -263,8 +268,8 @@
       <p id="views-empty" class="filter-hint" data-i18n="views.empty" hidden>Aucune vue sauvegardée pour l'instant. Posez des filtres, puis sauvegardez-les ici pour y revenir en un clic.</p>
     </div>
     <div class="pop-actions pop-actions-stack">
-      <button id="update-bookmark" type="button" class="btn-primary" data-close-popover hidden>Mettre à jour la vue</button>
-      <button id="save-bookmark" type="button" class="btn-secondary" data-close-popover>Sauvegarder la vue actuelle</button>
+      <button id="update-bookmark" type="button" class="gf-btn gf-btn-primary" data-close-popover hidden>Mettre à jour la vue</button>
+      <button id="save-bookmark" type="button" class="gf-btn" data-close-popover>Sauvegarder la vue actuelle</button>
     </div>
   </div>
 
@@ -296,14 +301,14 @@
     <div class="settings-modal-content" role="dialog" aria-modal="true" aria-labelledby="settings-title">
       <div class="settings-modal-header">
         <h3 id="settings-title" data-i18n="settings.button">Réglages</h3>
-        <button id="settings-close" type="button" class="settings-close" data-i18n-title="settings.close" data-i18n-aria="settings.close" title="Fermer" aria-label="Fermer">
+        <button id="settings-close" type="button" class="gf-btn gf-btn-quiet settings-close" data-i18n-title="settings.close" data-i18n-aria="settings.close" title="Fermer" aria-label="Fermer">
           <svg class="icon icon-close" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M4 4l8 8M12 4l-8 8"/></svg>
         </button>
       </div>
       <!-- Deux groupes (audit de l'interface du 23/12/2026, changement 13) : ce qui ne regarde que la personne, puis ce qui est enregistré dans le document et que tout le
            monde voit. Chaque réglage est UNE ligne (son nom, ce qui est choisi) dont le détail s'ouvre à la demande (<details>) : les cinq tiennent sur le premier écran d'un
            cadre de 400 px. La valeur affichée à droite est tenue à jour par js/main.js (setFoldValue). Même menu en Lecture et en Édition. -->
-      <h4 class="settings-group-title"><span data-i18n="settings.group.me">Pour moi</span> <small data-i18n="settings.group.me.note">sans effet pour les autres personnes</small></h4>
+      <h4 class="settings-group-title gf-section-title"><span data-i18n="settings.group.me">Pour moi</span> <small data-i18n="settings.group.me.note">sans effet pour les autres personnes</small></h4>
       <!-- Apparence de l'interface (js/appearance.js) : Thème et Couleurs, un choix PERSONNEL de la personne (jamais enregistré avec le tableau de bord, contrairement au style des tuiles) :
            retenu dans son navigateur, ou chez GFS quand il héberge le widget. Les radios sont câblées par js/main.js (refreshAppearanceOptions) ; « Grist » est grisé sous GFS et sous un
            style de tableau de bord autre que Standard (la phrase dessous dit pourquoi). Même réglage que Publipostage+ (clés `gristbi_theme`/`gristbi_palette`). -->
@@ -344,7 +349,7 @@
           <label><input type="radio" name="settings-lang" value="en" id="settings-lang-en"><span data-i18n="settings.language.en">English</span></label>
         </div>
       </div>
-      <h4 class="settings-group-title"><span data-i18n="settings.group.doc">Pour ce document</span> <small data-i18n="settings.group.doc.note">pour toutes les personnes</small></h4>
+      <h4 class="settings-group-title gf-section-title"><span data-i18n="settings.group.doc">Pour ce document</span> <small data-i18n="settings.group.doc.note">pour toutes les personnes</small></h4>
       <!-- Style des tuiles (js/styles.js, css/dash-styles.css) : un réglage du TABLEAU DE BORD, enregistré avec lui dans
            BI_Dashboard_Config, mais proposé en Lecture COMME en Édition (retour d'Antoine, 18/11/2026 : le menu Réglages doit être le même dans les deux modes). Les
            cartes de choix sont construites par js/main.js:renderStyleOptions d'après GristBI.styles.STYLE_IDS. -->
@@ -402,15 +407,15 @@
           <p class="settings-hint" data-i18n="opening.hint">Choisissez l'onglet du tableau de bord sur lequel cette vue de Grist s'ouvre, pour tous ceux qui y arrivent. C'est le widget qui l'enregistre dans le document : rien à enregistrer dans Grist.</p>
           <p class="opening-status" id="opening-status" role="status"></p>
           <div class="opening-actions">
-            <button id="opening-set" type="button" class="btn-secondary" data-i18n="opening.setGeneric">Ouvrir cette vue sur l'onglet actuel</button>
-            <button id="opening-clear" type="button" class="btn-secondary" data-i18n="opening.clear" hidden>Retirer</button>
+            <button id="opening-set" type="button" class="gf-btn gf-btn-lg" data-i18n="opening.setGeneric">Ouvrir cette vue sur l'onglet actuel</button>
+            <button id="opening-clear" type="button" class="gf-btn gf-btn-lg" data-i18n="opening.clear" hidden>Retirer</button>
           </div>
           <p class="settings-hint opening-note" id="opening-note" role="status"></p>
         </div>
       </details>
       <!-- Bas de la fenêtre : les Crédits, seuls. -->
       <div class="settings-section settings-credits">
-        <h4 class="settings-group-title" data-i18n="settings.credits.title">Crédits</h4>
+        <h4 class="settings-group-title gf-section-title" data-i18n="settings.credits.title">Crédits</h4>
         <dl class="settings-credits-list">
           <dt data-i18n="settings.credits.author" data-sans-marque>Auteur</dt>
           <dd data-sans-marque>Grist Factory</dd>
@@ -434,7 +439,7 @@
     <div class="settings-modal-content" role="dialog" aria-modal="true" aria-labelledby="keywords-title">
       <div class="settings-modal-header">
         <h3 id="keywords-title" data-i18n="keywords.title">Mots-clés des publications</h3>
-        <button id="keywords-close" type="button" class="settings-close" data-i18n-title="settings.close" data-i18n-aria="settings.close" title="Fermer" aria-label="Fermer">
+        <button id="keywords-close" type="button" class="gf-btn gf-btn-quiet settings-close" data-i18n-title="settings.close" data-i18n-aria="settings.close" title="Fermer" aria-label="Fermer">
           <svg class="icon icon-close" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M4 4l8 8M12 4l-8 8"/></svg>
         </button>
       </div>
@@ -449,7 +454,7 @@
           </label>
           <p id="keywords-pdf-needs" class="keywords-needs" hidden>
             <span data-i18n="keywords.needsGfs.note">Demande l’extension « Mots-clés des PDF » de {nom.suite}.</span>
-            <button id="keywords-pdf-add" type="button" class="link-btn">Ajouter l’extension</button>
+            <button id="keywords-pdf-add" type="button" class="gf-btn gf-btn-quiet gf-btn-sm">Ajouter l’extension</button>
           </p>
           <label class="keywords-radio" for="keywords-kind-text">
             <input type="radio" name="keywords-kind" id="keywords-kind-text" value="text">
@@ -490,8 +495,8 @@
         <p id="keywords-status" class="keywords-status" aria-live="polite"></p>
         <ul id="keywords-log" class="keywords-log" aria-label="" hidden></ul>
         <div class="pop-actions">
-          <button id="keywords-start" type="button" class="btn-primary" data-i18n="keywords.start">Extraire les mots-clés</button>
-          <button id="keywords-stop" type="button" class="btn-secondary" data-i18n="keywords.stop" hidden>Arrêter</button>
+          <button id="keywords-start" type="button" class="gf-btn gf-btn-lg gf-btn-primary" data-i18n="keywords.start">Extraire les mots-clés</button>
+          <button id="keywords-stop" type="button" class="gf-btn gf-btn-lg" data-i18n="keywords.stop" hidden>Arrêter</button>
         </div>
       </div>
     </div>
@@ -506,7 +511,7 @@
     <div class="settings-modal-content" role="dialog" aria-modal="true" aria-labelledby="comments-title">
       <div class="settings-modal-header">
         <h3 id="comments-title" data-i18n="comments.modal.title">Commentaires</h3>
-        <button id="comments-close" type="button" class="settings-close" data-i18n-title="settings.close" data-i18n-aria="settings.close" title="Fermer" aria-label="Fermer">
+        <button id="comments-close" type="button" class="gf-btn gf-btn-quiet settings-close" data-i18n-title="settings.close" data-i18n-aria="settings.close" title="Fermer" aria-label="Fermer">
           <svg class="icon icon-close" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M4 4l8 8M12 4l-8 8"/></svg>
         </button>
       </div>
@@ -525,7 +530,7 @@
           <textarea id="comment-text" data-i18n-placeholder="comments.text.placeholder" placeholder="Écrire un commentaire…" rows="2" required></textarea>
           <p id="comment-text-error" class="field-error" role="alert" data-i18n="comments.text.required" hidden>Le commentaire est vide : écrivez-le avant de l’ajouter.</p>
         </div>
-        <button type="submit" class="btn-primary" data-i18n="comments.submit">Ajouter</button>
+        <button type="submit" class="gf-btn gf-btn-lg gf-btn-primary" data-i18n="comments.submit">Ajouter</button>
       </form>
     </div>
   </div>
@@ -540,7 +545,7 @@
     <div class="settings-modal-content detail-modal-content" role="dialog" aria-modal="true" aria-labelledby="detail-modal-title">
       <div class="settings-modal-header">
         <h3 id="detail-modal-title"></h3>
-        <button id="detail-close" type="button" class="settings-close" data-i18n-title="settings.close" data-i18n-aria="settings.close" title="Fermer" aria-label="Fermer">
+        <button id="detail-close" type="button" class="gf-btn gf-btn-quiet settings-close" data-i18n-title="settings.close" data-i18n-aria="settings.close" title="Fermer" aria-label="Fermer">
           <svg class="icon icon-close" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M4 4l8 8M12 4l-8 8"/></svg>
         </button>
       </div>
@@ -558,7 +563,7 @@
     <div class="settings-modal-content" role="dialog" aria-modal="true" aria-labelledby="pbix-import-title">
       <div class="settings-modal-header">
         <h3 id="pbix-import-title" data-i18n="pbixImport.title">Importer un fichier Power BI</h3>
-        <button id="pbix-import-close" type="button" class="settings-close" data-i18n-title="settings.close" data-i18n-aria="settings.close" title="Fermer" aria-label="Fermer">
+        <button id="pbix-import-close" type="button" class="gf-btn gf-btn-quiet settings-close" data-i18n-title="settings.close" data-i18n-aria="settings.close" title="Fermer" aria-label="Fermer">
           <svg class="icon icon-close" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M4 4l8 8M12 4l-8 8"/></svg>
         </button>
       </div>
@@ -567,10 +572,10 @@
       <input type="file" id="pbix-import-file" accept=".pbix,.pbit" data-i18n-aria="pbixImport.fileAria" aria-label="Fichier Power BI (.pbix ou .pbit)" />
       <p id="pbix-import-status" class="pbix-import-status"></p>
       <ul id="pbix-import-results" class="pbix-import-results"></ul>
-      <button id="pbix-import-create" type="button" class="btn-primary" data-i18n="pbixImport.createSelected" hidden>Créer les tuiles sélectionnées</button>
+      <button id="pbix-import-create" type="button" class="gf-btn gf-btn-lg gf-btn-primary" data-i18n="pbixImport.createSelected" hidden>Créer les tuiles sélectionnées</button>
 
       <hr class="pbix-import-divider" />
-      <h4 data-i18n="pbixImport.csvTitle">Données (CSV exporté de Power BI)</h4>
+      <h4 class="gf-section-title" data-i18n="pbixImport.csvTitle">Données (CSV exporté de Power BI)</h4>
       <p data-i18n="pbixImport.csvIntro">Dans Power BI : clic droit sur un visuel, « Exporter les données ». Déposez ici le CSV obtenu : vous verrez un aperçu, et la table n’est créée qu’après votre accord.</p>
       <input type="file" id="csv-import-file" accept=".csv" data-i18n-aria="pbixImport.csvFileAria" aria-label="Fichier CSV exporté de Power BI" />
       <p id="csv-import-status" class="pbix-import-status"></p>
@@ -578,12 +583,12 @@
         <label for="csv-import-table-name" data-i18n="pbixImport.csvTableName">Nom de la table</label>
         <input type="text" id="csv-import-table-name" />
         <ul id="csv-import-columns" class="csv-import-columns"></ul>
-        <button id="csv-import-create" type="button" class="btn-primary" data-i18n="pbixImport.csvCreate">Créer la table</button>
+        <button id="csv-import-create" type="button" class="gf-btn gf-btn-lg" data-i18n="pbixImport.csvCreate">Créer la table</button>
       </div>
       <div id="csv-import-confirm" class="csv-import-confirm" hidden>
         <p id="csv-import-confirm-text"></p>
-        <button id="csv-import-confirm-no" type="button" class="btn-secondary" data-i18n="pbixImport.csvConfirmNo">Annuler</button>
-        <button id="csv-import-confirm-yes" type="button" class="btn-primary" data-i18n="pbixImport.csvConfirmYes">Confirmer la création</button>
+        <button id="csv-import-confirm-no" type="button" class="gf-btn gf-btn-lg" data-i18n="pbixImport.csvConfirmNo">Annuler</button>
+        <button id="csv-import-confirm-yes" type="button" class="gf-btn gf-btn-lg gf-btn-primary" data-i18n="pbixImport.csvConfirmYes">Confirmer la création</button>
       </div>
     </div>
   </div>
@@ -616,8 +621,8 @@
        déplace l'élément de la tuile d'un conteneur à l'autre sans le recréer (son graphique reste attaché). -->
   <section id="tiles-focus" class="tiles-focus" role="region" data-i18n-aria="zoom.zone.aria" aria-label="Tuiles agrandies" hidden>
     <div class="tiles-focus-bar">
-      <span id="tiles-focus-label" class="tiles-focus-label"></span>
-      <button id="tiles-focus-reset" type="button" class="btn-secondary btn-chip">
+      <span id="tiles-focus-label" class="tiles-focus-label gf-section-title"></span>
+      <button id="tiles-focus-reset" type="button" class="gf-btn gf-btn-sm btn-chip">
         <svg class="icon icon-collapse" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M6.5 2.5v4h-4M9.5 13.5v-4h4M2.5 6.5l4-4M13.5 9.5l-4 4"/></svg><span data-i18n="zoom.reset">Tout réduire</span>
       </button>
     </div>
@@ -632,29 +637,39 @@
   <!-- Suggestions de js/advice.js affichées par js/welcome.js : seulement en Édition, table connectée
        et aucune tuile. -->
   <div id="welcome-suggestions" class="welcome-suggestions edit-only" hidden>
-    <p id="welcome-no-rows" class="welcome-no-rows" role="status" hidden></p>
+    <!-- Table sans ligne : un écran vide du kit (icône, titre, phrase) ; il se cache avec sa phrase (`#welcome-no-rows`, écrite par js/welcome.js). -->
+    <div class="gf-empty welcome-empty-table">
+      <span class="gf-empty-icon"><svg class="icon" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><rect x="2" y="3" width="12" height="10" rx="1.5"/><path d="M2 7h12M6 7v6"/></svg></span>
+      <h2 class="gf-empty-title" data-i18n="welcome.emptyTable.title">Table vide</h2>
+      <p id="welcome-no-rows" class="gf-empty-text" role="status" hidden></p>
+    </div>
     <div id="welcome-suggestions-body">
-      <h2 class="welcome-title" data-i18n="welcome.title">Pour commencer</h2>
+      <h2 class="welcome-title gf-section-title" data-i18n="welcome.title">Pour commencer</h2>
       <ul id="welcome-cards" class="welcome-cards"></ul>
     </div>
     <div class="welcome-actions">
-      <button id="welcome-add-all" type="button" class="btn-primary" hidden>Ajouter ces visualisations</button>
-      <button id="welcome-more" type="button" class="btn-secondary" aria-expanded="false" aria-controls="welcome-cards" hidden>Voir d'autres suggestions</button>
-      <button id="welcome-import" type="button" class="btn-secondary" data-i18n="welcome.importPbix">Importer un fichier Power BI…</button>
+      <button id="welcome-add-all" type="button" class="gf-btn gf-btn-primary" hidden>Ajouter ces visualisations</button>
+      <button id="welcome-more" type="button" class="gf-btn" aria-expanded="false" aria-controls="welcome-cards" hidden>Voir d'autres suggestions</button>
+      <button id="welcome-import" type="button" class="gf-btn" data-i18n="welcome.importPbix">Importer un fichier Power BI…</button>
     </div>
   </div>
   <div id="empty-state" class="empty-state">
-    <span id="empty-state-status" role="status" hidden></span>
-    <button id="retry-connect" type="button" class="btn-secondary" data-i18n="status.retry" hidden>Réessayer</button>
-    <button id="import-file-connect" type="button" class="btn-secondary" data-i18n="status.importFile" hidden>Importer un fichier…</button>
-    <div id="empty-state-readhint" class="empty-state-read read-only">
-      <svg class="icon empty-state-icon" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M3.5 13V8M8 13V3.5M12.5 13V6"/><path d="M2 14h12"/></svg>
-      <h2 class="empty-state-title" data-i18n="emptyState.read.title">Cet onglet est vide</h2>
-      <p class="empty-state-text" data-i18n="emptyState.read.text">Ajoutez une première visualisation pour le remplir.</p>
-      <button id="empty-state-add" type="button" class="btn-primary" data-i18n="tilePanel.welcomeAdd">Ajouter une visualisation</button>
+    <!-- L'état de la connexion (« Connexion… », « Aucune table », « Connexion impossible ») est un écran vide du kit : icône, titre, phrase, bouton. -->
+    <div id="empty-state-connection" class="gf-empty empty-state-connection">
+      <span class="gf-empty-icon"><svg class="icon" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><rect x="2" y="3" width="12" height="10" rx="1.5"/><path d="M2 7h12M6 7v6"/></svg></span>
+      <h2 id="empty-state-title" class="gf-empty-title"></h2>
+      <p id="empty-state-status" class="gf-empty-text" role="status" hidden></p>
+      <button id="retry-connect" type="button" class="gf-btn" data-i18n="status.retry" hidden>Réessayer</button>
+      <button id="import-file-connect" type="button" class="gf-btn" data-i18n="status.importFile" hidden>Importer un fichier…</button>
+    </div>
+    <div id="empty-state-readhint" class="gf-empty empty-state-read read-only">
+      <span class="gf-empty-icon"><svg class="icon" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M3.5 13V8M8 13V3.5M12.5 13V6"/><path d="M2 14h12"/></svg></span>
+      <h2 class="gf-empty-title" data-i18n="emptyState.read.title">Cet onglet est vide</h2>
+      <p class="gf-empty-text" data-i18n="emptyState.read.text">Ajoutez une première visualisation pour le remplir.</p>
+      <button id="empty-state-add" type="button" class="gf-btn gf-btn-primary" data-i18n="tilePanel.welcomeAdd">Ajouter une visualisation</button>
     </div>
   </div>
-  <button id="welcome-add" type="button" class="btn-primary edit-only" data-i18n="tilePanel.welcomeAdd" hidden>Ajouter une visualisation</button>
+  <button id="welcome-add" type="button" class="gf-btn gf-btn-primary edit-only" data-i18n="tilePanel.welcomeAdd" hidden>Ajouter une visualisation</button>
   <details id="welcome-help" class="welcome-help edit-only" hidden>
     <summary data-i18n="welcome.help">Comment ça marche ?</summary>
     <p data-i18n="welcome.subtitle">Des visualisations adaptées à vos données : un clic suffit, vous pourrez les modifier ensuite.</p>
@@ -671,7 +686,7 @@
   <aside id="tile-panel" class="tile-panel edit-only" role="dialog" aria-modal="false" aria-labelledby="tile-panel-title" hidden>
     <header class="tile-panel-header">
       <h2 id="tile-panel-title">Ajouter une visualisation</h2>
-      <button id="tile-panel-close" type="button" class="bar-btn bar-btn-icon" data-i18n-aria="tilePanel.close" data-i18n-title="tilePanel.close" aria-label="Fermer" title="Fermer">
+      <button id="tile-panel-close" type="button" class="gf-btn gf-btn-quiet bar-btn-icon" data-i18n-aria="tilePanel.close" data-i18n-title="tilePanel.close" aria-label="Fermer" title="Fermer">
         <svg class="icon" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M4 4l8 8M12 4l-8 8"/></svg>
       </button>
     </header>
@@ -689,7 +704,7 @@
       <!-- « Analyser par nom plutôt que par numéro » : une colonne Référence ne contient que des numéros de ligne d'une autre table ; relier cette table
            donne accès à son contenu (js/advice-join.js, rempli par js/main-panel.js:renderJoin ; masqué tant qu'il n'y a rien à proposer). -->
       <section id="tile-join" class="tile-complete tile-join" aria-labelledby="tile-join-title" hidden>
-        <h3 id="tile-join-title" class="tile-complete-title" data-i18n="tilePanel.join.title">Analyser par nom plutôt que par numéro</h3>
+        <h3 id="tile-join-title" class="tile-complete-title gf-section-title" data-i18n="tilePanel.join.title">Analyser par nom plutôt que par numéro</h3>
         <p id="tile-join-lead" class="tile-complete-lead" data-i18n="tilePanel.join.lead">Des colonnes de cette table ne contiennent que des numéros de ligne d'une autre table. La relier donne accès à son contenu.</p>
         <ul id="tile-join-list" class="tile-complete-list"></ul>
         <p id="tile-join-done" class="tile-join-done" role="status" aria-live="polite"></p>
@@ -697,7 +712,7 @@
       <!-- « Compter les lignes liées » : d'autres lignes visent celles de cette table (une Référence ou une liste) ; leur nombre peut devenir une colonne
            (js/advice-join.js, rempli par js/main-suggest.js:renderJoin avec « Analyser par nom plutôt que par numéro » ; masqué tant qu'il n'y a rien à proposer). -->
       <section id="tile-count" class="tile-complete tile-join tile-count" aria-labelledby="tile-count-title" hidden>
-        <h3 id="tile-count-title" class="tile-complete-title" data-i18n="tilePanel.count.title">Compter les lignes liées</h3>
+        <h3 id="tile-count-title" class="tile-complete-title gf-section-title" data-i18n="tilePanel.count.title">Compter les lignes liées</h3>
         <p id="tile-count-lead" class="tile-complete-lead" data-i18n="tilePanel.count.lead">D'autres lignes renvoient à celles de cette table, ou leur liste les désigne : leur nombre peut devenir une colonne.</p>
         <ul id="tile-count-list" class="tile-complete-list"></ul>
         <p id="tile-count-done" class="tile-join-done" role="status" aria-live="polite"></p>
@@ -705,7 +720,7 @@
       <!-- « Pour compléter ce tableau de bord » : les suggestions que les tuiles posées ne couvrent pas encore (js/advice-complete.js, rempli par
            js/main-panel.js:renderCompletion ; masqué tant qu'il n'y a ni tuile ni suggestion). -->
       <section id="tile-complete" class="tile-complete" aria-labelledby="tile-complete-title" hidden>
-        <h3 id="tile-complete-title" class="tile-complete-title" data-i18n="tilePanel.complete.title">Pour compléter ce tableau de bord</h3>
+        <h3 id="tile-complete-title" class="tile-complete-title gf-section-title" data-i18n="tilePanel.complete.title">Pour compléter ce tableau de bord</h3>
         <p class="tile-complete-lead" data-i18n="tilePanel.complete.lead">Ce que vos données permettent et que vos tuiles ne montrent pas encore.</p>
         <ul id="tile-complete-list" class="tile-complete-list"></ul>
         <p id="tile-complete-live" class="sr-only" role="status" aria-live="polite"></p>
@@ -713,7 +728,7 @@
       <!-- « Ajouter une page entière » : les modèles de rapport proposés comme pages quand ils apportent au moins trois visualisations que les tuiles
            posées ne montrent pas encore (js/advice-pages.js, rempli par js/main-panel.js:renderPages ; masqué tant qu'il n'y a ni tuile ni proposition). -->
       <section id="tile-pages" class="tile-complete tile-pages" aria-labelledby="tile-pages-title" hidden>
-        <h3 id="tile-pages-title" class="tile-complete-title" data-i18n="tilePanel.pages.title">Ajouter un onglet entier</h3>
+        <h3 id="tile-pages-title" class="tile-complete-title gf-section-title" data-i18n="tilePanel.pages.title">Ajouter un onglet entier</h3>
         <p class="tile-complete-lead" data-i18n="tilePanel.pages.lead">Un ensemble de visualisations qui se complètent, dans un nouvel onglet.</p>
         <ul id="tile-pages-list" class="tile-complete-list"></ul>
         <p id="tile-pages-live" class="sr-only" role="status" aria-live="polite"></p>
@@ -748,7 +763,7 @@
     <section id="tile-panel-configure" class="tile-panel-step" data-step="configure" tabindex="-1" hidden>
       <div class="tile-type-line">
         <span id="tile-type-line-name" class="tile-type-line-name"></span>
-        <button id="tile-panel-back" type="button" class="link-btn" data-i18n="tilePanel.back">Changer de type</button>
+        <button id="tile-panel-back" type="button" class="gf-btn gf-btn-quiet gf-btn-sm" data-i18n="tilePanel.back">Changer de type</button>
       </div>
       <form id="add-tile-form" class="add-tile-form" novalidate>
     <div class="field" id="tile-type-field" hidden>
@@ -807,7 +822,7 @@
           <input type="text" id="tile-dimension" class="combobox-input" />
           <ul class="combobox-list" hidden></ul>
         </div>
-        <button type="button" id="tile-suggest-date-hierarchy" class="btn-secondary btn-tiny" data-i18n="tileForm.suggestDateHierarchy" hidden>Détailler par Année/Trimestre/Mois/Jour</button>
+        <button type="button" id="tile-suggest-date-hierarchy" class="gf-btn gf-btn-sm" data-i18n="tileForm.suggestDateHierarchy" hidden>Détailler par Année/Trimestre/Mois/Jour</button>
       </div>
       <div class="field field-checkbox" id="tile-wordcloud-split-field" hidden>
         <label for="tile-wordcloud-split">
@@ -839,7 +854,7 @@
       <div class="field" id="tile-radar-axes-field" hidden>
         <label for="tile-radar-axis-1" data-i18n="tileForm.radarAxes.label">Axes (colonnes numériques)</label>
         <div id="tile-radar-axes" class="drill-levels"></div>
-        <button type="button" id="tile-radar-axes-add" class="btn-secondary btn-tiny" data-i18n="tileForm.radarAxes.addAxis" hidden>+ Axe</button>
+        <button type="button" id="tile-radar-axes-add" class="gf-btn gf-btn-sm" data-i18n="tileForm.radarAxes.addAxis" hidden>+ Axe</button>
       </div>
       <div class="field" id="tile-measure-field">
         <label for="tile-measure" id="tile-measure-label">Mesure</label>
@@ -971,7 +986,7 @@
         <p id="tile-link-note" class="tile-advice tile-link-note" role="status" aria-live="polite" hidden></p>
         <p id="tile-advice" class="tile-advice" role="status" hidden></p>
         <div class="tile-preview" id="tile-preview-box">
-          <div class="tile-preview-head" data-i18n="tilePanel.preview.title">Aperçu</div>
+          <div class="tile-preview-head gf-section-title" data-i18n="tilePanel.preview.title">Aperçu</div>
           <div id="tile-preview" class="tile-preview-body" aria-live="polite"></div>
           <p id="tile-preview-empty" class="tile-preview-empty" data-i18n="tilePanel.preview.empty">Complétez les champs obligatoires pour voir l'aperçu.</p>
         </div>
@@ -981,7 +996,7 @@
             <div class="field" id="tile-drill-field">
               <label for="tile-drill-dimension-1" id="tile-drill-label">Drill-down</label>
               <div id="tile-drill-levels" class="drill-levels"></div>
-              <button type="button" id="tile-drill-add-level" class="btn-secondary btn-tiny" data-i18n="tileForm.drill.addLevel" hidden>+ Niveau</button>
+              <button type="button" id="tile-drill-add-level" class="gf-btn gf-btn-sm" data-i18n="tileForm.drill.addLevel" hidden>+ Niveau</button>
             </div>
             <div class="field field-checkbox" id="tile-drill-crossfilter-field" hidden>
               <label for="tile-drill-crossfilter">
@@ -1172,8 +1187,8 @@
           </div>
         </details>
         <div class="tile-panel-actions">
-          <button id="cancel-edit" type="button" class="btn-secondary" data-i18n="tileForm.cancel">Annuler</button>
-          <button id="submit-tile" type="submit" class="btn-primary">Ajouter la visualisation</button>
+          <button id="cancel-edit" type="button" class="gf-btn" data-i18n="tileForm.cancel">Annuler</button>
+          <button id="submit-tile" type="submit" class="gf-btn gf-btn-primary">Ajouter la visualisation</button>
         </div>
       </form>
     </section>
@@ -1248,7 +1263,9 @@
   <script src="js/grist-api-host.js"></script>
   <script src="js/duckdb-engine.js"></script>
   <script src="js/appbar.js"></script>
+  <script src="js/bar-margin.js"></script>
   <script src="js/dialogs.js"></script>
+  <script src="js/greyed.js"></script>
   <script src="js/save-queue.js"></script>
 <script src="js/main-core.js"></script>
   <script src="js/main-fields.js"></script>

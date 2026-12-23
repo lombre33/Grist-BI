@@ -225,7 +225,7 @@ function checkWindows(src) {
   ok(/keep: \(\) => \(commentTextInput\.value\.trim\(\) \? \{ key: 'windows\.keep\.comment'/.test(src.dialogs), 'un commentaire commencé retient la fenêtre');
   ok(/keep: \(\) => \(job \? \{ key: 'windows\.keep\.keywords'/.test(src.keywords), 'un travail en cours retient la fenêtre des mots-clés');
   ok(/onClose: \(\) => \{ if \(job\) job\.controller\.abort\(\); \}/.test(src.keywords), 'la croix arrête le travail en cours');
-  ok(/if \(csvImportCreateBtn\.disabled\) return[^\n]*\n\s*if \(csvImportParsed\) return[^\n]*\n\s*return pbixImportSuggestions\.length \?/.test(src.dialogs), 'un import en cours ou prêt retient la fenêtre');
+  ok(/if \(GristBI\.greyed\.is\(csvImportCreateBtn\)\) return[^\n]*\n\s*if \(csvImportParsed\) return[^\n]*\n\s*return pbixImportSuggestions\.length \?/.test(src.dialogs), 'un import en cours ou prêt retient la fenêtre');
   ok(/const tileId = commentsModalTileId;/.test(src.dialogs) && /addComment\(S\.currentTableId, tileId, author, text, reportId\)/.test(src.dialogs), 'un commentaire reste celui de la tuile sur laquelle il a été écrit');
   ['comment', 'keywords', 'import', 'importing'].forEach((k) => ok(hasBoth(src.app, `windows.keep.${k}`), `la phrase « ${k} » en français et en anglais`));
 }
@@ -254,6 +254,7 @@ function menuHarness(source) {
   draw();
   workspace.querySelector = (sel) => { const m = /data-tile-id="([^"]+)"/.exec(sel); return m && state.tiles.some((x) => x.id === m[1]) ? more[m[1]] : null; };
   const addButton = el('button add');
+  const greyCalls = [];
   let hook = null;
   const store = {
     getState: () => state,
@@ -268,10 +269,12 @@ function menuHarness(source) {
   const window = { GristBI: {
     mainParts: parts, dialogs: { confirm }, i18n: { t: (k, v) => k + (v ? JSON.stringify(v) : ''), tileTitle: (tile) => tile.title }, layouts: { moveTarget },
     appbar: { onOpen: (id, fn) => { assert.strictEqual(id, 'tile-menu'); hook = fn; }, closePopovers: () => { items['tile-menu'].hidden = true; log.push(['closeMenu']); } },
+    // Le grisé du widget (`js/greyed.js`, joué à part par `dev-tests/test-composants.js`) : ce que le kit laisse sur l'élément une fois chargé.
+    greyed: { set: (node, reason, opts) => { greyCalls.push([reason, Boolean(opts && opts.silent)]); if (reason) { node.setAttribute('aria-disabled', 'true'); node.title = reason; } else { node.removeAttribute('aria-disabled'); node.title = ''; } return node; } },
   } };
   vm.runInNewContext(source, { window, document: doc });
   const open = (id) => { items['tile-menu'].hidden = false; hook(more[id]); log.length = 0; };
-  return { doc, items, state, S, log, question, more, addButton, open, refresh: () => parts.refreshTileMenu(), item: (name) => items['tile-menu-' + name] };
+  return { doc, items, state, S, log, question, more, addButton, greyCalls, open, refresh: () => parts.refreshTileMenu(), item: (name) => items['tile-menu-' + name] };
 }
 
 async function checkTileMenu(src) {
@@ -283,6 +286,7 @@ async function checkTileMenu(src) {
   same(h.item('left').title, 'tile.moveLeft.none', 'une entrée grisée dit pourquoi');
   same(h.item('right').getAttribute('aria-disabled'), null, 'elle peut aller à droite');
   same(h.item('right').title, '', 'une entrée utilisable n\'a pas de raison à dire');
+  ok(h.greyCalls.length > 0 && h.greyCalls.every((c) => c[1] === true), 'le grisé d\'une entrée de menu est silencieux : la raison est dans son infobulle, un clic n\'ouvre pas de fenêtre');
   h.item('left').click();
   eq([h.log, h.items['tile-menu'].hidden], [[], false], 'une entrée grisée ne fait rien, le menu reste ouvert');
   h.item('right').click();
@@ -364,11 +368,11 @@ async function checkTileMenu(src) {
   // Le balisage : quatre boutons en Édition, trois en Lecture ; le menu et ses quatre entrées écrites en toutes lettres.
   const actions = src.render.slice(src.render.indexOf('<span class="tile-actions">'));
   const buttons = [...actions.slice(0, actions.indexOf('</span>`}</div>')).matchAll(/<button class="([^"]+)"([^>]*)>/g)];
-  const shown = (mode) => buttons.filter((b) => !b[1].split(' ').includes(mode === 'edit' ? 'read-only' : 'edit-only')).map((b) => b[1].split(' ')[0]).sort();
+  const shown = (mode) => buttons.filter((b) => !b[1].split(' ').includes(mode === 'edit' ? 'read-only' : 'edit-only')).map((b) => b[1].split(' ').find((c) => c.startsWith('tile-'))).sort();
   eq(shown('edit'), ['tile-comments', 'tile-edit', 'tile-more', 'tile-zoom'], 'les quatre boutons de l\'Édition');
   eq(shown('read'), ['tile-comments', 'tile-detail', 'tile-zoom'], 'les trois boutons de la Lecture');
   buttons.forEach((b) => ok(/aria-label=/.test(b[2]) && /title=/.test(b[2]), `${b[1]} : un nom et une infobulle`));
-  const moreAttrs = buttons.find((b) => b[1].startsWith('tile-more'))[2];
+  const moreAttrs = buttons.find((b) => b[1].split(' ').includes('tile-more'))[2];
   ['data-popover="tile-menu"', 'aria-haspopup="menu"', 'aria-controls="tile-menu"', 'aria-expanded="false"'].forEach((a) => ok(moreAttrs.includes(a), `« ⋯ » : ${a}`));
   ok(/GristBI\.appbar\.bind\(el\.querySelector\('\.tile-more'\)\)/.test(src.render), 'le « ⋯ » de chaque tuile se branche à sa création');
   ok(/^ {4}refreshTileMenu\(\);/m.test(src.render), 'chaque rendu met le menu ouvert à jour');
@@ -417,16 +421,26 @@ function checkCss(src) {
     return found.length ? found[found.length - 1] : undefined;
   };
   const px = (selector, prop) => parseFloat(decl(selector, prop)) || 0;
+  const rulesFor = (list, selector) => list.filter((r) => r.selector.split(',').map((x) => x.trim()).includes(selector));
 
   // Des carrés de 24 px au moins ; des lignes d'au moins 24 px de haut (les pixels réels se mesurent dans Chromium).
-  ['.filter-chip-remove', '.advanced-filter-chip-remove', '.page-tab-remove', '.col-move', '.settings-close', '.tile-actions button'].forEach((s) => {
+  ['.filter-chip-remove', '.advanced-filter-chip-remove', '.page-tab-remove', '.col-move'].forEach((s) => {
     ok(px(s, 'width') >= 24 && px(s, 'height') >= 24, `${s} : une zone de clic de 24 px au moins (${decl(s, 'width')} × ${decl(s, 'height')})`);
     same(decl(s, 'padding'), '0', `${s} : l'icône reste au milieu du carré`);
   });
-  ['.link-btn', '.btn-chip', '.settings-radio-row label', '.keywords-radio', '.field-checkbox label', '.columns-list label', '.prog-row', '.gantt-chip', 'input[type="file"]::file-selector-button']
+  ['.settings-radio-row label', '.keywords-radio', '.field-checkbox label', '.columns-list label', '.prog-row', '.gantt-chip', 'input[type="file"]::file-selector-button']
     .forEach((s) => ok(px(s, 'min-height') >= 24, `${s} : 24 px de haut au moins (${decl(s, 'min-height')})`));
-  ['.tile-actions button', '.settings-close'].forEach((s) => same(decl(s, 'width'), '26px', `${s} : 26 px, comme les autres boutons à icône`));
-  same(decl('.settings-btn', 'padding'), '5px', 'la roue des Réglages fait 26 px (16 + 2 × 5)');
+  // Les boutons de l'en-tête d'une tuile sont le bouton MOYEN du kit (26 px, sans bord) : ni largeur ni hauteur à eux dans la feuille ; une icône seule n'a pas de remplissage.
+  ok(['.tile-actions button', '.tile-actions .gf-btn'].every((s) => decl(s, 'width') === undefined && decl(s, 'height') === undefined), 'l\'en-tête d\'une tuile n\'a plus de taille de bouton à lui');
+  same(decl('.tile-actions .gf-btn', 'padding'), '0', 'une icône seule fait le carré du kit (remplissage nul)');
+  ok((src.render.match(/<button class="gf-btn gf-btn-quiet tile-/g) || []).length === 5, 'les cinq boutons de l\'en-tête d\'une tuile sont des boutons du kit (moyen, sans bord)');
+  // Les croix des fenêtres, la roue des Réglages et les petits boutons de la barre sont des boutons du kit (24 à 26 px de haut, `kit/css/composants.css`) :
+  // aucune taille à eux dans la feuille (consigne GFS 047), seulement la forme qu'ils prennent dans ce widget.
+  const html = src.html;
+  ok(/class="gf-btn gf-btn-quiet settings-close"/.test(html) && (html.match(/class="gf-btn gf-btn-quiet settings-close"/g) || []).length === 5, 'les cinq croix de fenêtre sont des boutons du kit');
+  ok(/id="open-settings" type="button" class="gf-btn gf-btn-quiet settings-btn"/.test(html), 'la roue des Réglages est un bouton du kit');
+  ok(/id="clear-filter" type="button" class="gf-btn gf-btn-sm btn-chip"/.test(html) && /id="tiles-focus-reset" type="button" class="gf-btn gf-btn-sm btn-chip"/.test(html), 'les boutons de rangée (Effacer, Tout réduire) sont des petits boutons du kit');
+  ok(rulesFor(rules, '.link-btn').length === 0 && rulesFor(rules, '.btn-chip').filter((r) => r.decls['min-height'] !== undefined).length === 0, 'plus de taille de bouton à soi dans la feuille');
   // Ce qui grossit sans pousser ses voisins : la marge négative rend ce que le remplissage ajoute.
   eq([decl('.breadcrumb-link', 'padding'), decl('.breadcrumb-link', 'margin')], ['5px 4px', '-5px -4px'], 'le fil d\'Ariane ne prend pas de place au graphique');
   eq([decl('.settings-credits-list a', 'padding'), decl('.settings-credits-list a', 'margin')], ['5px 0', '-5px 0'], 'les liens des Crédits ne poussent pas les lignes');
@@ -514,8 +528,9 @@ const MUTANTS = [
   ['la question sans anglais', 'panels', 'en: \'Delete the “{title}” tile? Its settings will be lost. Your data does not change.\'', 'en: \'\''],
   // le menu d'une tuile
   ['l\'entrée grisée agit quand même', 'menu', 'if (item.getAttribute(\'aria-disabled\') === \'true\') return;', ''],
-  ['l\'entrée grisée ne dit pas pourquoi', 'menu', 'item.title = stuck ? t(reasonKey) : \'\';', ''],
-  ['l\'entrée reste grisée', 'menu', ' else item.removeAttribute(\'aria-disabled\');', ''],
+  ['l\'entrée grisée ne dit pas pourquoi', 'menu', 'GristBI.greyed.set(item, stuck ? t(reasonKey) : \'\', { silent: true });', 'GristBI.greyed.set(item, stuck ? \'-\' : \'\', { silent: true });'],
+  ['l\'entrée reste grisée', 'menu', 'GristBI.greyed.set(item, stuck ? t(reasonKey) : \'\', { silent: true });', 'GristBI.greyed.set(item, t(reasonKey), { silent: true });'],
+  ['l\'entrée grisée explique au clic (une fenêtre par-dessus le menu)', 'menu', 'GristBI.greyed.set(item, stuck ? t(reasonKey) : \'\', { silent: true });', 'GristBI.greyed.set(item, stuck ? t(reasonKey) : \'\');'],
   ['les raisons échangées', 'menu', 'refreshMoveItem(rightItem, state, 1, \'tile.moveRight.none\')', 'refreshMoveItem(rightItem, state, 1, \'tile.moveLeft.none\')'],
   ['une tuile agrandie se déplace', 'menu', 'item.hidden = state.zoomedTileIds.includes(tileId);', ''],
   ['une note propose ses données', 'menu', 'dataItem.hidden = tile.type === \'text\';', ''],
@@ -532,8 +547,8 @@ const MUTANTS = [
   ['le menu survit à sa tuile', 'menu', '!tile || S.mode === \'read\'', 'S.mode === \'read\''],
   ['le menu reste ouvert en Lecture', 'menu', '!tile || S.mode === \'read\'', '!tile'],
   ['un menu fermé se referme à chaque rendu', 'menu', 'if (menuEl.hidden) return;', ''],
-  ['un cinquième bouton en Édition', 'render', 'class="tile-detail read-only"', 'class="tile-detail"'],
-  ['le « ⋯ » se montre en Lecture', 'render', 'class="tile-more edit-only"', 'class="tile-more"'],
+  ['un cinquième bouton en Édition', 'render', 'class="gf-btn gf-btn-quiet tile-detail read-only"', 'class="gf-btn gf-btn-quiet tile-detail"'],
+  ['le « ⋯ » se montre en Lecture', 'render', 'class="gf-btn gf-btn-quiet tile-more edit-only"', 'class="gf-btn gf-btn-quiet tile-more"'],
   ['le « ⋯ » n\'est pas branché', 'render', 'GristBI.appbar.bind(el.querySelector(\'.tile-more\'));', ''],
   ['le menu ouvert n\'est pas mis à jour', 'render', '    refreshTileMenu();', '    void 0;'],
   ['la suppression passe en tête', 'html', '<button id="tile-menu-left" type="button" class="menu-item" role="menuitem" data-i18n="tile.moveLeft">', '<button id="tile-menu-remove" type="button" class="menu-item" role="menuitem" data-i18n="tile.remove.aria">'],
@@ -549,10 +564,12 @@ const MUTANTS = [
   ['la croix d\'un filtre grossit la pastille', 'css', 'margin: -5px -5px -5px -2px;', 'margin: 0;'],
   ['la croix d\'un onglet redevient petite', 'css', '  width: 24px;\n  height: 24px;\n  margin: 0 2px 0 -4px;', '  width: 18px;\n  height: 18px;\n  margin: 0 2px 0 -4px;'],
   ['les flèches d\'ordre redeviennent petites', 'css', '.col-move { width: 24px; height: 24px;', '.col-move {'],
-  ['les liens redeviennent bas', 'css', '  min-height: 24px;\n  padding: 2px 4px;', '  padding: 2px 4px;'],
+  ['le bouton « Effacer » n\'est plus un bouton du kit', 'html', 'id="clear-filter" type="button" class="gf-btn gf-btn-sm btn-chip"', 'id="clear-filter" type="button" class="btn-chip"'],
+  ['une croix de fenêtre n\'est plus un bouton du kit', 'html', '<button id="keywords-close" type="button" class="gf-btn gf-btn-quiet settings-close"', '<button id="keywords-close" type="button" class="settings-close"'],
   ['les cases redeviennent basses', 'css', '.field-checkbox label {\n  display: flex;\n  min-height: 24px;', '.field-checkbox label {\n  display: flex;'],
   ['le fil d\'Ariane mange le graphique', 'css', 'margin: -5px -4px;', 'margin: 0;'],
-  ['les boutons d\'une tuile redeviennent petits', 'css', '  width: 26px;\n  height: 26px;\n  align-items: center;\n  justify-content: center;\n  background: none;', '  width: 24px;\n  height: 22px;\n  background: none;'],
+  ['les boutons d\'une tuile ont une taille à eux', 'css', '.tile-actions .gf-btn { padding: 0; color: var(--text-muted); }', '.tile-actions .gf-btn { padding: 0; width: 22px; height: 22px; color: var(--text-muted); }'],
+  ['les boutons d\'une tuile ne sont plus des boutons du kit', 'render', '<button class="gf-btn gf-btn-quiet tile-zoom"', '<button class="tile-zoom"'],
   ['l\'en-tête d\'une tuile change de hauteur', 'css', 'min-height: 26px; margin-bottom: 4px;', 'min-height: 26px; margin-bottom: 8px;'],
   ['une entrée masquée du menu se voit', 'css', '.menu-item[hidden] { display: none; }', ''],
   ['une quatrième largeur de fenêtre', 'css', '#comments-modal .settings-modal-content { display: flex;', '#comments-modal .settings-modal-content { width: 380px; display: flex;'],

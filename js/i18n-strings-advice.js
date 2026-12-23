@@ -219,6 +219,7 @@
     'advice.intent.structure': { fr: 'Structure', en: 'Structure' },
     'advice.intent.goal': { fr: 'Objectif', en: 'Target' },
     'welcome.importPbix': { fr: 'Importer un fichier Power BI…', en: 'Import a Power BI file…' },
+    'welcome.emptyTable.title': { fr: 'Table vide', en: 'Empty table' },
     'welcome.emptyTable': { fr: 'La table « {table} » ne contient encore aucune ligne : ajoutez-en dans Grist, des suggestions apparaîtront ici.', en: 'Table “{table}” has no rows yet: add some in Grist and suggestions will appear here.' },
     // « Compléter ce tableau de bord » (js/advice-complete.js) : ce que les tuiles posées ne montrent pas encore.
     'advice.gap.overview': { fr: 'Aucun chiffre clé ne résume encore le total.', en: 'No headline figure sums up the total yet.' },

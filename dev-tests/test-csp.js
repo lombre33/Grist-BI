@@ -5,7 +5,8 @@
  * (`js/safe-html.js`, `js/loader.js`). Ce que ces essais figent, et qu'une retouche d'`index.html` peut défaire SANS erreur :
  *  - la balise existe, est dans `<head>` et AVANT toute balise `<script>` ou `<link>` (sinon Chromium ne l'applique pas à
  *    ce qui la précède) ;
- *  - `script-src` n'a ni `'unsafe-inline'`, ni joker, ni `data:`/`blob:`/`http:` ; il garde `'self'`, `'wasm-unsafe-eval'` (DuckDB-WASM) et
+ *  - `script-src` n'a ni `'unsafe-inline'`, ni joker, ni `data:`/`blob:`/`http:`, ni `https:` seul (règle S4 de GFS, consigne 049, 23/12/2026 : tout script de tout site)
+ *    et ne nomme que DEUX adresses entières d'un autre site (l'API de Grist et PptxGenJS chez jsDelivr, celles du code) ; il garde `'self'`, `'wasm-unsafe-eval'` (DuckDB-WASM) et
  *    `'unsafe-eval'` : le fichier que Grist sert (`grist-plugin-api.js`, bundle webpack) s'exécute par `eval`, sans quoi `grist` reste
  *    indéfini et le widget ne démarre pas (régression du 18/11/2026, corrigée le 19/11). Ce texte EXIGE donc `'unsafe-eval'` ; que la page
  *    démarre vraiment avec la vraie politique se mesure dans `dev-tests/test-browser.js` ;
@@ -56,10 +57,52 @@ for (const bad of ["'unsafe-inline'", "'unsafe-hashes'", '*', 'data:', 'blob:', 
 assert.ok(script.includes("'self'"), "script-src : 'self'");
 assert.ok(script.includes("'wasm-unsafe-eval'"), "script-src : 'wasm-unsafe-eval' (DuckDB-WASM)");
 assert.ok(script.includes("'unsafe-eval'"), "script-src : 'unsafe-eval' est NÉCESSAIRE : grist-plugin-api.js, que Grist sert, s'exécute par eval ; sans lui le widget ne démarre pas dans Grist (dev-tests/test-browser.js)");
-assert.ok(script.includes('https:'), 'script-src : https: (adresse des extensions de GFS, inconnue d\'avance ; le chargeur exige une empreinte)');
-for (const source of script) {
-  assert.ok(source === "'self'" || source === "'unsafe-eval'" || source === "'wasm-unsafe-eval'" || source === 'https:' || /^'sha256-[A-Za-z0-9+/]{43}='$/.test(source),
-    'source de script inattendue : ' + source);
+// Règle S4 de GFS (consigne 049) : jamais `https:` seul, seulement des adresses ENTIÈRES (schéma, hôte, chemin ; ni joker, ni requête ni fragment). Les deux adresses sont celles du code :
+// la balise <script> de l'API de Grist dans index.html, `PPTX_LIB_URL.src` de js/pptx-export.js. Une adresse de plus = une ligne ici, dans index.html et dans « Adresses que l'app appelle » de GFS-ETAT.md.
+const GRIST_API = 'https://docs.getgrist.com/grist-plugin-api.js';
+const PPTX_CDN = (fs.readFileSync(path.join(__dirname, '..', 'js', 'pptx-export.js'), 'utf8').match(/src: '(https:\/\/cdn\.jsdelivr\.net\/npm\/pptxgenjs@[^']+)'/) || [])[1];
+assert.ok(PPTX_CDN && PPTX_CDN.endsWith('pptxgen.bundle.js'), 'l\'adresse de PptxGenJS se lit dans js/pptx-export.js : ' + PPTX_CDN);
+const EXACT_ADDRESS = /^https:\/\/[a-z0-9][a-z0-9.-]*\.[a-z]{2,}\/[A-Za-z0-9._@\/+-]*[A-Za-z0-9]$/; // pas de joker, de port, de requête, de fragment ; un chemin qui ne finit pas par `/` : un fichier
+function checkScriptSources(sources) {
+  assert.ok(!sources.includes('https:'), 'script-src ne contient pas `https:` (n\'importe quel script de n\'importe quel site) : des adresses entières');
+  for (const source of sources) {
+    const allowed = source === "'self'" || source === "'unsafe-eval'" || source === "'wasm-unsafe-eval'" || /^'sha256-[A-Za-z0-9+/]{43}='$/.test(source) || (EXACT_ADDRESS.test(source) && !source.includes('*'));
+    assert.ok(allowed, 'source de script inattendue : ' + source);
+  }
+  const addresses = sources.filter((source) => /^https:/.test(source)).sort();
+  assert.deepStrictEqual(addresses, [GRIST_API, PPTX_CDN].sort(), 'script-src nomme exactement les deux adresses du code (API de Grist, PptxGenJS 4.0.1 chez jsDelivr)');
+  for (const required of ["'self'", "'wasm-unsafe-eval'", "'unsafe-eval'"]) assert.ok(sources.includes(required), 'script-src garde ' + required);
+}
+checkScriptSources(script);
+// Les adresses que la page charge elle-même par une balise <script src="https://…"> sont toutes dans la politique, telles quelles.
+for (const m of html.matchAll(/<script[^>]*\ssrc="(https:[^"]+)"/gi)) assert.ok(script.includes(m[1]), 'la politique nomme le script de la page : ' + m[1]);
+assert.ok(script.includes(GRIST_API), 'script-src : l\'API que Grist sert (`grist-plugin-api.js`, balise <script> d\'index.html)');
+// Fautes volontaires : chaque politique abîmée doit être REFUSÉE par ce contrôle (sinon il ne garde rien).
+{
+  const withoutHash = script.filter((source) => !source.startsWith("'sha256-"));
+  const fautes = [
+    ['https: rouvert à tout script', [...script, 'https:']],
+    ['https: seul à la place des adresses', script.filter((source) => !/^https:\/\/./.test(source)).concat('https:')],
+    ['l\'API de Grist retirée', script.filter((source) => source !== GRIST_API)],
+    ['PptxGenJS retiré', script.filter((source) => source !== PPTX_CDN)],
+    ['un hôte entier à la place d\'une adresse', script.map((source) => (source === PPTX_CDN ? 'https://cdn.jsdelivr.net' : source))],
+    ['un joker d\'hôte', script.map((source) => (source === PPTX_CDN ? 'https://*.jsdelivr.net/npm/pptxgenjs@4.0.1/dist/pptxgen.bundle.js' : source))],
+    ['un chemin à joker', script.map((source) => (source === PPTX_CDN ? 'https://cdn.jsdelivr.net/npm/*' : source))],
+    ['un dossier entier (barre finale)', script.map((source) => (source === PPTX_CDN ? 'https://cdn.jsdelivr.net/npm/' : source))],
+    ['une adresse de plus', [...script, 'https://cdn.example.org/lib.js']],
+    ['une autre version de PptxGenJS', script.map((source) => (source === PPTX_CDN ? PPTX_CDN.replace('4.0.1', '4.0.2') : source))],
+    ['une adresse http:', [...script, 'http://cdn.jsdelivr.net/npm/pptxgenjs@4.0.1/dist/pptxgen.bundle.js']],
+    ['une adresse avec requête', script.map((source) => (source === GRIST_API ? GRIST_API + '?v=1' : source))],
+    ['un joker', [...script, '*']],
+    ["'unsafe-inline' ajouté", [...script, "'unsafe-inline'"]],
+    ["'unsafe-eval' retiré", script.filter((source) => source !== "'unsafe-eval'")],
+    ["'self' retiré", script.filter((source) => source !== "'self'")]
+  ];
+  for (const [name, sources] of fautes) {
+    assert.throws(() => checkScriptSources(sources), undefined, 'faute volontaire non vue : ' + name);
+  }
+  assert.ok(withoutHash.length === script.length - 1, 'une seule empreinte en ligne');
+  console.log(`OK script-src — deux adresses entières et aucun \`https:\` ouvert (S4) ; ${fautes.length} fautes volontaires vues sur ${fautes.length}`);
 }
 assert.deepStrictEqual(directives['object-src'], ["'none'"]);
 assert.deepStrictEqual(directives['base-uri'], ["'none'"], 'règle S2 de GFS : aucune balise <base>');
