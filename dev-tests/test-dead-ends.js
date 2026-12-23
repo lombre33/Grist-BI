@@ -152,7 +152,7 @@ function checkWiring(src) {
   const sessionModel = (session.match(/async function openModelById[\s\S]*?\n  }\n/) || [''])[0];
 
   // Le kit épinglé est celui qui a la règle.
-  ok('le kit est à la 0.52.0 (les gestes « Ouvrir Apps et extensions » et « Recharger », consigne 042 ; les composants communs, consigne 047)', /"version":\s*"0\.52\.0"/.test(src.kit));
+  ok('le kit est à la 0.52.0 au moins (les gestes « Ouvrir Apps et extensions » et « Recharger », consigne 042 ; les composants communs, consigne 047 ; 0.55.0 depuis la 051)', (() => { const m = /"version":\s*"0\.(\d+)\.\d+"/.exec(src.kit); return !!m && Number(m[1]) >= 52; })());
 
   // Le nuage de mots : trois états, jamais un bouton faux.
   ok('`unavailableFor` existe', /function unavailableFor\(state\)/.test(cloud));
@@ -258,7 +258,7 @@ function mutate(source, from, to) {
 }
 const withSource = (name, text) => Object.assign({}, sources, { [name]: text });
 const wiringFaults = {
-  'le kit n\'est plus à la 0.52.0': withSource('kit', mutate(sources.kit, '"version": "0.52.0"', '"version": "0.47.0"')),
+  'le kit n\'est plus à la 0.52.0 au moins': withSource('kit', mutate(sources.kit, '"version": "0.55.0"', '"version": "0.47.0"')),
   'dans GFS, plus de bouton « Ajouter l\'extension »': withSource('cloud', mutate(sources.cloud, "return [t('chart.wordCloudNeedsExtension'), { label: t('ext.add'), onClick }];", "return [t('chart.wordCloudNeedsExtension')];")),
   'extension donnée mais fichier refusé : un bouton « Ajouter » faux': withSource('cloud', mutate(sources.cloud, "if (state === 'active') return [t('chart.wordCloudNeedsGfs')];", "if (state === 'active') return [t('chart.wordCloudNeedsGfs'), { label: t('ext.add'), onClick }];")),
   'hors de GFS : le bouton n\'est plus grisé': withSource('cloud', mutate(sources.cloud, 'title: t(\'ext.pending.standalone\'), disabled: true, onClick', 'title: t(\'ext.pending.standalone\'), onClick')),
