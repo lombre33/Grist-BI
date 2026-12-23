@@ -378,12 +378,6 @@
   .style-extra { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 24px; }
   .style-extra-title { grid-column: 1 / -1; }
 }
-/* Bas de la fenêtre Réglages : Langue (étroite) et Crédits (large) côte à côte quand il y a la place, l'un sous l'autre sinon. */
-.settings-footer .settings-subsection + .settings-subsection { margin-top: 16px; padding-top: 16px; border-top: 1px solid var(--border); }
-@media (min-width: 600px) {
-  .settings-footer { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2.4fr); gap: 0 28px; align-items: start; }
-  .settings-footer .settings-subsection + .settings-subsection { margin-top: 0; padding-top: 0; border-top: 0; }
-}
 /* Apparence de l'interface (Thème, Couleurs ; js/appearance.js) : deux choix personnels côte à côte quand il y a la place, l'un sous l'autre sinon. Un choix grisé (« Grist » sous GFS ou sous un style de
    tableau de bord) garde le texte lisible : couleur du texte discret, jamais une opacité qui le ferait passer sous 4,5:1. */
 .settings-appearance-grid .settings-subsection + .settings-subsection { margin-top: 14px; }

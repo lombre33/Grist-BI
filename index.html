@@ -95,7 +95,7 @@
       </button>
       <span class="appbar-sep" aria-hidden="true"></span>
       <button id="mode-toggle" type="button" class="bar-btn bar-btn-mode" aria-pressed="false">
-        <svg class="icon icon-pencil icon-mode-edit" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M11.5 2.5l2 2L5 13l-2.8.8L3 11l8.5-8.5Z"/></svg><svg class="icon icon-check icon-mode-done" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M3.5 8.5l3 3 6-7"/></svg><span id="mode-toggle-label" class="bar-label" data-i18n="mode.edit">Modifier</span>
+        <svg class="icon icon-pencil icon-mode-edit" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M11.5 2.5l2 2L5 13l-2.8.8L3 11l8.5-8.5Z"/></svg><svg class="icon icon-check icon-mode-done" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M3.5 8.5l3 3 6-7"/></svg><span id="mode-toggle-label" class="bar-label">Modifier</span>
       </button>
       <button id="open-settings" type="button" class="settings-btn" data-i18n-title="settings.button" data-i18n-aria="settings.button" title="Réglages" aria-label="Réglages">
         <svg class="icon icon-settings" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="3.2"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
@@ -139,41 +139,52 @@
         <ul class="combobox-list" hidden></ul>
       </div>
     </div>
-    <div id="blend-bar" class="pop-group edit-only">
-      <p class="pop-title" data-i18n="blend.title">Joindre une autre table</p>
-      <div class="pop-field">
-        <label for="blend-secondary-table" data-i18n="blend.secondaryTable.label">Table secondaire</label>
-        <div class="combobox">
-          <input type="text" id="blend-secondary-table" class="combobox-input" />
-          <ul class="combobox-list" hidden></ul>
+    <!-- Repliés (audit de l'interface du 23/12/2026, changement 14) : le menu tient sans défiler, la ligne dit ce qui est déjà joint ou lié. -->
+    <details id="blend-bar" class="fold edit-only">
+      <summary class="fold-head">
+        <span class="fold-title" data-i18n="blend.title">Joindre une autre table</span>
+        <span class="fold-value" id="blend-value"></span>
+      </summary>
+      <div class="fold-body">
+        <div class="pop-field">
+          <label for="blend-secondary-table" data-i18n="blend.secondaryTable.label">Table secondaire</label>
+          <div class="combobox">
+            <input type="text" id="blend-secondary-table" class="combobox-input" />
+            <ul class="combobox-list" hidden></ul>
+          </div>
+        </div>
+        <div class="pop-field">
+          <label for="blend-primary-column" data-i18n="blend.primaryColumn.label">Clé (table principale)</label>
+          <div class="combobox">
+            <input type="text" id="blend-primary-column" class="combobox-input" />
+            <ul class="combobox-list" hidden></ul>
+          </div>
+        </div>
+        <div class="pop-field">
+          <label for="blend-secondary-column" data-i18n="blend.secondaryColumn.label">Clé (table secondaire)</label>
+          <div class="combobox">
+            <input type="text" id="blend-secondary-column" class="combobox-input" />
+            <ul class="combobox-list" hidden></ul>
+          </div>
         </div>
       </div>
-      <div class="pop-field">
-        <label for="blend-primary-column" data-i18n="blend.primaryColumn.label">Clé (table principale)</label>
-        <div class="combobox">
-          <input type="text" id="blend-primary-column" class="combobox-input" />
-          <ul class="combobox-list" hidden></ul>
-        </div>
-      </div>
-      <div class="pop-field">
-        <label for="blend-secondary-column" data-i18n="blend.secondaryColumn.label">Clé (table secondaire)</label>
-        <div class="combobox">
-          <input type="text" id="blend-secondary-column" class="combobox-input" />
-          <ul class="combobox-list" hidden></ul>
-        </div>
-      </div>
-    </div>
+    </details>
     <!-- Tables liées par une colonne Référence (js/table-graph.js) : celles que « Relier » ou le choix d'une colonne d'une autre table ont jointes. -->
-    <div id="joins-bar" class="pop-group edit-only" hidden>
-      <p class="pop-title" data-i18n="joins.title">Tables liées</p>
-      <ul id="joins-list" class="joins-list"></ul>
-      <p id="joins-note" class="joins-note" role="status" aria-live="polite"></p>
+    <details id="joins-bar" class="fold edit-only" hidden>
+      <summary class="fold-head">
+        <span class="fold-title" data-i18n="joins.title">Tables liées</span>
+        <span class="fold-value" id="joins-value"></span>
+      </summary>
+      <div class="fold-body">
+        <ul id="joins-list" class="joins-list"></ul>
+        <p id="joins-note" class="joins-note" role="status" aria-live="polite"></p>
+      </div>
+    </details>
+    <div class="pop-lines edit-only">
+      <button id="open-keywords" type="button" class="menu-item edit-only" data-close-popover data-i18n="keywords.open">Mots-clés des publications…</button>
+      <button id="open-pbix-import" type="button" class="menu-item edit-only" data-close-popover data-i18n="pbixImport.button">Importer Power BI</button>
     </div>
-    <div class="pop-footer">
-      <button id="open-keywords" type="button" class="btn-secondary edit-only" data-close-popover data-i18n="keywords.open">Mots-clés des publications…</button>
-      <button id="open-pbix-import" type="button" class="btn-secondary edit-only" data-close-popover data-i18n="pbixImport.button">Importer Power BI</button>
-      <span id="render-time" class="render-time"></span>
-    </div>
+    <p id="render-time" class="render-time"></p>
   </div>
 
   <!-- Menu Filtre en deux étapes, pensé pour la souris : (1) la liste des colonnes, toutes visibles et
@@ -239,8 +250,8 @@
       </div>
       <p id="filter-error" class="field-error" role="alert" hidden></p>
       <div class="pop-actions">
-        <button id="apply-advanced-filter" type="submit" class="btn-primary" data-i18n="filters.apply">Ajouter le filtre</button>
         <button id="filter-cancel" type="button" class="btn-secondary" data-close-popover data-i18n="dialog.cancel">Annuler</button>
+        <button id="apply-advanced-filter" type="submit" class="btn-primary" data-i18n="filters.apply">Ajouter le filtre</button>
       </div>
     </form>
   </div>
@@ -289,105 +300,127 @@
           <svg class="icon icon-close" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M4 4l8 8M12 4l-8 8"/></svg>
         </button>
       </div>
-      <!-- Ouverture de CETTE vue de Grist : la page du tableau de bord sur laquelle le widget s'ouvre pour tous ceux qui y arrivent. Enregistrée par le
-           widget lui-même dans les options de sa section (js/widget-sections.js, jamais le bouton « Enregistrer » de Grist) ; remplie par js/main.js:refreshOpeningOptions,
-           masquée hors de Grist et dans GFS. Proposée en Lecture comme en Édition (même menu dans les deux modes). -->
-      <div class="settings-section" id="settings-opening-section" hidden>
-        <h4 id="settings-opening-title" data-i18n="opening.title">Ouverture de cette vue</h4>
-        <p class="settings-hint" data-i18n="opening.hint">Choisissez l'onglet du tableau de bord sur lequel cette vue de Grist s'ouvre, pour tous ceux qui y arrivent. C'est le widget qui l'enregistre dans le document : rien à enregistrer dans Grist.</p>
-        <p class="opening-status" id="opening-status" role="status"></p>
-        <div class="opening-actions">
-          <button id="opening-set" type="button" class="btn-secondary" data-i18n="opening.setGeneric">Ouvrir cette vue sur l'onglet actuel</button>
-          <button id="opening-clear" type="button" class="btn-secondary" data-i18n="opening.clear" hidden>Retirer</button>
-        </div>
-        <p class="settings-hint opening-note" id="opening-note" role="status"></p>
-      </div>
-      <!-- Style des tuiles (js/styles.js, css/dash-styles.css) : un réglage du TABLEAU DE BORD, enregistré avec lui dans
-           BI_Dashboard_Config, mais proposé en Lecture COMME en Édition (retour d'Antoine, 18/11/2026 : le menu Réglages doit être le même dans les deux modes). Les
-           cartes de choix sont construites par js/main.js:renderStyleOptions d'après GristBI.styles.STYLE_IDS. -->
-      <div class="settings-section" id="settings-style-section">
-        <h4 id="settings-style-title" data-i18n="style.title">Style des tuiles</h4>
-        <p class="settings-hint" data-i18n="style.hint">Change l'apparence de toutes les tuiles de ce tableau de bord. Enregistré avec lui.</p>
-        <div id="settings-style-options" class="style-options" role="radiogroup" aria-labelledby="settings-style-title"></div>
-      </div>
-      <!-- Disposition de la PAGE courante (js/layouts.js, css/layouts.css) : distincte du style, réglée page par page, enregistrée avec la page
-           dans BI_Dashboard_Config, mais proposée en Lecture comme en Édition (même menu dans les deux modes). Les cartes sont construites par js/main.js:renderLayoutOptions. -->
-      <div class="settings-section" id="settings-layout-section">
-        <h4 id="settings-layout-title" data-i18n="layout.title">Disposition de l'onglet</h4>
-        <p class="settings-hint" id="settings-layout-hint"></p>
-        <div id="settings-layout-options" class="style-options layout-options" role="radiogroup" aria-labelledby="settings-layout-title"></div>
-        <!-- Options de la disposition « Grille » (la grille d'origine) : valables pour TOUS les styles, Standard compris, posées par
-             js/styles.js:applyOptions et enregistrées avec le style (champ `styleOptions` de BI_Dashboard_Config). Les autres dispositions
-             dessinent leur propre trait et leur propre fond : ces deux options n'y changent rien. -->
-        <div class="style-extra" role="group" aria-labelledby="settings-style-extra-title">
-          <p class="style-extra-title" id="settings-style-extra-title" data-i18n="style.options.title">Options (tous les styles)</p>
-          <label class="style-check" for="settings-opt-hideBorders">
-            <input type="checkbox" id="settings-opt-hideBorders">
-            <span class="style-check-text">
-              <span class="style-check-name" data-i18n="style.option.hideBorders">Tuiles sans bordure apparente</span>
-              <span class="style-option-desc" data-i18n="style.option.hideBorders.desc">Plus de trait de contour : les tuiles se distinguent par leur fond et leur ombre.</span>
-            </span>
-          </label>
-          <label class="style-check" for="settings-opt-uniform">
-            <input type="checkbox" id="settings-opt-uniform">
-            <span class="style-check-text">
-              <span class="style-check-name" data-i18n="style.option.uniform">Tableau de bord uni</span>
-              <span class="style-option-desc" data-i18n="style.option.uniform.desc">Une seule surface : les tuiles prennent le fond de la page, se touchent, sans ombre ni coins arrondis.</span>
-            </span>
-          </label>
-        </div>
-      </div>
+      <!-- Deux groupes (audit de l'interface du 23/12/2026, changement 13) : ce qui ne regarde que la personne, puis ce qui est enregistré dans le document et que tout le
+           monde voit. Chaque réglage est UNE ligne (son nom, ce qui est choisi) dont le détail s'ouvre à la demande (<details>) : les cinq tiennent sur le premier écran d'un
+           cadre de 400 px. La valeur affichée à droite est tenue à jour par js/main.js (setFoldValue). Même menu en Lecture et en Édition. -->
+      <h4 class="settings-group-title"><span data-i18n="settings.group.me">Pour moi</span> <small data-i18n="settings.group.me.note">sans effet pour les autres personnes</small></h4>
       <!-- Apparence de l'interface (js/appearance.js) : Thème et Couleurs, un choix PERSONNEL de la personne (jamais enregistré avec le tableau de bord, contrairement au style des tuiles) :
            retenu dans son navigateur, ou chez GFS quand il héberge le widget. Les radios sont câblées par js/main.js (refreshAppearanceOptions) ; « Grist » est grisé sous GFS et sous un
            style de tableau de bord autre que Standard (la phrase dessous dit pourquoi). Même réglage que Publipostage+ (clés `gristbi_theme`/`gristbi_palette`). -->
-      <div class="settings-section settings-appearance" id="settings-appearance-section">
-        <h4 id="settings-appearance-title" data-i18n="appearance.title">Apparence de l’interface</h4>
-        <p class="settings-hint" data-i18n="appearance.hint">Votre choix, pour ce navigateur : il n’est pas enregistré avec le tableau de bord. Les graphiques gardent la palette du tableau de bord.</p>
-        <div class="settings-appearance-grid">
-          <div class="settings-subsection">
-            <p class="style-extra-title" id="settings-theme-title" data-i18n="appearance.theme.title">Thème</p>
-            <div class="settings-radio-row" role="radiogroup" aria-labelledby="settings-theme-title">
-              <label><input type="radio" name="settings-theme" value="system"><span data-i18n="appearance.theme.system">Automatique</span></label>
-              <label><input type="radio" name="settings-theme" value="light"><span data-i18n="appearance.theme.light">Clair</span></label>
-              <label><input type="radio" name="settings-theme" value="dark"><span data-i18n="appearance.theme.dark">Sombre</span></label>
+      <details class="settings-section fold settings-appearance" id="settings-appearance-section">
+        <summary class="fold-head">
+          <span class="fold-title" id="settings-appearance-title" data-i18n="appearance.title">Apparence de l’interface</span>
+          <span class="fold-value" id="settings-appearance-value"></span>
+        </summary>
+        <div class="fold-body">
+          <p class="settings-hint" data-i18n="appearance.hint">Votre choix, pour ce navigateur : il n’est pas enregistré avec le tableau de bord. Les graphiques gardent la palette du tableau de bord.</p>
+          <div class="settings-appearance-grid">
+            <div class="settings-subsection">
+              <p class="style-extra-title" id="settings-theme-title" data-i18n="appearance.theme.title">Thème</p>
+              <div class="settings-radio-row" role="radiogroup" aria-labelledby="settings-theme-title">
+                <label><input type="radio" name="settings-theme" value="system"><span data-i18n="appearance.theme.system">Automatique</span></label>
+                <label><input type="radio" name="settings-theme" value="light"><span data-i18n="appearance.theme.light">Clair</span></label>
+                <label><input type="radio" name="settings-theme" value="dark"><span data-i18n="appearance.theme.dark">Sombre</span></label>
+              </div>
+              <p class="settings-hint" data-i18n="appearance.theme.hint">« Automatique » reprend le thème de Grist, à défaut celui de votre système.</p>
             </div>
-            <p class="settings-hint" data-i18n="appearance.theme.hint">« Automatique » reprend le thème de Grist, à défaut celui de votre système.</p>
-          </div>
-          <div class="settings-subsection">
-            <p class="style-extra-title" id="settings-palette-title" data-i18n="appearance.palette.title">Couleurs</p>
-            <div class="settings-radio-row" role="radiogroup" aria-labelledby="settings-palette-title">
-              <label><input type="radio" name="settings-palette" value="factory"><span data-i18n="appearance.palette.factory">{nom.marque}</span></label>
-              <label><input type="radio" name="settings-palette" value="grist"><span data-i18n="appearance.palette.grist">Grist</span></label>
+            <div class="settings-subsection">
+              <p class="style-extra-title" id="settings-palette-title" data-i18n="appearance.palette.title">Couleurs</p>
+              <div class="settings-radio-row" role="radiogroup" aria-labelledby="settings-palette-title">
+                <label><input type="radio" name="settings-palette" value="factory"><span data-i18n="appearance.palette.factory">{nom.marque}</span></label>
+                <label><input type="radio" name="settings-palette" value="grist"><span data-i18n="appearance.palette.grist">Grist</span></label>
+              </div>
+              <p class="settings-hint" data-i18n="appearance.palette.hint">« {nom.marque} » garde nos couleurs. « Grist » suit votre instance de Grist au plus près : ses gris, son vert, l’angle de ses boutons et sa police.</p>
+              <p class="settings-hint" id="settings-palette-lock" role="status" hidden></p>
             </div>
-            <p class="settings-hint" data-i18n="appearance.palette.hint">« {nom.marque} » garde nos couleurs. « Grist » suit votre instance de Grist au plus près : ses gris, son vert, l’angle de ses boutons et sa police.</p>
-            <p class="settings-hint" id="settings-palette-lock" role="status" hidden></p>
           </div>
+          <p class="settings-hint" id="settings-appearance-unsaved" role="status" data-i18n="appearance.unsaved" hidden>Ce choix s’applique, mais votre navigateur n’a pas pu le garder : il ne survivra pas au rechargement.</p>
         </div>
-        <p class="settings-hint" id="settings-appearance-unsaved" role="status" data-i18n="appearance.unsaved" hidden>Ce choix s’applique, mais votre navigateur n’a pas pu le garder : il ne survivra pas au rechargement.</p>
+      </details>
+      <div class="settings-section settings-row">
+        <span class="fold-title" id="settings-lang-title" data-i18n="settings.language.title">Langue</span>
+        <div class="settings-radio-row" role="radiogroup" aria-labelledby="settings-lang-title">
+          <label><input type="radio" name="settings-lang" value="fr" id="settings-lang-fr"><span data-i18n="settings.language.fr">Français</span></label>
+          <label><input type="radio" name="settings-lang" value="en" id="settings-lang-en"><span data-i18n="settings.language.en">English</span></label>
+        </div>
       </div>
-      <!-- Bas de la fenêtre : Langue (choix personnel) et Crédits côte à côte quand la fenêtre est large (le menu est horizontal,
-           retour d'Antoine du 18/11/2026 : « super étroit, plutôt un rectangle à l'horizontale »), l'un sous l'autre sinon. -->
-      <div class="settings-section settings-footer">
-        <div class="settings-subsection">
-          <h4 data-i18n="settings.language.title">Langue</h4>
-          <div class="settings-radio-row">
-            <label><input type="radio" name="settings-lang" value="fr" id="settings-lang-fr"><span data-i18n="settings.language.fr">Français</span></label>
-            <label><input type="radio" name="settings-lang" value="en" id="settings-lang-en"><span data-i18n="settings.language.en">English</span></label>
+      <h4 class="settings-group-title"><span data-i18n="settings.group.doc">Pour ce document</span> <small data-i18n="settings.group.doc.note">pour toutes les personnes</small></h4>
+      <!-- Style des tuiles (js/styles.js, css/dash-styles.css) : un réglage du TABLEAU DE BORD, enregistré avec lui dans
+           BI_Dashboard_Config, mais proposé en Lecture COMME en Édition (retour d'Antoine, 18/11/2026 : le menu Réglages doit être le même dans les deux modes). Les
+           cartes de choix sont construites par js/main.js:renderStyleOptions d'après GristBI.styles.STYLE_IDS. -->
+      <details class="settings-section fold" id="settings-style-section">
+        <summary class="fold-head">
+          <span class="fold-title" id="settings-style-title" data-i18n="style.title">Style des tuiles</span>
+          <span class="fold-value" id="settings-style-value"></span>
+        </summary>
+        <div class="fold-body">
+          <p class="settings-hint" data-i18n="style.hint">Change l'apparence de toutes les tuiles de ce tableau de bord. Enregistré avec lui.</p>
+          <div id="settings-style-options" class="style-options" role="radiogroup" aria-labelledby="settings-style-title"></div>
+        </div>
+      </details>
+      <!-- Disposition de la PAGE courante (js/layouts.js, css/layouts.css) : distincte du style, réglée page par page, enregistrée avec la page
+           dans BI_Dashboard_Config, mais proposée en Lecture comme en Édition (même menu dans les deux modes). Les cartes sont construites par js/main.js:renderLayoutOptions. -->
+      <details class="settings-section fold" id="settings-layout-section">
+        <summary class="fold-head">
+          <span class="fold-title" id="settings-layout-title" data-i18n="layout.title">Disposition de l'onglet</span>
+          <span class="fold-value" id="settings-layout-value"></span>
+        </summary>
+        <div class="fold-body">
+          <p class="settings-hint" id="settings-layout-hint"></p>
+          <div id="settings-layout-options" class="style-options layout-options" role="radiogroup" aria-labelledby="settings-layout-title"></div>
+          <!-- Options de la disposition « Grille » (la grille d'origine) : valables pour TOUS les styles, Standard compris, posées par
+               js/styles.js:applyOptions et enregistrées avec le style (champ `styleOptions` de BI_Dashboard_Config). Les autres dispositions
+               dessinent leur propre trait et leur propre fond : ces deux options n'y changent rien. -->
+          <div class="style-extra" role="group" aria-labelledby="settings-style-extra-title">
+            <p class="style-extra-title" id="settings-style-extra-title" data-i18n="style.options.title">Options (tous les styles)</p>
+            <label class="style-check" for="settings-opt-hideBorders">
+              <input type="checkbox" id="settings-opt-hideBorders">
+              <span class="style-check-text">
+                <span class="style-check-name" data-i18n="style.option.hideBorders">Tuiles sans bordure apparente</span>
+                <span class="style-option-desc" data-i18n="style.option.hideBorders.desc">Plus de trait de contour : les tuiles se distinguent par leur fond et leur ombre.</span>
+              </span>
+            </label>
+            <label class="style-check" for="settings-opt-uniform">
+              <input type="checkbox" id="settings-opt-uniform">
+              <span class="style-check-text">
+                <span class="style-check-name" data-i18n="style.option.uniform">Tableau de bord uni</span>
+                <span class="style-option-desc" data-i18n="style.option.uniform.desc">Une seule surface : les tuiles prennent le fond de la page, se touchent, sans ombre ni coins arrondis.</span>
+              </span>
+            </label>
           </div>
         </div>
-        <div class="settings-subsection">
-          <h4 data-i18n="settings.credits.title">Crédits</h4>
-          <dl class="settings-credits-list">
-            <dt data-i18n="settings.credits.author" data-sans-marque>Auteur</dt>
-            <dd data-sans-marque>Grist Factory</dd>
-            <dt data-i18n="settings.credits.website" data-sans-marque>Site</dt>
-            <dd data-sans-marque><a href="https://grist-factory.fr" target="_blank" rel="noopener noreferrer">grist-factory.fr</a></dd>
-            <dt data-i18n="settings.credits.license">Licence</dt>
-            <dd><a href="https://github.com/lombre33/Grist-BI/blob/main/LICENSE" target="_blank" rel="noopener noreferrer">GNU GPL v3.0</a></dd>
-            <dt data-i18n="settings.credits.bio" data-sans-marque>Bio</dt>
-            <dd data-i18n="settings.credits.bioText" data-sans-marque>{nom.marque} conçoit des widgets libres pour Grist. Celui-ci réunit vos données dans des tableaux de bord dont les tuiles se filtrent entre elles.</dd>
-          </dl>
+      </details>
+      <!-- Ouverture de CETTE vue de Grist : la page du tableau de bord sur laquelle le widget s'ouvre pour tous ceux qui y arrivent. Enregistrée par le
+           widget lui-même dans les options de sa section (js/widget-sections.js, jamais le bouton « Enregistrer » de Grist) ; remplie par js/main.js:refreshOpeningOptions,
+           masquée hors de Grist et dans GFS. Proposée en Lecture comme en Édition (même menu dans les deux modes). -->
+      <details class="settings-section fold" id="settings-opening-section" hidden>
+        <summary class="fold-head">
+          <span class="fold-title" id="settings-opening-title" data-i18n="opening.title">Ouverture de cette vue</span>
+          <span class="fold-value" id="settings-opening-value"></span>
+        </summary>
+        <div class="fold-body">
+          <p class="settings-hint" data-i18n="opening.hint">Choisissez l'onglet du tableau de bord sur lequel cette vue de Grist s'ouvre, pour tous ceux qui y arrivent. C'est le widget qui l'enregistre dans le document : rien à enregistrer dans Grist.</p>
+          <p class="opening-status" id="opening-status" role="status"></p>
+          <div class="opening-actions">
+            <button id="opening-set" type="button" class="btn-secondary" data-i18n="opening.setGeneric">Ouvrir cette vue sur l'onglet actuel</button>
+            <button id="opening-clear" type="button" class="btn-secondary" data-i18n="opening.clear" hidden>Retirer</button>
+          </div>
+          <p class="settings-hint opening-note" id="opening-note" role="status"></p>
         </div>
+      </details>
+      <!-- Bas de la fenêtre : les Crédits, seuls. -->
+      <div class="settings-section settings-credits">
+        <h4 class="settings-group-title" data-i18n="settings.credits.title">Crédits</h4>
+        <dl class="settings-credits-list">
+          <dt data-i18n="settings.credits.author" data-sans-marque>Auteur</dt>
+          <dd data-sans-marque>Grist Factory</dd>
+          <dt data-i18n="settings.credits.website" data-sans-marque>Site</dt>
+          <dd data-sans-marque><a href="https://grist-factory.fr" target="_blank" rel="noopener noreferrer">grist-factory.fr</a></dd>
+          <dt data-i18n="settings.credits.license">Licence</dt>
+          <dd><a href="https://github.com/lombre33/Grist-BI/blob/main/LICENSE" target="_blank" rel="noopener noreferrer">GNU GPL v3.0</a></dd>
+          <dt data-i18n="settings.credits.bio" data-sans-marque>Bio</dt>
+          <dd data-i18n="settings.credits.bioText" data-sans-marque>{nom.marque} conçoit des widgets libres pour Grist. Celui-ci réunit vos données dans des tableaux de bord dont les tuiles se filtrent entre elles.</dd>
+        </dl>
       </div>
     </div>
   </div>
@@ -416,7 +449,7 @@
           </label>
           <p id="keywords-pdf-needs" class="keywords-needs" hidden>
             <span data-i18n="keywords.needsGfs.note">Demande l’extension « Mots-clés des PDF » de {nom.suite}.</span>
-            <button id="keywords-pdf-add" type="button" class="link-btn" data-i18n="keywords.needsGfs.add">Ajouter l’extension</button>
+            <button id="keywords-pdf-add" type="button" class="link-btn">Ajouter l’extension</button>
           </p>
           <label class="keywords-radio" for="keywords-kind-text">
             <input type="radio" name="keywords-kind" id="keywords-kind-text" value="text">
@@ -424,7 +457,7 @@
           </label>
         </fieldset>
         <div class="comment-field">
-          <label for="keywords-source-column" id="keywords-source-label" data-i18n="keywords.source.pdfColumn">Colonne des pièces jointes</label>
+          <label for="keywords-source-column" id="keywords-source-label">Colonne des pièces jointes</label>
           <select id="keywords-source-column"></select>
           <p id="keywords-source-empty" class="field-error" hidden></p>
         </div>
@@ -485,10 +518,12 @@
           <label for="comment-author" data-i18n="comments.author.label">Auteur</label>
           <input type="text" id="comment-author" data-i18n-placeholder="comments.author.placeholder" data-i18n-title="comments.author.autoTitle" placeholder="Votre nom" required />
           <span id="comment-author-note" class="comment-author-note" data-i18n="comments.author.autoNote" hidden>Reconnu depuis votre compte Grist.</span>
+          <p id="comment-author-error" class="field-error" role="alert" data-i18n="comments.author.required" hidden>Écrivez votre nom : il est affiché avec le commentaire.</p>
         </div>
         <div class="comment-field">
           <label for="comment-text" data-i18n="comments.text.label">Commentaire</label>
           <textarea id="comment-text" data-i18n-placeholder="comments.text.placeholder" placeholder="Écrire un commentaire…" rows="2" required></textarea>
+          <p id="comment-text-error" class="field-error" role="alert" data-i18n="comments.text.required" hidden>Le commentaire est vide : écrivez-le avant de l’ajouter.</p>
         </div>
         <button type="submit" class="btn-primary" data-i18n="comments.submit">Ajouter</button>
       </form>
@@ -547,8 +582,8 @@
       </div>
       <div id="csv-import-confirm" class="csv-import-confirm" hidden>
         <p id="csv-import-confirm-text"></p>
-        <button id="csv-import-confirm-yes" type="button" class="btn-primary" data-i18n="pbixImport.csvConfirmYes">Confirmer la création</button>
         <button id="csv-import-confirm-no" type="button" class="btn-secondary" data-i18n="pbixImport.csvConfirmNo">Annuler</button>
+        <button id="csv-import-confirm-yes" type="button" class="btn-primary" data-i18n="pbixImport.csvConfirmYes">Confirmer la création</button>
       </div>
     </div>
   </div>
@@ -604,7 +639,7 @@
     </div>
     <div class="welcome-actions">
       <button id="welcome-add-all" type="button" class="btn-primary" hidden>Ajouter ces visualisations</button>
-      <button id="welcome-more" type="button" class="btn-secondary" aria-expanded="false" aria-controls="welcome-cards" hidden data-i18n="welcome.more">Voir d'autres suggestions</button>
+      <button id="welcome-more" type="button" class="btn-secondary" aria-expanded="false" aria-controls="welcome-cards" hidden>Voir d'autres suggestions</button>
       <button id="welcome-import" type="button" class="btn-secondary" data-i18n="welcome.importPbix">Importer un fichier Power BI…</button>
     </div>
   </div>
@@ -767,7 +802,7 @@
         </select>
       </div>
       <div class="field" id="tile-dimension-field">
-        <label for="tile-dimension" id="tile-dimension-label" data-i18n="tileForm.dimension.label">Dimension</label>
+        <label for="tile-dimension" id="tile-dimension-label">Dimension</label>
         <div class="combobox">
           <input type="text" id="tile-dimension" class="combobox-input" />
           <ul class="combobox-list" hidden></ul>
@@ -781,7 +816,7 @@
         </label>
       </div>
       <div class="field" id="tile-column-dimension-field" hidden>
-        <label for="tile-column-dimension" data-i18n="tileForm.columnDimension.label">Dimension (colonnes)</label>
+        <label for="tile-column-dimension">Dimension (colonnes)</label>
         <div class="combobox">
           <input type="text" id="tile-column-dimension" class="combobox-input" />
           <ul class="combobox-list" hidden></ul>
@@ -807,14 +842,14 @@
         <button type="button" id="tile-radar-axes-add" class="btn-secondary btn-tiny" data-i18n="tileForm.radarAxes.addAxis" hidden>+ Axe</button>
       </div>
       <div class="field" id="tile-measure-field">
-        <label for="tile-measure" id="tile-measure-label" data-i18n="tileForm.measure.label">Mesure</label>
+        <label for="tile-measure" id="tile-measure-label">Mesure</label>
         <div class="combobox">
           <input type="text" id="tile-measure" class="combobox-input" />
           <ul class="combobox-list" hidden></ul>
         </div>
       </div>
       <div class="field" id="tile-measure-y-field" hidden>
-        <label for="tile-measure-y" id="tile-measure-y-label" data-i18n="tileForm.measureY.label">Mesure Y</label>
+        <label for="tile-measure-y" id="tile-measure-y-label">Mesure Y</label>
         <div class="combobox">
           <input type="text" id="tile-measure-y" class="combobox-input" />
           <ul class="combobox-list" hidden></ul>
@@ -831,7 +866,7 @@
         </select>
       </div>
       <div class="field" id="tile-agg-field">
-        <label for="tile-agg" id="tile-agg-label" data-i18n="tileForm.agg.label">Agrégat</label>
+        <label for="tile-agg" id="tile-agg-label">Agrégat</label>
         <select id="tile-agg">
           <option value="sum" data-i18n="tileForm.agg.sum">Somme</option>
           <option value="avg" data-i18n="tileForm.agg.avg">Moyenne</option>
@@ -872,12 +907,12 @@
         <input type="number" id="tile-target" min="0" step="any" />
       </div>
       <div class="field" id="tile-target-column-field" hidden>
-        <label for="tile-target-column" id="tile-target-column-label" data-i18n="tileForm.targetColumn.label">Objectif (colonne, facultatif)</label>
+        <label for="tile-target-column" id="tile-target-column-label">Objectif (colonne, facultatif)</label>
         <div class="combobox">
           <input type="text" id="tile-target-column" class="combobox-input" />
           <ul class="combobox-list" hidden></ul>
         </div>
-        <p class="field-hint" id="tile-target-column-hint" data-i18n="tileForm.target.hint">Une colonne d'objectifs prend le pas sur la valeur saisie et suit les filtres ; la valeur saisie, elle, reste la même quels que soient les filtres.</p>
+        <p class="field-hint" id="tile-target-column-hint">Une colonne d'objectifs prend le pas sur la valeur saisie et suit les filtres ; la valeur saisie, elle, reste la même quels que soient les filtres.</p>
       </div>
       <div class="field" id="tile-target-agg-field" hidden>
         <label for="tile-target-agg" data-i18n="tileForm.targetAgg.label">Agrégation de l'objectif</label>
@@ -906,9 +941,9 @@
         <p class="field-hint" data-i18n="tileForm.targetDir.hint">« Ne pas dépasser » convient à un coût, un délai, un taux d'absence : la couleur s'inverse (vert tant que la limite est respectée).</p>
       </div>
       <div class="field" id="tile-thresholds-field" hidden>
-        <label for="tile-good-pct" id="tile-good-pct-label" data-i18n="tileForm.goodPct.label">Vert à partir de (% de l'objectif)</label>
+        <label for="tile-good-pct" id="tile-good-pct-label">Vert à partir de (% de l'objectif)</label>
         <input type="number" id="tile-good-pct" value="90" min="0" step="any" />
-        <label for="tile-warn-pct" id="tile-warn-pct-label" data-i18n="tileForm.warnPct.label">Orange à partir de (% de l'objectif)</label>
+        <label for="tile-warn-pct" id="tile-warn-pct-label">Orange à partir de (% de l'objectif)</label>
         <input type="number" id="tile-warn-pct" value="60" min="0" step="any" />
       </div>
       <div class="field" id="tile-gauge-min-field" hidden>
@@ -944,7 +979,7 @@
           <summary data-i18n="tilePanel.advanced">Options avancées</summary>
           <div class="tile-advanced-body">
             <div class="field" id="tile-drill-field">
-              <label for="tile-drill-dimension-1" id="tile-drill-label" data-i18n="tileForm.drill.label">Drill-down</label>
+              <label for="tile-drill-dimension-1" id="tile-drill-label">Drill-down</label>
               <div id="tile-drill-levels" class="drill-levels"></div>
               <button type="button" id="tile-drill-add-level" class="btn-secondary btn-tiny" data-i18n="tileForm.drill.addLevel" hidden>+ Niveau</button>
             </div>
@@ -1004,7 +1039,7 @@
               </label>
             </div>
             <div class="field" id="tile-series-field" hidden>
-              <label for="tile-series" id="tile-series-label" data-i18n="tileForm.series.label">Séries (une par valeur)</label>
+              <label for="tile-series" id="tile-series-label">Séries (une par valeur)</label>
               <div class="combobox">
                 <input type="text" id="tile-series" class="combobox-input" />
                 <ul class="combobox-list" hidden></ul>

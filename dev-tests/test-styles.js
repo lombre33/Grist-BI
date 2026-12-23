@@ -863,7 +863,7 @@ const ALL = ['standard'].concat(NEW_STYLES);
       const scriptAt = (name) => html.indexOf(`<script src="${prefix}js/${name}"></script>`);
       assert.ok(scriptAt('charts.js') > tag && scriptAt('main.js') > tag, `${file} : styles.js chargé avant charts.js et main.js`);
       assert.ok(html.includes('id="settings-style-options"'), `${file} : conteneur des cartes de style`);
-      assert.ok(/<div class="settings-section" id="settings-style-section">/.test(html) && !/id="settings-style-section"[^>]*edit-only/.test(html), `${file} : section visible en Lecture comme en Édition (même menu Réglages)`);
+      assert.ok(/<details class="settings-section fold" id="settings-style-section">/.test(html) && !/id="settings-style-section"[^>]*edit-only/.test(html), `${file} : section visible en Lecture comme en Édition (même menu Réglages)`);
     }
     const main = readMain();
     assert.ok(main.includes('GristBI.styles.apply(state.dashStyle)'), 'render() pose le style avant de dessiner les tuiles');

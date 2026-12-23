@@ -385,7 +385,7 @@ console.log(`OK table-graph — ${seen} versions fautives vues par les vérifica
       assert.ok(at('table-graph.js') > at('combobox.js') && at('table-graph.js') < at('state.js'), 'table-graph.js : après combobox.js, avant state.js');
       assert.ok(at('table-graph.js') < at('main-core.js'), 'et avant le démarrage de l\'interface');
       ['joins-bar', 'joins-list', 'joins-note'].forEach((id) => assert.ok(text.includes(`id="${id}"`), `#${id}`));
-      assert.ok(/id="joins-bar"[^>]*edit-only[^>]*hidden|id="joins-bar"[^>]*hidden[^>]*edit-only|class="pop-group edit-only" hidden/.test(text) || /id="joins-bar" class="pop-group edit-only" hidden/.test(text), 'la liste est un bloc du mode Édition, masqué tant qu\'il n\'y a aucune jointure');
+      assert.ok(/<details id="joins-bar" class="fold edit-only" hidden>/.test(text), 'la liste est un bloc du mode Édition, masqué tant qu\'il n\'y a aucune jointure');
       assert.ok(/id="joins-note"[^>]*role="status"/.test(text), 'le refus est une zone de statut');
     });
     const main = readMain();

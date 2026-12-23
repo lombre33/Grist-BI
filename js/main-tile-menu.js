@@ -81,6 +81,18 @@
     flashTile(id);
   }
 
+  // Une tuile supprimée ne revient pas (aucun « annuler » dans ce widget) : la question d'abord, comme pour une vue ou un onglet (audit du
+  // 23/12/2026, changement 15). Pendant la question la tuile a pu disparaître (autre onglet, autre table) : on ne retire que ce qui est encore là.
+  async function askRemoveTile(id) {
+    const tile = tileOf(store.getState(), id);
+    if (!tile) return;
+    const ok = await GristBI.dialogs.confirm({
+      title: t('tile.remove.dialogTitle'), message: t('tile.remove.confirm', { title: GristBI.i18n.tileTitle(tile) }),
+      confirmLabel: t('tile.remove.confirmLabel'), danger: true
+    });
+    if (ok && tileOf(store.getState(), id)) removeTile(id);
+  }
+
   // Après une suppression le focus va à la tuile qui a pris la place, sinon à la précédente, sinon au bouton « Ajouter » : jamais nulle part.
   function removeTile(id) {
     const shown = Array.from(workspaceMainEl.querySelectorAll('.tile[data-tile-id]')).map((el) => el.dataset.tileId);
@@ -93,5 +105,5 @@
   onChoose(leftItem, (id) => moveTile(id, -1));
   onChoose(rightItem, (id) => moveTile(id, 1));
   onChoose(dataItem, (id) => { const tile = tileOf(store.getState(), id); if (tile) openDetailModal(tile); });
-  onChoose(removeItem, removeTile);
+  onChoose(removeItem, askRemoveTile);
 })(window);
