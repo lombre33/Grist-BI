@@ -280,6 +280,7 @@ body[data-mode="edit"] .bar-btn-mode .icon-mode-done { display: inline-block; }
 .link-btn {
   background: none;
   border: none;
+  min-height: 24px;
   padding: 2px 4px;
   color: var(--accent-ink);
   font-family: inherit;
@@ -414,6 +415,11 @@ body[data-mode="edit"] .bar-btn-mode .icon-mode-done { display: inline-block; }
 .menu-item:hover, .menu-item:focus-visible { background: var(--surface-sunken); }
 .menu-item:disabled, .menu-item[aria-disabled="true"] { color: var(--text-muted); cursor: not-allowed; background: none; }
 .menu-item:disabled > span:first-child { white-space: nowrap; }
+.menu-item[hidden] { display: none; } /* `display: flex` au-dessus bat l'attribut (CLAUDE.md §7, piège n°10) */
+.menu-item-danger { color: var(--danger-ink); }
+.menu-separator { height: 1px; margin: 4px 10px; background: var(--border); }
+/* Menu « ⋯ » d'une tuile (js/main-tile-menu.js). */
+.tile-menu { width: 210px; }
 
 /* Le formulaire de filtre avancé, une fois dans son panneau : champs empilés, pleine largeur. */
 .filter-form { display: flex; flex-direction: column; gap: 10px; }
@@ -583,7 +589,7 @@ body[data-mode="edit"] .bar-btn-mode .icon-mode-done { display: inline-block; }
   border: none;
   color: var(--text-muted);
   cursor: pointer;
-  padding: 4px 5px;
+  padding: 5px;
   border-radius: var(--radius-btn, var(--radius-sm));
   transition: background 0.12s var(--ease), color 0.12s var(--ease);
 }
@@ -597,15 +603,18 @@ body[data-mode="edit"] .bar-btn-mode .icon-mode-done { display: inline-block; }
    et le cas où le kit ne se charge pas. `!important` : une règle d'auteur à `display` explicite (une ligne de Crédits en grille) battrait sinon l'attribut. Rien ne change sans le paramètre. */
 :root[data-marque="blanche"] [data-sans-marque] { display: none !important; }
 
-/* Panneau Réglages (Crédits) : même overlay plein écran + non-fermeture au clic sur le fond que sur
-   Publipostage+ (js/settings.js de ce widget frère). `[hidden]` redéclaré explicitement : une règle
+/* Les fenêtres de ce widget (Réglages, Mots-clés, Commentaires, Détail, Import) : un voile, un cadre, un en-tête qui reste en haut quand le contenu défile.
+   Ouverture, fermeture, clavier : js/app-windows.js. TROIS largeurs seulement (audit de l'interface du 23/12/2026, changement 10) : 480 px (la règle ci-dessous),
+   720 px pour un tableau (#detail-modal), 960 px pour les Réglages (css/dash-styles.css). `[hidden]` redéclaré explicitement : une règle
    d'auteur `display:flex` bat toujours `[hidden]{display:none}` à spécificité égale, quel que soit
    l'ordre de chargement — piège déjà rencontré 3 fois sur ce dépôt (voir CLAUDE.md §7 piège n°10). */
 .settings-modal { position: fixed; inset: 0; background: var(--pp-scrim); display: flex; align-items: center; justify-content: center; z-index: 1000; }
 .settings-modal[hidden] { display: none; }
 .settings-modal-content {
-  width: 320px;
+  width: 480px;
   max-width: calc(100vw - 32px);
+  max-height: calc(100vh - 24px);
+  overflow-y: auto;
   background: var(--surface);
   /* Le filet de l'ambiance de GFS (`--stripe`, `--stripe-h` ; 0 de haut sans ambiance) : une image de fond posée en haut du cadre, qui suit ses coins arrondis et reste en place quand le contenu défile. */
   background-image: var(--stripe, none);
@@ -615,7 +624,26 @@ body[data-mode="edit"] .bar-btn-mode .icon-mode-done { display: inline-block; }
   box-shadow: var(--shadow-float);
   padding: 16px 18px;
 }
-.settings-modal-header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px; }
+.settings-modal-content:focus { outline: none; } /* le cadre ne prend le focus que pour donner son titre à un lecteur d'écran et tenir Tab */
+/* L'en-tête reste visible : il couvre les marges du cadre, sur un fond opaque, et porte lui aussi le filet de l'ambiance (son fond cacherait sinon celui du cadre).
+   `top` négatif : une position collante se compte à l'intérieur du remplissage de 16 px du cadre. */
+.settings-modal-header {
+  position: sticky;
+  top: -16px;
+  z-index: 2;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  flex-shrink: 0;
+  margin: -16px -18px 2px;
+  padding: 12px 14px 8px 18px;
+  background: var(--stripe, none) top / 100% var(--stripe-h, 0px) no-repeat var(--surface);
+  border-top-left-radius: inherit;
+  border-top-right-radius: inherit;
+}
+.window-note { flex-basis: 100%; margin: 6px 4px 0 0; font-size: 12px; line-height: 1.4; color: var(--text); }
+.window-note:empty { display: none; }
 .settings-modal-header h3 { margin: 0; font-family: var(--font-head, inherit); font-size: 14px; font-weight: var(--fw-head, 700); letter-spacing: var(--ls-head, normal); text-transform: var(--tt-head, none); color: var(--text); }
 .settings-close {
   display: inline-flex;
@@ -625,7 +653,9 @@ body[data-mode="edit"] .bar-btn-mode .icon-mode-done { display: inline-block; }
   border: none;
   color: var(--text-muted);
   cursor: pointer;
-  padding: 3px;
+  width: 26px;
+  height: 26px;
+  padding: 0;
   border-radius: 50%;
   transition: background 0.12s var(--ease), color 0.12s var(--ease);
 }
@@ -633,7 +663,7 @@ body[data-mode="edit"] .bar-btn-mode .icon-mode-done { display: inline-block; }
 .settings-credits-list { display: grid; grid-template-columns: auto 1fr; gap: 7px 14px; margin: 0; font-size: 12.5px; }
 .settings-credits-list dt { font-weight: 700; color: var(--text-secondary); }
 .settings-credits-list dd { margin: 0; color: var(--text); line-height: 1.5; }
-.settings-credits-list a { color: var(--accent-ink); }
+.settings-credits-list a { display: inline-block; margin: -5px 0; padding: 5px 0; color: var(--accent-ink); }
 
 /* Sections du panneau Réglages (Langue, Crédits) : une langue choisie une fois est mémorisée
    (localStorage), pas besoin d'une place permanente dans le bandeau — voir #settings-lang-fr/en,
@@ -646,7 +676,7 @@ body[data-mode="edit"] .bar-btn-mode .icon-mode-done { display: inline-block; }
 .opening-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .opening-note { margin: 10px 0 0; min-height: 1.2em; }
 .settings-radio-row { display: flex; gap: 16px; }
-.settings-radio-row label { display: flex; align-items: center; gap: 5px; font-size: 12.5px; color: var(--text); cursor: pointer; }
+.settings-radio-row label { display: flex; align-items: center; gap: 5px; min-height: 24px; font-size: 12.5px; color: var(--text); cursor: pointer; }
 .settings-radio-row input[type="radio"] { cursor: pointer; }
 
 /* Les fenêtres du kit commun (kit/css/windows.css : confirmations, saisies, messages, mise à jour des noms) prennent l'ambiance de GFS comme le font les fenêtres de ce widget et celles de Publipostage+ :
@@ -658,10 +688,11 @@ body[data-mode="edit"] .bar-btn-mode .icon-mode-done { display: inline-block; }
 :root .pp-modal-actions button.pp-modal-primary { background: var(--fill) border-box; border-color: var(--fill-line, var(--accent-solid)); }
 :root .pp-modal-actions button.pp-modal-primary:hover { background: var(--fill-hover) border-box; border-color: var(--fill-line, var(--accent-solid-hover)); }
 
-/* Panneau Commentaires collaboratifs : réutilise .settings-modal/.settings-modal-content
-   (même gabarit d'ouverture/fermeture, voir index.html) mais un peu plus large — un fil de
-   commentaires + une zone de texte tiennent mal dans les 320px du panneau Réglages. */
-#comments-modal .settings-modal-content { width: 380px; }
+/* Panneau Commentaires collaboratifs : dans une fenêtre basse c'est le fil qui rétrécit et défile, le champ et son bouton restent visibles. */
+#comments-modal .settings-modal-content { display: flex; flex-direction: column; }
+#comments-modal .comment-form { flex-shrink: 0; }
+#comments-modal .comments-list:not(:empty) { min-height: 60px; }
+#comments-modal .comments-list:empty { margin: 0; }
 .comments-modal-tile { margin: -4px 0 10px; font-size: 12.5px; color: var(--text-secondary); font-weight: 600; }
 .comments-list { list-style: none; margin: 0 0 12px; padding: 0; max-height: 260px; overflow-y: auto; display: flex; flex-direction: column; gap: 10px; }
 .comment-item { padding: 8px 10px; background: var(--surface-sunken); border-radius: var(--radius-sm); }
@@ -696,8 +727,6 @@ body[data-mode="edit"] .bar-btn-mode .icon-mode-done { display: inline-block; }
    flexible pour que le tableau défile dans la modale plutôt que de la faire déborder de l'écran. */
 #detail-modal .detail-modal-content {
   width: 720px;
-  max-width: calc(100vw - 32px);
-  max-height: calc(100vh - 64px);
   display: flex;
   flex-direction: column;
 }
@@ -712,10 +741,7 @@ body[data-mode="edit"] .bar-btn-mode .icon-mode-done { display: inline-block; }
 .detail-table thead th { position: sticky; top: 0; background: var(--surface); z-index: 1; }
 .detail-modal-truncated { margin: 10px 0 0; font-size: 11.5px; color: var(--text-secondary); }
 
-/* Import de la mise en page Power BI (.pbix/.pbit, voir js/pbix-layout.js) : même gabarit de
-   modale que #detail-modal (plus large qu'un simple formulaire, liste de tuiles proposées à
-   défiler). */
-#pbix-import-modal .detail-modal-content { width: 480px; max-height: calc(100vh - 64px); display: flex; flex-direction: column; overflow-y: auto; }
+/* Import de la mise en page Power BI (.pbix/.pbit, voir js/pbix-layout.js). */
 .pbix-import-hint { margin: 0 0 10px; padding: 8px 10px; font-size: 12px; color: var(--text-secondary); background: var(--accent-soft); border-left: 3px solid var(--accent); border-radius: var(--radius-sm); }
 .pbix-import-status { margin: 8px 0; font-size: 12.5px; color: var(--text-secondary); }
 .pbix-import-results { list-style: none; margin: 0 0 12px; padding: 0; max-height: 320px; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; }
@@ -795,7 +821,11 @@ body[data-mode="edit"] .bar-btn-mode .icon-mode-done { display: inline-block; }
   border: none;
   color: inherit;
   cursor: pointer;
-  padding: 2px;
+  /* 24 px pour cliquer, sans grossir la pastille : les marges négatives rendent la place. */
+  width: 24px;
+  height: 24px;
+  margin: -5px -5px -5px -2px;
+  padding: 0;
   border-radius: 50%;
   opacity: 0.65;
   transition: opacity 0.12s var(--ease), background 0.12s var(--ease);
@@ -820,7 +850,7 @@ body[data-mode="edit"] .bar-btn-mode .icon-mode-done { display: inline-block; }
 .btn-secondary { background: var(--surface); border-color: var(--border-strong); color: var(--text); }
 .btn-secondary:hover { background: var(--surface-sunken); border-color: var(--text-muted); }
 .btn-tiny { padding: 4px 10px; font-size: 11px; align-self: flex-start; }
-.btn-chip { display: inline-flex; align-items: center; gap: 5px; padding: 3px 11px 3px 8px; font-size: 12px; font-weight: 600; border-radius: var(--radius-pill); }
+.btn-chip { display: inline-flex; align-items: center; gap: 5px; min-height: 24px; padding: 2px 11px 2px 8px; font-size: 12px; font-weight: 600; border-radius: var(--radius-pill); }
 .btn-chip .icon { width: 11px; height: 11px; }
 .btn-chip[hidden] { display: none; }
 #retry-connect, #import-file-connect { display: block; margin: 10px auto 0; }
@@ -899,8 +929,10 @@ button:focus-visible, select:focus-visible, input:focus-visible {
   border: none;
   color: var(--text-muted);
   border-radius: 50%;
-  margin-right: 4px;
-  padding: 4px;
+  width: 24px;
+  height: 24px;
+  margin: 0 2px 0 -4px;
+  padding: 0;
   cursor: pointer;
   transition: background 0.12s var(--ease), color 0.12s var(--ease);
 }
@@ -1018,6 +1050,7 @@ button:focus-visible, select:focus-visible, input:focus-visible {
 
 .field-checkbox label {
   display: flex;
+  min-height: 24px;
   align-items: center;
   gap: 6px;
   font-size: 12px;
@@ -1029,6 +1062,7 @@ button:focus-visible, select:focus-visible, input:focus-visible {
   white-space: nowrap;
 }
 .field-checkbox input[type="checkbox"] { margin: 0; accent-color: var(--accent); }
+input[type="file"]::file-selector-button { min-height: 24px; }
 
 .drill-levels { display: flex; flex-direction: column; gap: 5px; }
 .drill-levels select { margin: 0; }
@@ -1076,8 +1110,6 @@ button:focus-visible, select:focus-visible, input:focus-visible {
 .tile-zoomed .tile-kpi-value { --kpi-max: clamp(48px, 9vw, 84px); }
 .tile-zoomed .tile-kpi-label { font-size: 13px; }
 .tile-zoomed .tile-kpi-trend { font-size: 14px; }
-/* Réordonner n'a pas de sens dans la zone d'agrandissement (l'ordre est celui de la grille). */
-.tile-zoomed .tile-move-left, .tile-zoomed .tile-move-right { display: none; }
 
 .tile {
   background: var(--surface);
@@ -1131,39 +1163,45 @@ button:focus-visible, select:focus-visible, input:focus-visible {
 .tile-source-table[hidden] { display: none; }
 .tile-source-table[data-state="failed"] { color: var(--danger-ink); background: var(--danger-soft); border-color: var(--danger-ink); }
 
+/* Quatre boutons de 26 px en Édition (modifier, agrandir, commentaires, « ⋯ »), trois en Lecture (agrandir, commentaires, détail) : audit de
+   l'interface du 23/12/2026, changement 7 ; avant, sept de 24 × 22 px qui coupaient le titre. L'en-tête occupe les MÊMES 30 px qu'avant (26 + 4 au
+   lieu de 22 + 8), avec ou sans boutons : changer de mode ne redimensionne aucun graphique de la grille. */
+body[data-mode="edit"] .workspace-main .tile-header,
+.workspace-main .tiles:not([data-layout]) .tile-header, .tiles-focus-grid .tile-header { min-height: 26px; margin-bottom: 4px; }
 .tile-actions { display: flex; align-items: center; gap: 1px; flex-shrink: 0; }
+/* En Lecture, à la souris, les boutons passent PAR-DESSUS le titre : il a toute la largeur au repos et leur cède la place au survol. */
+@media (hover: hover) {
+  body:not([data-mode="edit"]) .workspace-main .tile-header { position: relative; }
+  body:not([data-mode="edit"]) .workspace-main .tile-actions { position: absolute; right: 0; top: 50%; transform: translateY(-50%); }
+  body:not([data-mode="edit"]) .workspace-main .tile-header:has(.has-comments) { padding-right: 56px; } /* le compteur reste affiché, à sa place */
+  body:not([data-mode="edit"]) .workspace-main .tile:is(:hover, :focus-within) .tile-header { padding-right: 86px; }
+}
 /* Les boutons d'une tuile ne s'affichent qu'au survol ou au focus clavier (lecture : un titre propre) ;
    toujours visibles en édition, sur un écran tactile (pas de survol) et quand la tuile a des
    commentaires (le compteur doit se voir). */
 .tile-actions button { opacity: 0; transition: opacity 0.12s var(--ease), background 0.12s var(--ease), color 0.12s var(--ease); }
-.tile:hover .tile-actions button:not(:disabled), .tile:focus-within .tile-actions button:not(:disabled),
-body[data-mode="edit"] .tile-actions button:not(:disabled), .tile-actions .tile-comments.has-comments { opacity: 1; }
-body[data-mode="edit"] .tile-actions button:disabled { opacity: 0.3; }
-@media (hover: none) { .tile-actions button:not(:disabled) { opacity: 1; } }
+.tile:hover .tile-actions button, .tile:focus-within .tile-actions button,
+body[data-mode="edit"] .tile-actions button, .tile-actions .tile-comments.has-comments { opacity: 1; }
+@media (hover: none) { .tile-actions button { opacity: 1; } }
 
-.tile-move-left, .tile-move-right, .tile-edit, .tile-remove, .tile-comments, .tile-detail, .tile-zoom {
+.tile-actions button {
   display: inline-flex;
+  width: 26px;
+  height: 26px;
   align-items: center;
   justify-content: center;
   background: none;
   border: none;
   color: var(--text-muted);
   cursor: pointer;
-  padding: 4px 5px;
+  padding: 0;
   border-radius: var(--radius-btn, var(--radius-sm));
-  transition: background 0.12s var(--ease), color 0.12s var(--ease);
 }
-.tile-move-left:hover:not(:disabled), .tile-move-right:hover:not(:disabled),
-.tile-edit:hover, .tile-remove:hover { background: var(--surface-sunken); }
-.tile-move-left:disabled, .tile-move-right:disabled { opacity: 0.3; cursor: default; }
-.tile-move-left:hover:not(:disabled), .tile-move-right:hover:not(:disabled) { color: var(--accent); }
-.tile-edit:hover { color: var(--accent); }
-.tile-comments:hover, .tile-detail:hover, .tile-zoom:hover { background: var(--surface-sunken); color: var(--accent); }
+.tile-actions button:hover, .tile-more[aria-expanded="true"] { background: var(--surface-sunken); color: var(--accent); }
 .tile-zoom[aria-pressed="true"] { color: var(--accent-ink); }
 /* Agrandir / réduire : une seule icône à la fois selon l'état de la tuile. */
 .tile-zoom .icon-collapse, .tile-zoomed .tile-zoom .icon-expand { display: none; }
 .tile-zoomed .tile-zoom .icon-collapse { display: inline-block; }
-.tile-remove:hover { color: var(--critical); }
 .tile-comments { position: relative; }
 .tile-comments-count {
   position: absolute;
@@ -1205,7 +1243,7 @@ body[data-mode="edit"] .tile-actions button:disabled { opacity: 0.3; }
   margin-bottom: 6px;
   display: flex;
   align-items: center;
-  gap: 4px;
+  gap: 10px 4px;
   flex-wrap: wrap;
 }
 .breadcrumb-link {
@@ -1213,14 +1251,15 @@ body[data-mode="edit"] .tile-actions button:disabled { opacity: 0.3; }
   border: none;
   color: var(--accent-ink);
   text-decoration: none;
-  border-bottom: 1px solid transparent;
   cursor: pointer;
-  padding: 0;
+  /* 25 px pour cliquer sans prendre de place au graphique : les marges négatives rendent ce que le remplissage ajoute. */
+  min-width: 24px;
+  margin: -5px -4px;
+  padding: 5px 4px;
   font-size: inherit;
   font-family: inherit;
-  transition: border-color 0.12s var(--ease);
 }
-.breadcrumb-link:hover { border-bottom-color: var(--accent); }
+.breadcrumb-link:hover { text-decoration: underline; text-underline-offset: 2px; }
 .breadcrumb-sep { opacity: 0.5; }
 .breadcrumb-hint { font-style: italic; opacity: 0.75; }
 
@@ -1347,8 +1386,8 @@ td.pivot-cell:not(.pivot-cell-empty):not(.pivot-total-cell):hover { background: 
 .goal-gap { font-size: 11px; font-weight: 600; color: var(--text); font-variant-numeric: tabular-nums; line-height: 1.3; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .goal-gap[hidden] { display: none; }
 .tile-zoomed .tile-kpi-spark { height: 56px; flex-basis: 56px; }
-.prog-list { display: flex; flex-direction: column; gap: 7px; padding: 4px 0; }
-.prog-row { display: grid; grid-template-columns: minmax(48px, 30%) 1fr auto; align-items: center; gap: 8px; font-size: 12px; cursor: pointer; border-radius: 4px; padding: 1px 2px; transition: opacity 0.12s var(--ease); }
+.prog-list { display: flex; flex-direction: column; gap: 3px; padding: 4px 0; }
+.prog-row { display: grid; grid-template-columns: minmax(48px, 30%) 1fr auto; align-items: center; gap: 8px; min-height: 24px; font-size: 12px; cursor: pointer; border-radius: 4px; padding: 0 2px; transition: opacity 0.12s var(--ease); }
 .prog-row:hover { background: var(--surface-sunken); }
 .prog-row:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 .prog-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text); }
@@ -1382,9 +1421,9 @@ td.pivot-cell:not(.pivot-cell-empty):not(.pivot-total-cell):hover { background: 
 .gantt-active { background: var(--accent-soft-strong); }
 .gantt-dimmed { opacity: 0.35; }
 /* Pied collant : la légende reste visible quand la liste des tâches défile. */
-.gantt-foot { position: sticky; bottom: 0; z-index: 2; display: flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; margin-top: 4px; padding: 3px 0 1px; background: var(--surface); border-top: 1px solid var(--border); font-size: 10.5px; color: var(--text-muted); }
+.gantt-foot { position: sticky; bottom: 0; z-index: 2; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; margin-top: 4px; padding: 0; background: var(--surface); border-top: 1px solid var(--border); font-size: 10.5px; color: var(--text-muted); }
 .gantt-note { margin: 4px 0 0; font-size: 10.5px; color: var(--text-muted); }
-.gantt-chip { display: inline-flex; align-items: center; gap: 4px; padding: 1px 4px; border: 0; border-radius: 4px; background: none; font: inherit; color: var(--text); cursor: pointer; }
+.gantt-chip { display: inline-flex; align-items: center; gap: 4px; min-width: 24px; min-height: 24px; margin: -2px 0; padding: 1px 4px; border: 0; border-radius: 4px; background: none; font: inherit; color: var(--text); cursor: pointer; }
 .gantt-chip:hover { background: var(--surface-sunken); }
 .gantt-chip:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 .gantt-chip[disabled] { cursor: default; }
@@ -1415,15 +1454,15 @@ td.pivot-cell:not(.pivot-cell-empty):not(.pivot-total-cell):hover { background: 
 .dt-arrow { font-size: 9px; min-width: 9px; }
 .dt-truncated { margin: 0; padding: 6px 8px; font-size: 11px; color: var(--text-muted); position: sticky; left: 0; }
 .columns-list { list-style: none; margin: 0; padding: 4px; max-height: 190px; overflow: auto; border: var(--bw, 1px) solid var(--border-strong); border-radius: var(--radius-sm); background: var(--surface); }
-.columns-list li { display: flex; align-items: center; gap: 4px; padding: 1px 2px; border-radius: 4px; }
+.columns-list li { display: flex; align-items: center; gap: 4px; padding: 0 2px; border-radius: 4px; }
 .columns-list li:hover { background: var(--surface-sunken); }
-.columns-list label { flex: 1; min-width: 0; display: flex; align-items: center; gap: 6px; font-size: 12.5px; font-weight: 400; text-transform: none; letter-spacing: 0; color: var(--text); cursor: pointer; }
+.columns-list label { flex: 1; min-width: 0; min-height: 24px; display: flex; align-items: center; gap: 6px; font-size: 12.5px; font-weight: 400; text-transform: none; letter-spacing: 0; color: var(--text); cursor: pointer; }
 .columns-list label span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* Les colonnes des tables liées qu'on n'a pas encore jointes, à la suite de la liste : l'intitulé de la table, puis ses colonnes (cocher pose la jointure). */
 .columns-list li.col-group { display: block; padding: 6px 2px 1px; font-size: 11px; font-weight: 700; letter-spacing: 0.02em; color: var(--text-muted); }
 .columns-list li.col-group:hover { background: none; }
 .columns-list li[aria-busy="true"] { opacity: 0.6; cursor: progress; }
-.col-move { border: 0; background: transparent; color: var(--text-muted); font-size: 9px; padding: 3px 5px; border-radius: 4px; cursor: pointer; }
+.col-move { width: 24px; height: 24px; border: 0; background: transparent; color: var(--text-muted); font-size: 9px; padding: 0; border-radius: 4px; cursor: pointer; }
 .col-move:hover:not(:disabled) { background: var(--accent-soft); color: var(--accent-ink); }
 .col-move:disabled { opacity: 0.3; cursor: default; }
 
@@ -1951,14 +1990,12 @@ body[data-mode="edit"] .empty-state.is-connected { display: none; }
 .numfmt-compact input { margin: 0; accent-color: var(--accent); }
 .field-hint { margin: 6px 0 0; font-size: 11.5px; line-height: 1.35; color: var(--text-muted); }
 
-/* Fenêtre « Mots-clés des publications » (js/main.js:openKeywordsModal, consigne GFS 019) : même gabarit que
-   #comments-modal, un peu plus large pour tenir les trois listes de colonnes sans les écraser. */
-#keywords-modal .settings-modal-content { width: 440px; max-height: calc(100vh - 32px); overflow-y: auto; }
+/* Fenêtre « Mots-clés des publications » (js/keywords-panel.js, consigne GFS 019). */
 .keywords-intro { margin: -4px 0 12px; font-size: 12.5px; line-height: 1.4; color: var(--text-secondary); }
 .keywords-body { display: flex; flex-direction: column; gap: 12px; }
 .keywords-source { margin: 0; padding: 0; border: 0; display: flex; flex-direction: column; gap: 6px; }
 .keywords-source legend { padding: 0; margin-bottom: 6px; font-family: var(--font-label, inherit); font-size: 11px; font-weight: 600; letter-spacing: var(--ls-label, 0.03em); text-transform: uppercase; color: var(--text-muted); }
-.keywords-radio { display: flex; align-items: center; gap: 8px; font-size: 12.5px; color: var(--text); cursor: pointer; }
+.keywords-radio { display: flex; align-items: center; gap: 8px; min-height: 24px; font-size: 12.5px; color: var(--text); cursor: pointer; }
 .keywords-radio input { margin: 0; accent-color: var(--accent); }
 .keywords-radio.is-disabled { color: var(--text-muted); cursor: default; }
 .keywords-needs { margin: -2px 0 2px 24px; font-size: 11.5px; line-height: 1.35; color: var(--text-muted); }

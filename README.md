@@ -123,7 +123,7 @@ Pour composer vous-même, cliquez sur **Ajouter** dans la barre du haut. Le pann
   <sub>On choisit un type, deux colonnes, et l'aperçu se met à jour en direct.</sub>
 </p>
 
-En mode édition, chaque tuile porte ses boutons : flèches pour la déplacer, crayon pour la modifier, agrandir, commentaire, détail (les lignes brutes) et croix pour la supprimer. Cliquez sur **Terminer** pour revenir en lecture : c'est le mode des personnes qui consultent le tableau de bord.
+En mode édition, chaque tuile porte ses boutons : crayon pour la modifier, agrandir, commentaire, et un menu « ⋯ » pour la déplacer, voir ses données (les lignes brutes) ou la supprimer. En lecture, les boutons agrandir, commentaire et détail (les lignes brutes) apparaissent au survol. Cliquez sur **Terminer** pour revenir en lecture : c'est le mode des personnes qui consultent le tableau de bord.
 
 ### 4. Explorer : filtres croisés, drill-down, filtres avancés
 

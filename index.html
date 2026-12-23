@@ -265,15 +265,26 @@
     <button id="export-pptx" type="button" class="menu-item" role="menuitem" data-close-popover data-i18n="bookmarks.exportPptx">Exporter en PPTX</button>
   </div>
 
+  <!-- Menu « ⋯ » d'une tuile (js/main-tile-menu.js) : UN panneau pour toutes les tuiles, ouvert par le bouton « Autres actions » de chacune (mode Édition). Hors des
+       tuiles : il n'est ni rogné par leur cadre, ni photographié par un export. -->
+  <div id="tile-menu" class="popover popover-menu tile-menu" role="menu" aria-label="Autres actions" hidden>
+    <button id="tile-menu-left" type="button" class="menu-item" role="menuitem" data-i18n="tile.moveLeft">Déplacer vers la gauche</button>
+    <button id="tile-menu-right" type="button" class="menu-item" role="menuitem" data-i18n="tile.moveRight">Déplacer vers la droite</button>
+    <button id="tile-menu-data" type="button" class="menu-item" role="menuitem" data-i18n="tile.menu.data">Voir les données</button>
+    <div class="menu-separator" role="separator"></div>
+    <button id="tile-menu-remove" type="button" class="menu-item menu-item-danger" role="menuitem" data-i18n="tile.remove.aria">Supprimer</button>
+  </div>
+
   <!-- Panneau Réglages : Langue (radio-boutons fr/en, même placement de référence que Publipostage+
        js/settings.js — une langue choisie une fois est mémorisée, pas besoin d'une place permanente
        dans le bandeau) puis Crédits (Auteur/Site/Licence/Bio, cadrage identité §1). Libellés passés
        par data-i18n (fil « Bilingue fr/en »), même convention d'ouverture/fermeture que
-       Publipostage+ : hidden natif, pas de fermeture au clic sur le fond. -->
+       Publipostage+ : hidden natif. Toutes les fenêtres s'ouvrent et se ferment par js/app-windows.js
+       (la croix toujours, Échap et un clic à côté quand il n'y a rien à perdre). -->
   <div id="settings-modal" class="settings-modal" hidden>
-    <div class="settings-modal-content">
+    <div class="settings-modal-content" role="dialog" aria-modal="true" aria-labelledby="settings-title">
       <div class="settings-modal-header">
-        <h3 data-i18n="settings.button">Réglages</h3>
+        <h3 id="settings-title" data-i18n="settings.button">Réglages</h3>
         <button id="settings-close" type="button" class="settings-close" data-i18n-title="settings.close" data-i18n-aria="settings.close" title="Fermer" aria-label="Fermer">
           <svg class="icon icon-close" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M4 4l8 8M12 4l-8 8"/></svg>
         </button>
@@ -386,7 +397,7 @@
   <!-- Mots-clés des publications (consigne GFS 019 ; logique pure js/publications.js, branchement js/main.js) :
        choisit la colonne qui porte le texte (le PDF joint, ou une colonne de texte), la colonne qui reçoit les
        mots-clés, puis lance l'extraction ligne par ligne. Même convention d'ouverture que #settings-modal
-       (hidden natif, pas de fermeture au clic sur le fond : un travail peut être en cours). Aucun <form> :
+       (Échap et un clic à côté ne la ferment pas pendant un travail). Aucun <form> :
        `submit` ne part jamais dans le cadre isolé de GFS (CLAUDE.md §7, piège n°20). -->
   <div id="keywords-modal" class="settings-modal" hidden>
     <div class="settings-modal-content" role="dialog" aria-modal="true" aria-labelledby="keywords-title">
@@ -456,14 +467,14 @@
   </div>
 
   <!-- Panneau Commentaires collaboratifs (ROADMAP.md Tier 2, 2026-09-29) : même gabarit/convention
-       d'ouverture-fermeture que #settings-modal ci-dessus (hidden natif, pas de fermeture au clic
-       sur le fond) — singleton réutilisé pour la tuile cliquée (voir js/main.js), jamais un panneau
+       d'ouverture-fermeture que #settings-modal ci-dessus (Échap et un clic à côté ne la ferment pas
+       sur un commentaire commencé) — singleton réutilisé pour la tuile cliquée (voir js/main.js), jamais un panneau
        par tuile. Le titre de la tuile (dynamique) reste hors data-i18n, dans #comments-modal-tile,
        pour ne jamais être écrasé par applyTranslations() à chaque rendu. -->
   <div id="comments-modal" class="settings-modal" hidden>
-    <div class="settings-modal-content">
+    <div class="settings-modal-content" role="dialog" aria-modal="true" aria-labelledby="comments-title">
       <div class="settings-modal-header">
-        <h3 data-i18n="comments.modal.title">Commentaires</h3>
+        <h3 id="comments-title" data-i18n="comments.modal.title">Commentaires</h3>
         <button id="comments-close" type="button" class="settings-close" data-i18n-title="settings.close" data-i18n-aria="settings.close" title="Fermer" aria-label="Fermer">
           <svg class="icon icon-close" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M4 4l8 8M12 4l-8 8"/></svg>
         </button>
@@ -488,13 +499,12 @@
 
   <!-- Modale de détail (substitut du drillthrough Power BI, ROADMAP.md : "clic → page dédiée" est
        bloquant pour un widget, une modale dans la même page est le substitut retenu). Même gabarit
-       que #settings-modal/#comments-modal ci-dessus (hidden natif, pas de fermeture au clic sur le
-       fond), élargi en CSS pour accueillir un tableau de lignes brutes — voir js/main.js pour
+       que #settings-modal/#comments-modal ci-dessus, élargi en CSS pour accueillir un tableau de lignes brutes — voir js/main.js pour
        openDetailModal/closeDetailModal/renderDetailModal. Affiche les lignes REÇUES PAR LA TUILE au
        moment de l'ouverture (même filtrage que le rendu/export : GristBI.data.rowsForTile), pas
        seulement le segment cliqué — rejoue la même donnée que ce que la tuile affiche déjà. -->
   <div id="detail-modal" class="settings-modal" hidden>
-    <div class="settings-modal-content detail-modal-content">
+    <div class="settings-modal-content detail-modal-content" role="dialog" aria-modal="true" aria-labelledby="detail-modal-title">
       <div class="settings-modal-header">
         <h3 id="detail-modal-title"></h3>
         <button id="detail-close" type="button" class="settings-close" data-i18n-title="settings.close" data-i18n-aria="settings.close" title="Fermer" aria-label="Fermer">
@@ -512,9 +522,9 @@
        table de travail déjà connectée — jamais de données importées ni de table créée par ce chemin
        (voir CLAUDE.md, étude de faisabilité). Même gabarit que les autres modales (hidden natif). -->
   <div id="pbix-import-modal" class="settings-modal" hidden>
-    <div class="settings-modal-content detail-modal-content">
+    <div class="settings-modal-content" role="dialog" aria-modal="true" aria-labelledby="pbix-import-title">
       <div class="settings-modal-header">
-        <h3 data-i18n="pbixImport.title">Importer un fichier Power BI</h3>
+        <h3 id="pbix-import-title" data-i18n="pbixImport.title">Importer un fichier Power BI</h3>
         <button id="pbix-import-close" type="button" class="settings-close" data-i18n-title="settings.close" data-i18n-aria="settings.close" title="Fermer" aria-label="Fermer">
           <svg class="icon icon-close" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M4 4l8 8M12 4l-8 8"/></svg>
         </button>
@@ -1205,6 +1215,8 @@
   <script src="js/keywords.js"></script>
   <script src="js/pdf-text.js"></script>
   <script src="js/publications.js"></script>
+  <!-- Les fenêtres de ce widget au clavier et à la souris (focus, Tab, Échap, clic à côté) : avant les fichiers qui en ouvrent une. -->
+  <script src="js/app-windows.js"></script>
   <script src="js/keywords-panel.js"></script>
   <script src="js/internal-pages.js"></script>
   <script src="js/widget-sections.js"></script>
@@ -1223,6 +1235,7 @@
   <script src="js/main-suggest.js"></script>
   <script src="js/main-filters.js"></script>
   <script src="js/main-dialogs.js"></script>
+  <script src="js/main-tile-menu.js"></script>
   <script src="js/main-render.js"></script>
   <script src="js/main-tables.js"></script>
   <script src="js/main-session.js"></script>

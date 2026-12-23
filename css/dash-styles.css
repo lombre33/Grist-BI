@@ -322,7 +322,7 @@
 /* Fenêtre LARGE et horizontale (retour d'Antoine, 18/11/2026 : « super étroite, plutôt un rectangle à l'horizontale ») : les cartes de style et de
    disposition se rangent en ligne, les deux options de la grille côte à côte, Langue et Crédits en bas sur deux colonnes. Les seuils sont ceux de la
    fenêtre du widget (le cadre est le viewport) : 5 cartes en ligne dès 900 px, 3 dès 600 px, 2 dessous, 1 dès 440 px. */
-#settings-modal .settings-modal-content { width: min(960px, calc(100vw - 32px)); max-height: calc(100vh - 24px); overflow-y: auto; }
+#settings-modal .settings-modal-content { width: 960px; }
 .settings-hint { margin: 0 0 10px; font-size: 12px; line-height: 1.45; color: var(--text-muted); }
 .style-options { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
 .style-option {
