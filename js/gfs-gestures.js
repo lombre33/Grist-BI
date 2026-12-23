@@ -8,8 +8,8 @@
  *
  * Trois cas, jamais une impasse de plus :
  *  - GFS héberge l'app ET sait le geste : une fenêtre du kit (message, bouton du geste, « Fermer »), le clic appelle le geste ;
- *  - l'app tourne seule (`Error('GFS absent')`) ou GFS est d'avant le geste (`GFS_INCONNU`) : le bouton n'est pas offert, la même fenêtre dit POURQUOI (« n'est disponible que dans
- *    GFS »). Les fenêtres du kit n'ont pas de bouton grisé (`Dialogs.confirm`/`notice`/`choose` n'ont aucune option `disabled`) : la raison écrite prend la place du bouton grisé ;
+ *  - l'app tourne seule (`Error('GFS absent')`) ou GFS est d'avant le geste (`GFS_INCONNU`) : le bouton reste, GRISÉ par le kit (`confirmReason`, kit 0.52.0 : en pointillé, ne ferme
+ *    rien) ; un clic écrit POURQUOI sous le message (« n'est disponible que dans GFS ») ;
  *  - GFS refuse ou ne répond pas : la phrase le dit et invite à réessayer (jamais un échec muet). Une personne qui reste (`reload()` rend `false` : elle a gardé une modification que
  *    l'app ne peut pas écrire) n'a rien à lire : elle vient de choisir.
  *   GristBI.gfsGestures.explainStandalone(fonction, extension) : la fenêtre d'une fonction grisée hors de GFS, en deux temps (ce qu'elle demande, puis « Comment faire ? »).
@@ -54,7 +54,11 @@
       await attached;
       const label = t(GESTURES[opts.gesture]);
       if (!canTry(opts.gesture)) {
-        await dialogs().notice({ title: opts.title, message: opts.message + ' ' + t('gfs.gesture.unavailable', { button: label }) });
+        // Le bouton reste là, GRISÉ par le kit (`confirmReason`, kit 0.52.0, consigne 047) : un clic écrit la raison sous le message, jamais un bouton qui disparaît.
+        await dialogs().confirm({
+          title: opts.title, message: opts.message, confirmLabel: label, cancelLabel: t('dialog.close'),
+          confirmReason: t('gfs.gesture.unavailable', { button: label })
+        });
         return { shown: 'unavailable' };
       }
       const wanted = await dialogs().confirm({ title: opts.title, message: opts.message, confirmLabel: label, cancelLabel: t('dialog.close') });

@@ -45,11 +45,12 @@
     return GristBI.dialogs ? GristBI.dialogs.notice({ title: t('grey.title'), message: reason }) : undefined;
   }
 
+  const noExplain = () => {};
   const isButton = (el) => el.tagName === 'BUTTON';
 
   function applyKit(C, el, reason) {
     if (wanted.get(el) !== reason) return; // une demande plus récente est passée
-    C.grey(el, reason, silent.has(el) ? {} : { explain });
+    C.grey(el, reason, { explain: silent.has(el) ? noExplain : explain }); // le kit ouvre sa propre fenêtre quand on ne lui dit rien : « sans bruit » est donc une fonction vide
     if (reason && isButton(el)) el.disabled = false; // le kit prend le relais : focus, infobulle, explication au clic
   }
 

@@ -200,6 +200,8 @@
 
   const emptyStateStatusEl = document.getElementById('empty-state-status');
 
+  const emptyStateTitleEl = document.getElementById('empty-state-title');
+
   const retryConnectBtn = document.getElementById('retry-connect');
   const importFileConnectBtn = document.getElementById('import-file-connect');
 
@@ -755,7 +757,7 @@
     detailCloseBtn, detailModal, detailModalEmptyEl, detailModalTableWrapEl, detailModalTitleEl,
     detailModalTruncatedEl, dimensionField, dimensionLabel, dimensionSelect, donutCheckbox, donutField,
     drillCrossFilterCheckbox, drillCrossFilterField, drillField, drillLabel, drillLevelsContainer, echartsWarning,
-    emptyState, emptyStateAddBtn, emptyStateReadHintEl, emptyStateStatusEl, endColumnField, endColumnSelect,
+    emptyState, emptyStateAddBtn, emptyStateReadHintEl, emptyStateStatusEl, emptyStateTitleEl, endColumnField, endColumnSelect,
     exportExcelBtn, exportPdfBtn, exportPptxBtn, exportToggleBtn, filterBackBtn, filterBadgesEl, filterColumnEmpty,
     filterColumnList, filterColumnNameEl, filterColumnSearch, filterColumnSelect, filterCountEl, filterDateEndInput,
     filterDateModeField, filterDateModeSelect, filterDateRangeField, filterDateStartInput, filterErrorEl,

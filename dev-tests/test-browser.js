@@ -3167,7 +3167,7 @@ async function openingScenario(browser, origin, { mode }) {
     const set = await opened(frame);
     expectState(set, { table: 'Alpha', page: 'p_a2', marked: ['p_a2'], clearHidden: false }, 'réglage posé');
     if (!/Analyse/.test(set.note)) problems.push('réglage posé : la note ne nomme pas la page : « ' + set.note + ' »');
-    const disabled = await frame.evaluate(() => document.getElementById('opening-set').disabled);
+    const disabled = await frame.evaluate(() => document.getElementById('opening-set').getAttribute('aria-disabled') === 'true');
     if (!disabled) problems.push('réglage posé : le bouton reste actif alors que cette page est déjà la page d\'ouverture');
     const written = await sectionRows(frame);
     const mine = widgetOptionsOf(written.find((r) => r.id === 7));
@@ -3302,7 +3302,7 @@ async function commentTagScenario(browser, origin) {
     verified.push('« @ » en début de mot : choosePerson({ titre }) puis @[Nom](adresse), le `]` du nom retiré, la frappe continue');
 
     // 3. Un VRAI clic sur « Ajouter » : la valeur stockée est le texte, la liste montre une pastille (nom en texte, adresse en infobulle).
-    await page.click('#comment-form .btn-primary');
+    await page.click('#comment-form .gf-btn-primary');
     await page.waitForFunction((t) => GristBI.store.getState().comments.some((c) => c.Text === t), expected + 'merci', { timeout: 8000 })
       .catch(() => problems.push('le commentaire tagué n\'est pas dans le store'));
     const shown = await page.evaluate(() => ({
@@ -3356,7 +3356,7 @@ async function commentTagScenario(browser, origin) {
     await clear();
     await page.keyboard.type('@');
     await page.waitForFunction(() => document.getElementById('comment-text').value.includes('@['), null, { timeout: 5000 }).catch(() => {});
-    await page.click('#comment-form .btn-primary');
+    await page.click('#comment-form .gf-btn-primary');
     await page.waitForFunction(() => GristBI.store.getState().comments.filter((c) => /<img/.test(c.Text)).length === 1, null, { timeout: 8000 }).catch(() => problems.push('le commentaire à nom hostile n\'est pas enregistré'));
     const hostile = await page.evaluate(() => ({ imgs: document.querySelectorAll('#comments-list img').length, pwn: window.__pwn === 1, tags: [...document.querySelectorAll('#comments-list .comment-tag')].map((el) => el.textContent) }));
     if (hostile.imgs || hostile.pwn) problems.push('un nom de personne a été exécuté comme du balisage : ' + JSON.stringify(hostile));
@@ -3435,7 +3435,7 @@ async function gfsPersonScenario(browser, origin) {
     verified.push('« @ » : un vrai appel choisirPersonne({ titre }), la réponse de GFS devient @[Nom](adresse) (le `]` retiré, aucun autre champ de la fiche écrit), la frappe continue');
 
     // 3. Un VRAI clic sur « Ajouter » : le texte est enregistré, la liste montre la pastille.
-    await frame.click('#comment-form .btn-primary');
+    await frame.click('#comment-form .gf-btn-primary');
     await frame.waitForFunction((t) => GristBI.store.getState().comments.some((c) => c.Text === t), expected + 'merci', { timeout: 8000 }).catch(() => problems.push('le commentaire tagué n\'est pas dans le store'));
     const shown = await frame.evaluate(() => [...document.querySelectorAll('#comments-list .comment-tag')].map((el) => ({ text: el.textContent, title: el.getAttribute('title') })));
     if (JSON.stringify(shown) !== JSON.stringify([{ text: 'Anne Martin', title: 'anne@exemple.test' }])) problems.push('pastille attendue « Anne Martin » / anne@exemple.test, vu ' + JSON.stringify(shown));
@@ -3863,6 +3863,29 @@ async function gesturesScenario(browser, origin, { mode }) {
     // `openModel` doit rendre `false` sans attendre la personne (GFS attend cette réponse) : une course avec un délai dit si elle a attendu.
     const openModelFails = () => frame.evaluate(() => Promise.race([GristBI.openModel('vue-d-ensemble', 'rapport'), new Promise((resolve) => setTimeout(() => resolve('a attendu la personne'), 4000))]));
     const noButton = (buttons, label, where) => { if (buttons.includes(label)) problems.push(where + ' : le bouton « ' + label + ' » est offert alors que le geste est impossible : ' + JSON.stringify(buttons)); };
+    // Hors de GFS le geste est offert GRISÉ, par le grisé du kit (`confirmReason`) : le bouton reste visible, `aria-disabled` (jamais `disabled`), ses pointillés ;
+    // un vrai clic ne ferme pas la fenêtre et écrit la raison dans un paragraphe `role="status"` ; le texte grisé et la raison tiennent 4,5:1.
+    const checkGreyedGesture = async (lang, label, where) => {
+      const info = await frame.evaluate((name) => {
+        const modal = document.getElementById('pp-dialog-modal');
+        const btn = Array.from(modal.querySelectorAll('button')).find((b) => b.textContent.trim() === name && b.offsetParent !== null);
+        if (!btn) return null;
+        return { aria: btn.getAttribute('aria-disabled'), native: btn.disabled, grey: btn.classList.contains('gf-greyed'), dashed: getComputedStyle(btn).borderTopStyle };
+      }, label);
+      if (!info) { problems.push(where + ' : le bouton « ' + label + ' » doit rester visible, grisé : ' + JSON.stringify(await dialogButtons())); return; }
+      if (info.aria !== 'true' || info.native || !info.grey || info.dashed !== 'dashed') problems.push(where + ' : le bouton « ' + label + ' » n\'est pas grisé par le kit : ' + JSON.stringify(info));
+      if (T[lang].unavailable.test(await dialogText())) problems.push(where + ' : la raison est écrite avant tout clic');
+      await frame.click('#pp-dialog-modal button:has-text("' + label + '")', { force: true });
+      await frame.waitForTimeout(300);
+      if (!(await dialogOpen())) { problems.push(where + ' : un clic sur le bouton grisé ferme la fenêtre'); return; }
+      const reason = await frame.evaluate(() => { const p = document.querySelector('#pp-dialog-modal [role="status"]'); return p ? p.textContent.trim() : null; });
+      if (!reason || !T[lang].unavailable.test(reason) || !reason.includes(label)) problems.push(where + ' : la raison n\'est pas dite dans la fenêtre (role="status") : « ' + reason + ' »');
+      if (/\{|undefined|NaN/.test(reason || '')) problems.push(where + ' : variable restée dans la raison : « ' + reason + ' »');
+      const bad = await lowContrast(label);
+      if (bad.length) problems.push(where + ' : contraste du bouton grisé « ' + label + ' » sous 4,5:1 : ' + bad.join(' ; '));
+      const badReason = await lowContrast(T[lang].unavailable.source.slice(0, 6) === 'n’est ' ? 'disponible' : 'available');
+      if (badReason.length) problems.push(where + ' : contraste de la raison sous 4,5:1 : ' + badReason.join(' ; '));
+    };
 
     if (mode === 'apps') {
       await open('/__gfs.html?role=true', { hosted: true });
@@ -4044,32 +4067,25 @@ async function gesturesScenario(browser, origin, { mode }) {
       await failModel();
       for (const lang of ['fr', 'en']) {
         await setLang(lang);
-        // « Recharger » : l'app seule n'a aucun GFS à qui le demander : pas de bouton, la fenêtre dit pourquoi.
+        // « Recharger » : l'app seule n'a aucun GFS à qui le demander : le bouton est là, GRISÉ (le grisé du kit), et un clic dit pourquoi dans la même fenêtre.
         const outcome = await openModelFails();
         if (outcome !== false) problems.push('(' + lang + ') openModel hors de GFS doit rendre false tout de suite : ' + JSON.stringify(outcome));
         await waitDialog('(' + lang + ') modèle non ouvert hors de GFS');
+        await checkGreyedGesture(lang, T[lang].reload, '(' + lang + ') modèle non ouvert');
         const text = await dialogText();
-        const buttons = await dialogButtons();
-        noButton(buttons, T[lang].reload, '(' + lang + ') modèle non ouvert');
-        if (!T[lang].unavailable.test(text) || !text.includes(T[lang].reload)) problems.push('(' + lang + ') la fenêtre ne dit pas pourquoi « ' + T[lang].reload + ' » n\'est pas offert : « ' + text.slice(0, 260) + ' »');
         if (!text.includes(T[lang].modelTitle)) problems.push('(' + lang + ') titre : « ' + text.slice(0, 160) + ' »');
-        if (/\{|undefined|NaN/.test(text)) problems.push('(' + lang + ') variable restée dans la fenêtre : « ' + text.slice(0, 260) + ' »');
-        const bad = await lowContrast(T[lang].unavailable.source.slice(0, 6) === 'n’est ' ? 'disponible' : 'available');
-        if (bad.length) problems.push('(' + lang + ') contraste de la raison sous 4,5:1 : ' + bad.join(' ; '));
         await closeAnyDialog();
         // « Ouvrir Apps et extensions » : même chose.
         await frame.evaluate(() => { window.__offered = GristBI.gfsGestures.offer({ title: 'Titre', message: 'Message.', gesture: 'openApps' }); });
         await waitDialog('(' + lang + ') geste « Ouvrir Apps et extensions » hors de GFS');
-        const apps = await dialogText();
-        noButton(await dialogButtons(), T[lang].apps, '(' + lang + ') Ouvrir Apps et extensions');
-        if (!T[lang].unavailable.test(apps) || !apps.includes(T[lang].apps)) problems.push('(' + lang + ') la fenêtre ne dit pas pourquoi « ' + T[lang].apps + ' » n\'est pas offert : « ' + apps.slice(0, 260) + ' »');
+        await checkGreyedGesture(lang, T[lang].apps, '(' + lang + ') Ouvrir Apps et extensions');
         await closeAnyDialog();
         const shown = await frame.evaluate(() => window.__offered);
         if (!shown || shown.shown !== 'unavailable') problems.push('(' + lang + ') offer() devait rendre { shown: \'unavailable\' } : ' + JSON.stringify(shown));
       }
       const parentMessages = await frame.evaluate(() => (window.parent === window ? 'seul' : 'cadré'));
       if (parentMessages !== 'seul') problems.push('le mode « seul » a un parent : ' + parentMessages);
-      verified.push('l\'app seule : pas de bouton « Recharger » ni « Ouvrir Apps et extensions », la même fenêtre dit pourquoi (« n’est disponible que dans GFS », fr et en), `offer` rend { shown: \'unavailable\' }, aucun appel à GFS possible');
+      verified.push('l\'app seule : « Recharger » et « Ouvrir Apps et extensions » sont offerts GRISÉS par le kit (`aria-disabled`, pointillés, jamais `disabled`), un vrai clic ne ferme pas la fenêtre et dit pourquoi (« n’est disponible que dans GFS », fr et en, 4,5:1), `offer` rend { shown: \'unavailable\' }, aucun appel à GFS possible');
     }
   } catch (e) {
     problems.push('exception du scénario : ' + String(e && e.message || e).split('\n')[0]);
@@ -6098,8 +6114,8 @@ async function auditLot1Scenario(browser, origin, { framed }) {
       const help = $('welcome-help'); const panel = $('tile-panel'); const read = $('empty-state-readhint'); const add = $('empty-state-add');
       return {
         mode: document.body.dataset.mode, w: window.innerWidth, h: window.innerHeight,
-        frame: shown($('empty-state')), read: shown(read), readTitle: shown(read) ? (read.querySelector('.empty-state-title').textContent || '').trim() : '',
-        readText: shown(read) ? (read.querySelector('.empty-state-text').textContent || '').trim() : '',
+        frame: shown($('empty-state')), read: shown(read), readTitle: shown(read) ? (read.querySelector('.gf-empty-title').textContent || '').trim() : '',
+        readText: shown(read) ? (read.querySelector('.gf-empty-text').textContent || '').trim() : '',
         addBox: shown(add) ? box(add) : null, addText: (add.textContent || '').trim(),
         suggestions: shown($('welcome-suggestions')), cards: Array.from(document.querySelectorAll('#welcome-cards .welcome-card')).filter(shown).map(box),
         bigAdd: shown($('welcome-add')), help: shown(help), helpOpen: !!help.open,
@@ -6431,7 +6447,7 @@ async function auditLot2Scenario(browser, origin, { framed }) {
     const focus = () => frame.evaluate(() => {
       const el = document.activeElement; if (!el || el === document.body) return 'rien';
       const tile = el.closest('.tile');
-      return (tile ? tile.dataset.tileId + ' ' : '') + (el.id || Array.from(el.classList).join('.') || el.tagName.toLowerCase());
+      return (tile ? tile.dataset.tileId + ' ' : '') + (el.id || Array.from(el.classList).filter((c) => !c.startsWith('gf-')).join('.') || el.tagName.toLowerCase());
     });
     const expectFocus = async (wanted, where) => { const seen = await focus(); if (seen !== wanted) problems.push(where + ' : le focus devait être sur « ' + wanted + ' », il est sur « ' + seen + ' »'); };
 
@@ -6441,7 +6457,7 @@ async function auditLot2Scenario(browser, origin, { framed }) {
       const r = tile.querySelector('.tile-header').getBoundingClientRect();
       return {
         height: Math.round(r.height), order: Array.from(document.querySelectorAll('.tile[data-tile-id]')).map((x) => x.dataset.tileId),
-        buttons: Array.from(tile.querySelectorAll('.tile-actions button')).filter((b) => b.getClientRects().length).map((b) => { const x = b.getBoundingClientRect(); return { cls: b.className.split(' ')[0], w: x.width, h: x.height, aria: b.getAttribute('aria-label') || '', title: b.title }; }),
+        buttons: Array.from(tile.querySelectorAll('.tile-actions button')).filter((b) => b.getClientRects().length).map((b) => { const x = b.getBoundingClientRect(); return { cls: b.className.split(' ').find((c) => c.startsWith('tile-')), w: x.width, h: x.height, aria: b.getAttribute('aria-label') || '', title: b.title }; }),
       };
     }, id);
     const menu = () => frame.evaluate(() => {
@@ -6685,6 +6701,168 @@ async function auditLot2Scenario(browser, origin, { framed }) {
   return { problems, verified };
 }
 
+/**
+ * Consigne GFS 047 (kit 0.52.0), à 700 × 400, au vrai clic : les composants communs sont VRAIMENT ceux du kit et le bleu plein est unique.
+ *  - UN seul bouton à fond bleu plein par couche de l'écran (la page, ou le menu / la fenêtre ouverts par-dessus), en clair et en sombre ;
+ *  - un bouton plein, une grande action de fenêtre, un onglet, un titre de section et un bouton d'en-tête de tuile ont les MESURES d'un élément neuf du kit
+ *    (fond, couleur, arrondi, police, hauteur) : aucune feuille du widget ne les redessine ;
+ *  - un élément grisé porte `.gf-greyed` + `aria-disabled` (jamais `disabled`) et se lit à 4,5:1 (`auditContrastInPage`).
+ * `TEST_BROWSER_ONLY=composants` le joue seul (jamais pour fusionner).
+ */
+async function composantsScenario(browser, origin, { framed }) {
+  const problems = [];
+  const verified = [];
+  const kit = await openAuditPage(browser, origin, framed, problems);
+  const { context, page, settle, setMode, say, contrast } = kit;
+  try {
+    const frame = await kit.start();
+    const key = async (name) => { await page.keyboard.press(name); await settle(250); };
+    const fills = (layer) => frame.evaluate((sel) => {
+      const root = sel ? document.querySelector(sel) : document.body;
+      const shown = (el) => { for (let e = el; e; e = e.parentElement) { const cs = getComputedStyle(e); if (e.hidden || cs.display === 'none' || cs.visibility === 'hidden') return false; } const r = el.getBoundingClientRect(); return r.width > 0 && r.height > 0; };
+      const parse = (c) => { const m = c.match(/rgba?\(([^)]+)\)/) || c.match(/color\(srgb ([^)]+)\)/); if (!m) return null; const p = m[1].split(/[ ,/]+/).filter(Boolean).map(Number); const k = /color\(/.test(c) ? 255 : 1; return { r: p[0] * k, g: p[1] * k, b: p[2] * k, a: p.length > 3 ? p[3] : 1 }; };
+      const out = [];
+      if (!root) return ['(couche absente)'];
+      root.querySelectorAll('button, a, [role="button"], summary, .bar-count').forEach((el) => {
+        if (!shown(el)) return;
+        const c = parse(getComputedStyle(el).backgroundColor);
+        if (c && c.a >= 0.95 && c.b - c.r > 60 && c.b > 120) out.push(el.id || (el.className || el.tagName).toString().split(' ').slice(0, 3).join('.'));
+      });
+      return out;
+    }, layer || '');
+    // Un seul bleu plein par couche, dans les deux thèmes ; `expect` = les identifiants attendus.
+    const oneFill = async (where, layer, expect) => {
+      for (const theme of ['clair', 'sombre']) {
+        await frame.evaluate((dark) => { if (dark) document.documentElement.setAttribute('data-theme', 'dark'); else document.documentElement.removeAttribute('data-theme'); }, theme === 'sombre');
+        await settle(200);
+        const got = await fills(layer);
+        if (got.length > 1 || got.join() !== expect.join()) problems.push(say(where + ' (' + theme + ') : bleu plein attendu ' + JSON.stringify(expect) + ', vu', got));
+      }
+      await frame.evaluate(() => { document.documentElement.removeAttribute('data-theme'); });
+      await settle(150);
+    };
+
+    const play = async (lang) => {
+    await frame.evaluate((l) => { GristBI.i18n.setLang(l); }, lang);
+    await settle(300);
+    // --- 1. Les pages, sans rien d'ouvert -----------------------------------------------------------------------------------------------------
+    await setMode('read');
+    await frame.evaluate(() => { GristBI.store.setCurrentPage('p_ventes'); window.scrollTo(0, 0); });
+    await settle(400);
+    await oneFill('Lecture, tableau de bord', '', []);
+    await contrast('Lecture, tableau de bord');
+    await frame.evaluate(() => { GristBI.store.setCurrentPage('p_analyse'); window.scrollTo(0, 0); });
+    await settle(450);
+    await oneFill('Lecture, onglet vide', '', ['empty-state-add']);
+    await contrast('Lecture, onglet vide');
+    await frame.evaluate(() => { GristBI.store.setCurrentPage('p_ventes'); window.scrollTo(0, 0); });
+    await setMode('edit');
+    await settle(400);
+    await oneFill('Édition, tableau de bord', '', ['add-tile-open']);
+    await contrast('Édition, tableau de bord');
+    await frame.evaluate(() => { GristBI.store.setCurrentPage('p_analyse'); window.scrollTo(0, 0); });
+    await settle(700);
+    await oneFill('Édition, onglet vide et ses suggestions', '', ['welcome-add-all']);
+    await contrast('Édition, onglet vide');
+    if (lang === 'fr') verified.push('un seul bleu plein sur la page (Lecture : l\'action de l\'onglet vide ; Édition : « Ajouter » de la barre, puis « Ajouter ces visualisations » quand l\'accueil est là), en clair et en sombre');
+
+    // --- 2. Le panneau d'ajout, au vrai clic ----------------------------------------------------------------------------------------------------
+    await frame.evaluate(() => { GristBI.store.setCurrentPage('p_ventes'); window.scrollTo(0, 0); });
+    await settle(400);
+    await frame.click('#add-tile-open');
+    await frame.waitForSelector('#tile-panel:not([hidden]) #tile-type-grid .type-card', { timeout: 8000 });
+    await settle(500);
+    await oneFill('panneau d\'ajout, étape « Choisir »', '', []);
+    await frame.evaluate(() => { GristBI.closeTilePanel(false); GristBI.openTilePanel({ type: 'bar' }); });
+    await settle(700);
+    await oneFill('panneau d\'ajout, étape « Régler »', '', ['submit-tile']);
+    await contrast('panneau d\'ajout, étape « Régler »');
+    await frame.evaluate(() => { GristBI.closeTilePanel(false); });
+    await settle(400);
+    if (lang === 'fr') verified.push('panneau d\'ajout : aucun bleu à l\'étape « Choisir », UN seul (« Ajouter la visualisation ») à l\'étape « Régler », « Ajouter » de la barre en teinte douce');
+
+    // --- 3. Un menu et des fenêtres : une couche chacun -------------------------------------------------------------------------------------------
+    await frame.click('#filter-toggle');
+    await frame.waitForSelector('#filter-column-list .filter-column-item', { state: 'visible', timeout: 8000 });
+    await frame.click('#filter-column-list .filter-column-item');
+    await frame.waitForSelector('#apply-advanced-filter', { state: 'visible', timeout: 8000 });
+    await settle(300);
+    await oneFill('menu Filtre, étape 2', '#filter-popover', ['apply-advanced-filter']);
+    await key('Escape');
+    const WINDOWS = [
+      { id: 'settings-modal', name: 'Réglages', fills: [], open: () => frame.click('#open-settings') },
+      { id: 'comments-modal', name: 'Commentaires', fills: ['gf-btn.gf-btn-lg.gf-btn-primary'], open: () => frame.click('.tile[data-tile-id="t1"] .tile-comments') },
+      { id: 'keywords-modal', name: 'Mots-clés', fills: [], open: async () => { await frame.click('#data-pill'); await frame.waitForSelector('#open-keywords', { state: 'visible', timeout: 5000 }); await frame.click('#open-keywords'); } },
+      { id: 'pbix-import-modal', name: 'Import', fills: null, open: async () => { await frame.click('#data-pill'); await frame.waitForSelector('#open-pbix-import', { state: 'visible', timeout: 5000 }); await frame.click('#open-pbix-import'); } },
+    ];
+    for (const w of WINDOWS) {
+      await w.open();
+      await frame.waitForFunction((id) => !document.getElementById(id).hidden, w.id, { timeout: 5000 });
+      await settle(300);
+      const got = await fills('#' + w.id);
+      if (got.length > 1) problems.push(say(w.name + ' : plus d\'un bleu plein dans la fenêtre', got));
+      if (w.fills && got.join() !== w.fills.join()) problems.push(say(w.name + ' : bleu plein attendu ' + JSON.stringify(w.fills) + ', vu', got));
+      if (!w.fills && got.some((id) => !/pbix-import|csv-import/.test(id))) problems.push(say(w.name + ' : un bleu plein qui n\'est pas l\'action de l\'import', got));
+      // Une action de fenêtre est la grande taille du kit ; la croix est un bouton discret.
+      const sizes = await frame.evaluate((id) => Array.from(document.querySelectorAll('#' + id + ' .gf-btn-primary')).filter((b) => b.getBoundingClientRect().width > 0).map((b) => Math.round(b.getBoundingClientRect().height)), w.id);
+      if (sizes.some((h) => h < 30)) problems.push(say(w.name + ' : l\'action de la fenêtre devait être un grand bouton du kit (30 px au moins)', sizes));
+      await contrast('fenêtre ' + w.name);
+      await key('Escape');
+    }
+    if (lang === 'fr') verified.push('menu Filtre et quatre fenêtres : chacun sa couche, UN seul bleu plein (ou aucun), grandes actions de 30 px au moins, contraste 4,5:1');
+
+    // --- 4. Mesures : un élément du widget = un élément neuf du kit ----------------------------------------------------------------------------
+    await frame.evaluate(() => { GristBI.store.setCurrentPage('p_analyse'); window.scrollTo(0, 0); });
+    await settle(700);
+    const reference = await frame.evaluate(() => {
+      const holder = document.createElement('div');
+      holder.style.cssText = 'position:absolute;left:-9999px;top:0;';
+      holder.innerHTML = '<button id="ref-primary" class="gf-btn gf-btn-primary">x</button><button id="ref-lg" class="gf-btn gf-btn-lg gf-btn-primary">x</button><button id="ref-quiet" class="gf-btn gf-btn-quiet">x</button><h2 id="ref-title" class="gf-section-title">x</h2><div class="gf-tabs"><button id="ref-tab" class="gf-tab">x</button></div>';
+      document.body.appendChild(holder);
+      const take = (el, props) => { const cs = getComputedStyle(el); const o = {}; props.forEach((p) => { o[p] = cs[p]; }); return o; };
+      const BTN = ['backgroundColor', 'color', 'borderRadius', 'fontSize', 'fontWeight', 'height'];
+      const out = {
+        primary: take(holder.querySelector('#ref-primary'), BTN), lg: take(holder.querySelector('#ref-lg'), BTN), quiet: take(holder.querySelector('#ref-quiet'), BTN),
+        title: take(holder.querySelector('#ref-title'), ['fontSize', 'fontWeight', 'textTransform', 'letterSpacing', 'color']),
+        tab: take(holder.querySelector('#ref-tab'), ['fontSize', 'fontWeight', 'color', 'paddingLeft', 'paddingRight', 'borderBottomWidth']),
+      };
+      holder.remove();
+      return out;
+    });
+    const actual = (sel, props) => frame.evaluate(([s, ps]) => { const el = document.querySelector(s); if (!el) return null; const cs = getComputedStyle(el); const o = {}; ps.forEach((p) => { o[p] = cs[p]; }); return o; }, [sel, props]);
+    const BTN = ['backgroundColor', 'color', 'borderRadius', 'fontSize', 'fontWeight', 'height'];
+    const same = (what, a, b) => { if (!a) { problems.push(what + ' : élément introuvable'); return; } const diff = Object.keys(b).filter((k) => a[k] !== b[k]); if (diff.length) problems.push(say(what + ' : devait avoir les mesures d\'un élément neuf du kit (écart sur ' + diff.join(', ') + ')', diff.map((k) => [k, a[k], b[k]]))); };
+    same('bouton plein « Ajouter ces visualisations »', await actual('#welcome-add-all', BTN), reference.primary);
+    same('titre de section « Pour commencer »', await actual('#welcome-suggestions-body .welcome-title', ['fontSize', 'fontWeight', 'textTransform', 'letterSpacing', 'color']), reference.title);
+    same('un onglet de page (inactif)', await actual('#page-tabs .page-tab:not(.active)', ['fontSize', 'fontWeight', 'color', 'paddingLeft', 'paddingRight', 'borderBottomWidth']), reference.tab);
+    await frame.evaluate(() => { GristBI.store.setCurrentPage('p_ventes'); window.scrollTo(0, 0); });
+    await settle(500);
+    const header = await frame.evaluate(() => Array.from(document.querySelectorAll('.tile[data-tile-id="t1"] .tile-actions .gf-btn')).filter((b) => b.getBoundingClientRect().width > 0).map((b) => Math.round(b.getBoundingClientRect().height)));
+    if (header.length !== 4 || header.some((h) => h !== 26)) problems.push(say('en-tête d\'une tuile en Édition : quatre boutons discrets du kit de 26 px de haut', header));
+    // Un élément grisé du menu d'une tuile : la classe du kit, `aria-disabled`, jamais `disabled`.
+    await frame.click('.tile[data-tile-id="t1"] .tile-more');
+    await frame.waitForSelector('#tile-menu', { state: 'visible', timeout: 5000 });
+    await settle(250);
+    const greyed = await frame.evaluate(() => Array.from(document.querySelectorAll('#tile-menu .gf-greyed')).map((el) => ({ id: el.id, aria: el.getAttribute('aria-disabled'), disabled: el.disabled, title: !!el.getAttribute('title'), cursor: getComputedStyle(el).cursor })));
+    if (!greyed.length) problems.push('menu « ⋯ » de la première tuile : « Déplacer à gauche » devait être grisé (classe .gf-greyed)');
+    greyed.forEach((g) => { if (g.aria !== 'true' || g.disabled || !g.title) problems.push(say('un élément grisé : aria-disabled="true", jamais disabled, la raison en infobulle', g)); });
+    await contrast('menu « ⋯ » d\'une tuile');
+    await key('Escape');
+    if (lang === 'fr') verified.push('mesures : bouton plein, titre de section, onglet, en-tête de tuile (4 x 26 px) = un élément neuf du kit ; un grisé = .gf-greyed + aria-disabled + infobulle, 4,5:1');
+    };
+    for (const lang of ['fr', 'en']) {
+      const before = problems.length;
+      await play(lang);
+      for (let i = before; i < problems.length; i++) problems[i] += ' [' + lang + ']';
+    }
+    verified.push('les deux langues (fr, en) rejouées à l\'identique');
+  } catch (e) {
+    problems.push('exception du scénario : ' + String(e.message || e).split('\n')[0]);
+  }
+  await context.close();
+  return { problems, verified };
+}
+
 (async () => {
   const server = await startServer();
   const origin = 'http://127.0.0.1:' + server.address().port;
@@ -6764,6 +6942,12 @@ async function auditLot2Scenario(browser, origin, { framed }) {
     if (process.env.TEST_BROWSER_ONLY === 'mode') {
       report('un seul mode de couleur (page directe)', await modeScenario(browser, origin, { framed: false }), { violations: 'aucune erreur de console' });
       report('un seul mode de couleur (cadre isolé)', await modeScenario(browser, origin, { framed: true }), { violations: 'aucune erreur de console' });
+      await browser.close(); server.close(); process.exit(failed ? 1 : 0);
+    }
+    // `TEST_BROWSER_ONLY=composants` : seulement les composants communs du kit (consigne GFS 047) : un seul bleu plein, mesures du kit, grisé unique. Jamais pour fusionner.
+    if (process.env.TEST_BROWSER_ONLY === 'composants') {
+      report('composants du kit (page directe, 700 × 400)', await composantsScenario(browser, origin, { framed: false }), { violations: 'aucune erreur de console' });
+      report('composants du kit (cadre isolé, 700 × 400)', await composantsScenario(browser, origin, { framed: true }), { violations: 'aucune erreur de console' });
       await browser.close(); server.close(); process.exit(failed ? 1 : 0);
     }
     // `TEST_BROWSER_ONLY=audit2` : seulement le lot 2 de l'audit de l'interface (en-tête et menu d'une tuile, fenêtres, zones de clic). Jamais pour fusionner.
@@ -6884,6 +7068,9 @@ async function auditLot2Scenario(browser, origin, { framed }) {
     report('marge près de la barre flottante de GFS (cadre isolé sans GFS) : aucune marge', await barMarginScenario(browser, origin, { mode: 'framed' }), { violations: 'aucune erreur de console' });
     report('audit de l\'interface, lot 2 (page directe, 700 × 400) : vrai clavier, en-tête et menu d\'une tuile, fenêtres, zones de clic', await auditLot2Scenario(browser, origin, { framed: false }), { violations: 'aucune erreur de console' });
     report('audit de l\'interface, lot 2 (cadre isolé, 700 × 400)', await auditLot2Scenario(browser, origin, { framed: true }), { violations: 'aucune erreur de console' });
+    // Consigne GFS 047 (kit 0.52.0) : les composants communs du kit sont vraiment ceux de l'écran, un seul bleu plein par couche, un seul grisé, à 700 × 400.
+    report('composants du kit (page directe, 700 × 400) : un seul bleu plein par couche, mesures du kit, grisé unique', await composantsScenario(browser, origin, { framed: false }), { violations: 'aucune erreur de console' });
+    report('composants du kit (cadre isolé, 700 × 400)', await composantsScenario(browser, origin, { framed: true }), { violations: 'aucune erreur de console' });
     // Réglages > Thème et couleurs (lot 3 de « Aligner l'habillage sur GFS », 03/12/2026) : vrais clics, matrice des priorités face aux thèmes de Grist, contrastes, verrous.
     report('thème et couleurs (page directe) : vrais clics, rechargement, matrice des priorités, contrastes, verrou par un style', await appearanceScenario(browser, origin, { framed: false }), { violations: 'aucune erreur de console' });
     report('thème et couleurs (cadre isolé) : stockage fermé dit, mêmes jetons et contrastes', await appearanceScenario(browser, origin, { framed: true }), { violations: 'aucune erreur de console' });

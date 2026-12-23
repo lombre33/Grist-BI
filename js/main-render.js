@@ -12,7 +12,7 @@
   const {
     addPageBtn, addTileForm, advancedFilterBadgesEl, advancedFilterForm, blendPrimaryColumnInput,
     blendSecondaryColumnInput, blendSecondaryTableInput, chipsRowEl, clearFilterBtn, closeTilePanel, dataPillNameEl,
-    echartsWarning, emptyState, emptyStateReadHintEl, emptyStateStatusEl, exportExcelBtn,
+    echartsWarning, emptyState, emptyStateReadHintEl, emptyStateStatusEl, emptyStateTitleEl, exportExcelBtn,
     exportPdfBtn, exportPptxBtn, exportToggleBtn, filterBadgesEl, filterCountEl, filterToggleBtn, flashTile,
     focusGridEl, focusLabelEl, focusResetBtn, focusZoneEl, genTileId, icon, modeToggleBtn, modeToggleLabelEl,
     openCommentsModal, openDetailModal, pageTabsEl, refreshTileMenu, renderCommentsModal, renderDetailModal, renderTimeEl,
@@ -173,8 +173,11 @@
     welcomeHelpEl.hidden = !connected;
     emptyState.classList.toggle('is-connected', connected);
     emptyStateReadHintEl.hidden = !connected;
-    emptyStateStatusEl.hidden = connected;
-    emptyStateStatusEl.textContent = connected ? '' : connectionMessage();
+    // L'état de la connexion est un écran vide du kit : le titre est la forme courte, la phrase la forme complète (qu'on ne redit pas quand elle est la même).
+    const sentence = connected ? '' : connectionMessage();
+    emptyStateTitleEl.textContent = connected ? '' : connectionShortMessage();
+    emptyStateStatusEl.hidden = connected || sentence === emptyStateTitleEl.textContent;
+    emptyStateStatusEl.textContent = emptyStateStatusEl.hidden ? '' : sentence;
     retryConnectBtn.hidden = connected || S.connectionState !== 'failed';
     // Règle 17 du guide des apps de GFS (consigne 039) : « aucune table » ne renvoie plus seulement vers Grist, la personne peut importer un fichier ici.
     importFileConnectBtn.hidden = connected || S.connectionState !== 'noTables';
@@ -458,7 +461,7 @@
       // La page d'ouverture de CETTE vue de Grist (Réglages › « Ouverture de cette vue ») porte un petit repère, jamais seul : titre et nom accessible le disent.
       const isOpening = Boolean(openingPageId) && p.id === openingPageId;
       const openingAttrs = isOpening ? ` data-opening="true" title="${escapeHtml(t('opening.marker'))}" aria-label="${escapeHtml(t('opening.marker.aria', { page: p.name }))}"` : '';
-      return `<span class="page-tab-group${active ? ' active' : ''}"><button type="button" class="page-tab${active ? ' active' : ''}" role="tab" aria-selected="${active}" tabindex="${active ? 0 : -1}" data-page-id="${escapeHtml(p.id)}"${openingAttrs}>${escapeHtml(p.name)}</button>${removeBtn}</span>`;
+      return `<span class="page-tab-group${active ? ' active' : ''}"><button type="button" class="gf-tab page-tab${active ? ' active' : ''}" role="tab" aria-selected="${active}" tabindex="${active ? 0 : -1}" data-page-id="${escapeHtml(p.id)}"${openingAttrs}>${escapeHtml(p.name)}</button>${removeBtn}</span>`;
     }).join(''));
     const tabs = Array.from(pageTabsEl.querySelectorAll('.page-tab'));
     tabs.forEach((tab, index) => {
@@ -643,11 +646,11 @@
     // reconstruction (voir le commentaire en tête de render()).
     const header = `<div class="tile-header"><span class="tile-title" title="${escapeHtml(GristBI.i18n.tileTitle(tile))}">${escapeHtml(GristBI.i18n.tileTitle(tile))}</span><span class="tile-source-table" hidden></span>
         ${preview ? '' : `<span class="tile-actions">
-          <button class="tile-edit edit-only" type="button" data-i18n-aria="tile.edit.aria" data-i18n-title="tile.edit.title" aria-label="${escapeHtml(t('tile.edit.aria'))}" title="${escapeHtml(t('tile.edit.title'))}">${icon('edit')}</button>
-          <button class="tile-zoom" type="button" aria-pressed="false" aria-label="${escapeHtml(t('tile.zoom.aria'))}" title="${escapeHtml(t('tile.zoom.title'))}">${icon('expand')}${icon('collapse')}</button>
-          <button class="tile-comments" type="button" data-i18n-aria="tile.comments.aria" data-i18n-title="tile.comments.title" aria-label="${escapeHtml(t('tile.comments.aria'))}" title="${escapeHtml(t('tile.comments.title'))}">${icon('comment')}<span class="tile-comments-count" hidden></span></button>
-          <button class="tile-detail read-only" type="button" data-i18n-aria="tile.detail.aria" data-i18n-title="tile.detail.title" aria-label="${escapeHtml(t('tile.detail.aria'))}" title="${escapeHtml(t('tile.detail.title'))}">${icon('search')}</button>
-          <button class="tile-more edit-only" type="button" data-popover="tile-menu" aria-haspopup="menu" aria-controls="tile-menu" aria-expanded="false" data-i18n-aria="tile.more" data-i18n-title="tile.more" aria-label="${escapeHtml(t('tile.more'))}" title="${escapeHtml(t('tile.more'))}">${icon('more')}</button>
+          <button class="gf-btn gf-btn-quiet tile-edit edit-only" type="button" data-i18n-aria="tile.edit.aria" data-i18n-title="tile.edit.title" aria-label="${escapeHtml(t('tile.edit.aria'))}" title="${escapeHtml(t('tile.edit.title'))}">${icon('edit')}</button>
+          <button class="gf-btn gf-btn-quiet tile-zoom" type="button" aria-pressed="false" aria-label="${escapeHtml(t('tile.zoom.aria'))}" title="${escapeHtml(t('tile.zoom.title'))}">${icon('expand')}${icon('collapse')}</button>
+          <button class="gf-btn gf-btn-quiet tile-comments" type="button" data-i18n-aria="tile.comments.aria" data-i18n-title="tile.comments.title" aria-label="${escapeHtml(t('tile.comments.aria'))}" title="${escapeHtml(t('tile.comments.title'))}">${icon('comment')}<span class="tile-comments-count" hidden></span></button>
+          <button class="gf-btn gf-btn-quiet tile-detail read-only" type="button" data-i18n-aria="tile.detail.aria" data-i18n-title="tile.detail.title" aria-label="${escapeHtml(t('tile.detail.aria'))}" title="${escapeHtml(t('tile.detail.title'))}">${icon('search')}</button>
+          <button class="gf-btn gf-btn-quiet tile-more edit-only" type="button" data-popover="tile-menu" aria-haspopup="menu" aria-controls="tile-menu" aria-expanded="false" data-i18n-aria="tile.more" data-i18n-title="tile.more" aria-label="${escapeHtml(t('tile.more'))}" title="${escapeHtml(t('tile.more'))}">${icon('more')}</button>
         </span>`}</div>`;
     GristBI.safeHtml.setHtml(el, tile.type === 'text'
       ? `${header}

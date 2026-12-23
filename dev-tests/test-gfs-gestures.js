@@ -115,8 +115,11 @@ async function behaviour(mod) {
       const { gestures, dialogs, calls } = await setup(mod, spec, true);
       const result = await gestures.offer(offer(gesture));
       eq(dialogs.log.length, 1, `${label}, ${gesture} : une seule fenêtre`);
-      eq(dialogs.log[0].kind, 'notice', `${label}, ${gesture} : une information, pas de bouton de geste`);
-      eq(dialogs.log[0].opts.message, BODY + ' ' + reasonOf(button), `${label}, ${gesture} : le message PUIS la raison`);
+      eq(dialogs.log[0].kind, 'confirm', `${label}, ${gesture} : le bouton du geste reste dans la fenêtre…`);
+      eq(dialogs.log[0].opts.confirmLabel, button, `${label}, ${gesture} : … sous son nom`);
+      eq(dialogs.log[0].opts.confirmReason, reasonOf(button), `${label}, ${gesture} : … GRISÉ, avec la raison que son clic écrit`);
+      eq(dialogs.log[0].opts.message, BODY, `${label}, ${gesture} : le message n'est pas allongé de la raison`);
+      eq(dialogs.log[0].opts.cancelLabel, t('dialog.close'), `${label}, ${gesture} : l'autre bouton est « Fermer »`);
       eq(calls, [], `${label}, ${gesture} : le geste n'est jamais appelé`);
       ok(result.shown === 'unavailable', `${label}, ${gesture} : le résultat dit « indisponible »`);
     }
@@ -188,15 +191,17 @@ async function behaviour(mod) {
 const MUTANTS = [
   ['un lien non hébergé est traité comme hébergé', 'link && link.hosted && isKnown(gesture)', 'link && isKnown(gesture)'],
   ['un kit sans le geste est traité comme s\'il l\'avait', " && typeof link[gesture] === 'function'", ''],
-  ['le bouton ne porte plus le nom du geste', 'confirmLabel: label,', "confirmLabel: t('dialog.confirm'),"],
+  ['le bouton ne porte plus le nom du geste', 'const wanted = await dialogs().confirm({ title: opts.title, message: opts.message, confirmLabel: label,', "const wanted = await dialogs().confirm({ title: opts.title, message: opts.message, confirmLabel: t('dialog.confirm'),"],
+  ['le bouton grisé ne porte plus le nom du geste', 'confirmLabel: label, cancelLabel: t(\'dialog.close\'),\n          confirmReason', "confirmLabel: t('dialog.confirm'), cancelLabel: t('dialog.close'),\n          confirmReason"],
   ['« Fermer » n\'est plus le second bouton', "cancelLabel: t('dialog.close')", "cancelLabel: t('dialog.cancel')"],
+  ['le bouton hors de GFS n\'est plus grisé', "confirmReason: t('gfs.gesture.unavailable', { button: label })", 'confirmReason: undefined'],
+  ['le bouton hors de GFS disparaît (une simple information)', "await dialogs().confirm({\n          title: opts.title, message: opts.message, confirmLabel: label, cancelLabel: t('dialog.close'),", "await dialogs().notice({\n          title: opts.title, message: opts.message, confirmLabel: label, cancelLabel: t('dialog.close'),"],
   ['« Fermer » appelle le geste quand même', "if (wanted !== true) return { shown: 'offered', clicked: false };", ''],
   ['GFS_INCONNU est dit comme un échec', "if (code === 'GFS_INCONNU') return { ok: false, why: 'unknown', code };", ''],
   ['un échec dit la raison « seulement dans GFS »', "result.why === 'failed' ? 'gfs.gesture.failed' : 'gfs.gesture.unavailable'", "'gfs.gesture.unavailable'"],
   ['un échec ne dit rien', "return { shown: 'offered', clicked: true, ok: false, why: result.why };", "return { shown: 'offered', clicked: true, ok: true };"],
   ['`offer` n\'attend pas le lien', "await attached;\n      const label", 'const label'],
   ['`attach` n\'attend pas la réponse de GFS', 'if (link && link.ready) { try { await link.ready; }', 'if (false) { try { await link.ready; }'],
-  ['la raison manque dans la fenêtre sans bouton', "message: opts.message + ' ' + t('gfs.gesture.unavailable', { button: label })", 'message: opts.message'],
   ['un refus est avalé (`run` rend ok)', "return { ok: false, why: 'failed', code };", 'return { ok: true, value: false };'],
   ['`run` n\'attend pas le lien', "async function run(gesture) {\n      await attached;", 'async function run(gesture) {'],
   ['un geste inconnu n\'est plus refusé', "if (!opts || !isKnown(opts.gesture)) throw new Error('geste inconnu : ' + (opts && opts.gesture));", ''],

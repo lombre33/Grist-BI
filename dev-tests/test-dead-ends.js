@@ -197,7 +197,7 @@ function checkWiring(src) {
     ok(name + ' : le bouton `#import-file-connect` existe, caché au départ, traduit', /<button id="import-file-connect" type="button" class="gf-btn" data-i18n="status\.importFile" hidden>Importer un fichier…<\/button>/.test(html));
     ok(name + ' : le bouton suit « Réessayer » dans l\'état vide', html.indexOf('id="retry-connect"') > 0 && html.indexOf('id="retry-connect"') < html.indexOf('id="import-file-connect"'));
   });
-  ok('style : le bouton d\'import est centré et se cache avec `[hidden]` (piège n°10)', /#retry-connect, #import-file-connect \{ display: flex;/.test(src.css) && /#import-file-connect\[hidden\]/.test(src.css));
+  ok('style : le bouton d\'import est centré par l\'écran vide du kit (aucune règle à lui) et se cache avec `[hidden]` (piège n°10)', !/#retry-connect, #import-file-connect \{/.test(src.css) && /#import-file-connect\[hidden\]/.test(src.css));
   ok('style : la phrase + le bouton du nuage de mots, et le grisé', /\.tile-wordcloud-unavailable \{ display: flex; flex-direction: column;/.test(src.css) && !/\.tile-wordcloud-action\[aria-disabled="true"\]/.test(src.css) && /\.tile-wordcloud-unavailable \.tile-wordcloud-message \{ padding: 0; \}/.test(src.css));
   return bad;
 }

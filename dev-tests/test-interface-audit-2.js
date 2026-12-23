@@ -329,11 +329,11 @@ function checkTileMenu(src) {
   // Le balisage : quatre boutons en Édition, trois en Lecture ; le menu et ses quatre entrées écrites en toutes lettres.
   const actions = src.render.slice(src.render.indexOf('<span class="tile-actions">'));
   const buttons = [...actions.slice(0, actions.indexOf('</span>`}</div>')).matchAll(/<button class="([^"]+)"([^>]*)>/g)];
-  const shown = (mode) => buttons.filter((b) => !b[1].split(' ').includes(mode === 'edit' ? 'read-only' : 'edit-only')).map((b) => b[1].split(' ')[0]).sort();
+  const shown = (mode) => buttons.filter((b) => !b[1].split(' ').includes(mode === 'edit' ? 'read-only' : 'edit-only')).map((b) => b[1].split(' ').find((c) => c.startsWith('tile-'))).sort();
   eq(shown('edit'), ['tile-comments', 'tile-edit', 'tile-more', 'tile-zoom'], 'les quatre boutons de l\'Édition');
   eq(shown('read'), ['tile-comments', 'tile-detail', 'tile-zoom'], 'les trois boutons de la Lecture');
   buttons.forEach((b) => ok(/aria-label=/.test(b[2]) && /title=/.test(b[2]), `${b[1]} : un nom et une infobulle`));
-  const moreAttrs = buttons.find((b) => b[1].startsWith('tile-more'))[2];
+  const moreAttrs = buttons.find((b) => b[1].split(' ').includes('tile-more'))[2];
   ['data-popover="tile-menu"', 'aria-haspopup="menu"', 'aria-controls="tile-menu"', 'aria-expanded="false"'].forEach((a) => ok(moreAttrs.includes(a), `« ⋯ » : ${a}`));
   ok(/GristBI\.appbar\.bind\(el\.querySelector\('\.tile-more'\)\)/.test(src.render), 'le « ⋯ » de chaque tuile se branche à sa création');
   ok(/^ {4}refreshTileMenu\(\);/m.test(src.render), 'chaque rendu met le menu ouvert à jour');
@@ -378,13 +378,16 @@ function checkCss(src) {
   const rulesFor = (list, selector) => list.filter((r) => r.selector.split(',').map((x) => x.trim()).includes(selector));
 
   // Des carrés de 24 px au moins ; des lignes d'au moins 24 px de haut (les pixels réels se mesurent dans Chromium).
-  ['.filter-chip-remove', '.advanced-filter-chip-remove', '.page-tab-remove', '.col-move', '.tile-actions button'].forEach((s) => {
+  ['.filter-chip-remove', '.advanced-filter-chip-remove', '.page-tab-remove', '.col-move'].forEach((s) => {
     ok(px(s, 'width') >= 24 && px(s, 'height') >= 24, `${s} : une zone de clic de 24 px au moins (${decl(s, 'width')} × ${decl(s, 'height')})`);
     same(decl(s, 'padding'), '0', `${s} : l'icône reste au milieu du carré`);
   });
   ['.settings-radio-row label', '.keywords-radio', '.field-checkbox label', '.columns-list label', '.prog-row', '.gantt-chip', 'input[type="file"]::file-selector-button']
     .forEach((s) => ok(px(s, 'min-height') >= 24, `${s} : 24 px de haut au moins (${decl(s, 'min-height')})`));
-  same(decl('.tile-actions button', 'width'), '26px', '.tile-actions button : 26 px, comme les autres boutons à icône');
+  // Les boutons de l'en-tête d'une tuile sont le bouton MOYEN du kit (26 px, sans bord) : ni largeur ni hauteur à eux dans la feuille ; une icône seule n'a pas de remplissage.
+  ok(['.tile-actions button', '.tile-actions .gf-btn'].every((s) => decl(s, 'width') === undefined && decl(s, 'height') === undefined), 'l\'en-tête d\'une tuile n\'a plus de taille de bouton à lui');
+  same(decl('.tile-actions .gf-btn', 'padding'), '0', 'une icône seule fait le carré du kit (remplissage nul)');
+  ok((src.render.match(/<button class="gf-btn gf-btn-quiet tile-/g) || []).length === 5, 'les cinq boutons de l\'en-tête d\'une tuile sont des boutons du kit (moyen, sans bord)');
   // Les croix des fenêtres, la roue des Réglages et les petits boutons de la barre sont des boutons du kit (24 à 26 px de haut, `kit/css/composants.css`) :
   // aucune taille à eux dans la feuille (consigne GFS 047), seulement la forme qu'ils prennent dans ce widget.
   const html = src.html;
@@ -490,8 +493,8 @@ const MUTANTS = [
   ['le menu survit à sa tuile', 'menu', '!tile || S.mode === \'read\'', 'S.mode === \'read\''],
   ['le menu reste ouvert en Lecture', 'menu', '!tile || S.mode === \'read\'', '!tile'],
   ['un menu fermé se referme à chaque rendu', 'menu', 'if (menuEl.hidden) return;', ''],
-  ['un cinquième bouton en Édition', 'render', 'class="tile-detail read-only"', 'class="tile-detail"'],
-  ['le « ⋯ » se montre en Lecture', 'render', 'class="tile-more edit-only"', 'class="tile-more"'],
+  ['un cinquième bouton en Édition', 'render', 'class="gf-btn gf-btn-quiet tile-detail read-only"', 'class="gf-btn gf-btn-quiet tile-detail"'],
+  ['le « ⋯ » se montre en Lecture', 'render', 'class="gf-btn gf-btn-quiet tile-more edit-only"', 'class="gf-btn gf-btn-quiet tile-more"'],
   ['le « ⋯ » n\'est pas branché', 'render', 'GristBI.appbar.bind(el.querySelector(\'.tile-more\'));', ''],
   ['le menu ouvert n\'est pas mis à jour', 'render', '    refreshTileMenu();', '    void 0;'],
   ['la suppression passe en tête', 'html', '<button id="tile-menu-left" type="button" class="menu-item" role="menuitem" data-i18n="tile.moveLeft">', '<button id="tile-menu-remove" type="button" class="menu-item" role="menuitem" data-i18n="tile.remove.aria">'],
@@ -511,7 +514,8 @@ const MUTANTS = [
   ['une croix de fenêtre n\'est plus un bouton du kit', 'html', '<button id="keywords-close" type="button" class="gf-btn gf-btn-quiet settings-close"', '<button id="keywords-close" type="button" class="settings-close"'],
   ['les cases redeviennent basses', 'css', '.field-checkbox label {\n  display: flex;\n  min-height: 24px;', '.field-checkbox label {\n  display: flex;'],
   ['le fil d\'Ariane mange le graphique', 'css', 'margin: -5px -4px;', 'margin: 0;'],
-  ['les boutons d\'une tuile redeviennent petits', 'css', '  width: 26px;\n  height: 26px;\n  align-items: center;\n  justify-content: center;\n  background: none;', '  width: 24px;\n  height: 22px;\n  background: none;'],
+  ['les boutons d\'une tuile ont une taille à eux', 'css', '.tile-actions .gf-btn { padding: 0; color: var(--text-muted); }', '.tile-actions .gf-btn { padding: 0; width: 22px; height: 22px; color: var(--text-muted); }'],
+  ['les boutons d\'une tuile ne sont plus des boutons du kit', 'render', '<button class="gf-btn gf-btn-quiet tile-zoom"', '<button class="tile-zoom"'],
   ['l\'en-tête d\'une tuile change de hauteur', 'css', 'min-height: 26px; margin-bottom: 4px;', 'min-height: 26px; margin-bottom: 8px;'],
   ['une entrée masquée du menu se voit', 'css', '.menu-item[hidden] { display: none; }', ''],
   ['une quatrième largeur de fenêtre', 'css', '#comments-modal .settings-modal-content { display: flex;', '#comments-modal .settings-modal-content { width: 380px; display: flex;'],

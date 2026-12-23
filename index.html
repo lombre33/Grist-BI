@@ -79,7 +79,7 @@
         <svg class="icon icon-chev icon-chev" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M4 6l4 4 4-4"/></svg>
       </button>
 
-      <div id="page-tabs" class="page-tabs" role="tablist" data-i18n-aria="pages.tablist" aria-label="Onglets"></div>
+      <div id="page-tabs" class="page-tabs gf-tabs" role="tablist" data-i18n-aria="pages.tablist" aria-label="Onglets"></div>
       <button id="add-page" type="button" class="gf-btn gf-btn-quiet bar-btn bar-btn-icon edit-only" data-i18n-title="pages.addPage.title" data-i18n-aria="pages.addPage.title" title="Ajouter un onglet" aria-label="Ajouter un onglet">
         <svg class="icon icon-plus" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M8 3v10M3 8h10"/></svg>
       </button>
@@ -145,7 +145,7 @@
       </div>
     </div>
     <div id="blend-bar" class="pop-group edit-only">
-      <p class="pop-title" data-i18n="blend.title">Joindre une autre table</p>
+      <p class="pop-title gf-section-title" data-i18n="blend.title">Joindre une autre table</p>
       <div class="pop-field">
         <label for="blend-secondary-table" data-i18n="blend.secondaryTable.label">Table secondaire</label>
         <div class="combobox">
@@ -170,7 +170,7 @@
     </div>
     <!-- Tables liées par une colonne Référence (js/table-graph.js) : celles que « Relier » ou le choix d'une colonne d'une autre table ont jointes. -->
     <div id="joins-bar" class="pop-group edit-only" hidden>
-      <p class="pop-title" data-i18n="joins.title">Tables liées</p>
+      <p class="pop-title gf-section-title" data-i18n="joins.title">Tables liées</p>
       <ul id="joins-list" class="joins-list"></ul>
       <p id="joins-note" class="joins-note" role="status" aria-live="polite"></p>
     </div>
@@ -187,7 +187,7 @@
        panneau était justement le défaut relevé (retour d'Antoine du 18/11/2026). -->
   <div id="filter-popover" class="popover popover-filter" role="dialog" data-i18n-aria="filters.popover.aria" aria-label="Filtre" hidden>
     <div id="filter-step-columns" class="filter-step">
-      <p class="pop-title" data-i18n="filters.popover.title">Filtrer sur quelle colonne ?</p>
+      <p class="pop-title gf-section-title" data-i18n="filters.popover.title">Filtrer sur quelle colonne ?</p>
       <div id="filter-table-field" class="filter-table-field" hidden>
         <span id="filter-table-label" class="filter-table-label" data-i18n="filters.table.label">Table</span>
         <div id="filter-tables" class="filter-tables" role="group" aria-labelledby="filter-table-label"></div>
@@ -298,7 +298,7 @@
            widget lui-même dans les options de sa section (js/widget-sections.js, jamais le bouton « Enregistrer » de Grist) ; remplie par js/main.js:refreshOpeningOptions,
            masquée hors de Grist et dans GFS. Proposée en Lecture comme en Édition (même menu dans les deux modes). -->
       <div class="settings-section" id="settings-opening-section" hidden>
-        <h4 id="settings-opening-title" data-i18n="opening.title">Ouverture de cette vue</h4>
+        <h4 id="settings-opening-title" class="gf-section-title" data-i18n="opening.title">Ouverture de cette vue</h4>
         <p class="settings-hint" data-i18n="opening.hint">Choisissez l'onglet du tableau de bord sur lequel cette vue de Grist s'ouvre, pour tous ceux qui y arrivent. C'est le widget qui l'enregistre dans le document : rien à enregistrer dans Grist.</p>
         <p class="opening-status" id="opening-status" role="status"></p>
         <div class="opening-actions">
@@ -311,14 +311,14 @@
            BI_Dashboard_Config, mais proposé en Lecture COMME en Édition (retour d'Antoine, 18/11/2026 : le menu Réglages doit être le même dans les deux modes). Les
            cartes de choix sont construites par js/main.js:renderStyleOptions d'après GristBI.styles.STYLE_IDS. -->
       <div class="settings-section" id="settings-style-section">
-        <h4 id="settings-style-title" data-i18n="style.title">Style des tuiles</h4>
+        <h4 id="settings-style-title" class="gf-section-title" data-i18n="style.title">Style des tuiles</h4>
         <p class="settings-hint" data-i18n="style.hint">Change l'apparence de toutes les tuiles de ce tableau de bord. Enregistré avec lui.</p>
         <div id="settings-style-options" class="style-options" role="radiogroup" aria-labelledby="settings-style-title"></div>
       </div>
       <!-- Disposition de la PAGE courante (js/layouts.js, css/layouts.css) : distincte du style, réglée page par page, enregistrée avec la page
            dans BI_Dashboard_Config, mais proposée en Lecture comme en Édition (même menu dans les deux modes). Les cartes sont construites par js/main.js:renderLayoutOptions. -->
       <div class="settings-section" id="settings-layout-section">
-        <h4 id="settings-layout-title" data-i18n="layout.title">Disposition de l'onglet</h4>
+        <h4 id="settings-layout-title" class="gf-section-title" data-i18n="layout.title">Disposition de l'onglet</h4>
         <p class="settings-hint" id="settings-layout-hint"></p>
         <div id="settings-layout-options" class="style-options layout-options" role="radiogroup" aria-labelledby="settings-layout-title"></div>
         <!-- Options de la disposition « Grille » (la grille d'origine) : valables pour TOUS les styles, Standard compris, posées par
@@ -346,7 +346,7 @@
            retenu dans son navigateur, ou chez GFS quand il héberge le widget. Les radios sont câblées par js/main.js (refreshAppearanceOptions) ; « Grist » est grisé sous GFS et sous un
            style de tableau de bord autre que Standard (la phrase dessous dit pourquoi). Même réglage que Publipostage+ (clés `gristbi_theme`/`gristbi_palette`). -->
       <div class="settings-section settings-appearance" id="settings-appearance-section">
-        <h4 id="settings-appearance-title" data-i18n="appearance.title">Apparence de l’interface</h4>
+        <h4 id="settings-appearance-title" class="gf-section-title" data-i18n="appearance.title">Apparence de l’interface</h4>
         <p class="settings-hint" data-i18n="appearance.hint">Votre choix, pour ce navigateur : il n’est pas enregistré avec le tableau de bord. Les graphiques gardent la palette du tableau de bord.</p>
         <div class="settings-appearance-grid">
           <div class="settings-subsection">
@@ -374,14 +374,14 @@
            retour d'Antoine du 18/11/2026 : « super étroit, plutôt un rectangle à l'horizontale »), l'un sous l'autre sinon. -->
       <div class="settings-section settings-footer">
         <div class="settings-subsection">
-          <h4 data-i18n="settings.language.title">Langue</h4>
+          <h4 class="gf-section-title" data-i18n="settings.language.title">Langue</h4>
           <div class="settings-radio-row">
             <label><input type="radio" name="settings-lang" value="fr" id="settings-lang-fr"><span data-i18n="settings.language.fr">Français</span></label>
             <label><input type="radio" name="settings-lang" value="en" id="settings-lang-en"><span data-i18n="settings.language.en">English</span></label>
           </div>
         </div>
         <div class="settings-subsection">
-          <h4 data-i18n="settings.credits.title">Crédits</h4>
+          <h4 class="gf-section-title" data-i18n="settings.credits.title">Crédits</h4>
           <dl class="settings-credits-list">
             <dt data-i18n="settings.credits.author" data-sans-marque>Auteur</dt>
             <dd data-sans-marque>Grist Factory</dd>
@@ -540,7 +540,7 @@
       <button id="pbix-import-create" type="button" class="gf-btn gf-btn-lg gf-btn-primary" data-i18n="pbixImport.createSelected" hidden>Créer les tuiles sélectionnées</button>
 
       <hr class="pbix-import-divider" />
-      <h4 data-i18n="pbixImport.csvTitle">Données (CSV exporté de Power BI)</h4>
+      <h4 class="gf-section-title" data-i18n="pbixImport.csvTitle">Données (CSV exporté de Power BI)</h4>
       <p data-i18n="pbixImport.csvIntro">Dans Power BI : clic droit sur un visuel, « Exporter les données ». Déposez ici le CSV obtenu : vous verrez un aperçu, et la table n’est créée qu’après votre accord.</p>
       <input type="file" id="csv-import-file" accept=".csv" data-i18n-aria="pbixImport.csvFileAria" aria-label="Fichier CSV exporté de Power BI" />
       <p id="csv-import-status" class="pbix-import-status"></p>
@@ -586,7 +586,7 @@
        déplace l'élément de la tuile d'un conteneur à l'autre sans le recréer (son graphique reste attaché). -->
   <section id="tiles-focus" class="tiles-focus" role="region" data-i18n-aria="zoom.zone.aria" aria-label="Tuiles agrandies" hidden>
     <div class="tiles-focus-bar">
-      <span id="tiles-focus-label" class="tiles-focus-label"></span>
+      <span id="tiles-focus-label" class="tiles-focus-label gf-section-title"></span>
       <button id="tiles-focus-reset" type="button" class="gf-btn gf-btn-sm btn-chip">
         <svg class="icon icon-collapse" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M6.5 2.5v4h-4M9.5 13.5v-4h4M2.5 6.5l4-4M13.5 9.5l-4 4"/></svg><span data-i18n="zoom.reset">Tout réduire</span>
       </button>
@@ -602,9 +602,14 @@
   <!-- Suggestions de js/advice.js affichées par js/welcome.js : seulement en Édition, table connectée
        et aucune tuile. -->
   <div id="welcome-suggestions" class="welcome-suggestions edit-only" hidden>
-    <p id="welcome-no-rows" class="welcome-no-rows" role="status" hidden></p>
+    <!-- Table sans ligne : un écran vide du kit (icône, titre, phrase) ; il se cache avec sa phrase (`#welcome-no-rows`, écrite par js/welcome.js). -->
+    <div class="gf-empty welcome-empty-table">
+      <span class="gf-empty-icon"><svg class="icon" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><rect x="2" y="3" width="12" height="10" rx="1.5"/><path d="M2 7h12M6 7v6"/></svg></span>
+      <h2 class="gf-empty-title" data-i18n="welcome.emptyTable.title">Table vide</h2>
+      <p id="welcome-no-rows" class="gf-empty-text" role="status" hidden></p>
+    </div>
     <div id="welcome-suggestions-body">
-      <h2 class="welcome-title" data-i18n="welcome.title">Pour commencer</h2>
+      <h2 class="welcome-title gf-section-title" data-i18n="welcome.title">Pour commencer</h2>
       <ul id="welcome-cards" class="welcome-cards"></ul>
     </div>
     <div class="welcome-actions">
@@ -614,13 +619,18 @@
     </div>
   </div>
   <div id="empty-state" class="empty-state">
-    <span id="empty-state-status" role="status" hidden></span>
-    <button id="retry-connect" type="button" class="gf-btn" data-i18n="status.retry" hidden>Réessayer</button>
-    <button id="import-file-connect" type="button" class="gf-btn" data-i18n="status.importFile" hidden>Importer un fichier…</button>
-    <div id="empty-state-readhint" class="empty-state-read read-only">
-      <svg class="icon empty-state-icon" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M3.5 13V8M8 13V3.5M12.5 13V6"/><path d="M2 14h12"/></svg>
-      <h2 class="empty-state-title" data-i18n="emptyState.read.title">Cet onglet est vide</h2>
-      <p class="empty-state-text" data-i18n="emptyState.read.text">Ajoutez une première visualisation pour le remplir.</p>
+    <!-- L'état de la connexion (« Connexion… », « Aucune table », « Connexion impossible ») est un écran vide du kit : icône, titre, phrase, bouton. -->
+    <div id="empty-state-connection" class="gf-empty empty-state-connection">
+      <span class="gf-empty-icon"><svg class="icon" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><rect x="2" y="3" width="12" height="10" rx="1.5"/><path d="M2 7h12M6 7v6"/></svg></span>
+      <h2 id="empty-state-title" class="gf-empty-title"></h2>
+      <p id="empty-state-status" class="gf-empty-text" role="status" hidden></p>
+      <button id="retry-connect" type="button" class="gf-btn" data-i18n="status.retry" hidden>Réessayer</button>
+      <button id="import-file-connect" type="button" class="gf-btn" data-i18n="status.importFile" hidden>Importer un fichier…</button>
+    </div>
+    <div id="empty-state-readhint" class="gf-empty empty-state-read read-only">
+      <span class="gf-empty-icon"><svg class="icon" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M3.5 13V8M8 13V3.5M12.5 13V6"/><path d="M2 14h12"/></svg></span>
+      <h2 class="gf-empty-title" data-i18n="emptyState.read.title">Cet onglet est vide</h2>
+      <p class="gf-empty-text" data-i18n="emptyState.read.text">Ajoutez une première visualisation pour le remplir.</p>
       <button id="empty-state-add" type="button" class="gf-btn gf-btn-primary" data-i18n="tilePanel.welcomeAdd">Ajouter une visualisation</button>
     </div>
   </div>
@@ -659,7 +669,7 @@
       <!-- « Analyser par nom plutôt que par numéro » : une colonne Référence ne contient que des numéros de ligne d'une autre table ; relier cette table
            donne accès à son contenu (js/advice-join.js, rempli par js/main-panel.js:renderJoin ; masqué tant qu'il n'y a rien à proposer). -->
       <section id="tile-join" class="tile-complete tile-join" aria-labelledby="tile-join-title" hidden>
-        <h3 id="tile-join-title" class="tile-complete-title" data-i18n="tilePanel.join.title">Analyser par nom plutôt que par numéro</h3>
+        <h3 id="tile-join-title" class="tile-complete-title gf-section-title" data-i18n="tilePanel.join.title">Analyser par nom plutôt que par numéro</h3>
         <p id="tile-join-lead" class="tile-complete-lead" data-i18n="tilePanel.join.lead">Des colonnes de cette table ne contiennent que des numéros de ligne d'une autre table. La relier donne accès à son contenu.</p>
         <ul id="tile-join-list" class="tile-complete-list"></ul>
         <p id="tile-join-done" class="tile-join-done" role="status" aria-live="polite"></p>
@@ -667,7 +677,7 @@
       <!-- « Compter les lignes liées » : d'autres lignes visent celles de cette table (une Référence ou une liste) ; leur nombre peut devenir une colonne
            (js/advice-join.js, rempli par js/main-suggest.js:renderJoin avec « Analyser par nom plutôt que par numéro » ; masqué tant qu'il n'y a rien à proposer). -->
       <section id="tile-count" class="tile-complete tile-join tile-count" aria-labelledby="tile-count-title" hidden>
-        <h3 id="tile-count-title" class="tile-complete-title" data-i18n="tilePanel.count.title">Compter les lignes liées</h3>
+        <h3 id="tile-count-title" class="tile-complete-title gf-section-title" data-i18n="tilePanel.count.title">Compter les lignes liées</h3>
         <p id="tile-count-lead" class="tile-complete-lead" data-i18n="tilePanel.count.lead">D'autres lignes renvoient à celles de cette table, ou leur liste les désigne : leur nombre peut devenir une colonne.</p>
         <ul id="tile-count-list" class="tile-complete-list"></ul>
         <p id="tile-count-done" class="tile-join-done" role="status" aria-live="polite"></p>
@@ -675,7 +685,7 @@
       <!-- « Pour compléter ce tableau de bord » : les suggestions que les tuiles posées ne couvrent pas encore (js/advice-complete.js, rempli par
            js/main-panel.js:renderCompletion ; masqué tant qu'il n'y a ni tuile ni suggestion). -->
       <section id="tile-complete" class="tile-complete" aria-labelledby="tile-complete-title" hidden>
-        <h3 id="tile-complete-title" class="tile-complete-title" data-i18n="tilePanel.complete.title">Pour compléter ce tableau de bord</h3>
+        <h3 id="tile-complete-title" class="tile-complete-title gf-section-title" data-i18n="tilePanel.complete.title">Pour compléter ce tableau de bord</h3>
         <p class="tile-complete-lead" data-i18n="tilePanel.complete.lead">Ce que vos données permettent et que vos tuiles ne montrent pas encore.</p>
         <ul id="tile-complete-list" class="tile-complete-list"></ul>
         <p id="tile-complete-live" class="sr-only" role="status" aria-live="polite"></p>
@@ -683,7 +693,7 @@
       <!-- « Ajouter une page entière » : les modèles de rapport proposés comme pages quand ils apportent au moins trois visualisations que les tuiles
            posées ne montrent pas encore (js/advice-pages.js, rempli par js/main-panel.js:renderPages ; masqué tant qu'il n'y a ni tuile ni proposition). -->
       <section id="tile-pages" class="tile-complete tile-pages" aria-labelledby="tile-pages-title" hidden>
-        <h3 id="tile-pages-title" class="tile-complete-title" data-i18n="tilePanel.pages.title">Ajouter un onglet entier</h3>
+        <h3 id="tile-pages-title" class="tile-complete-title gf-section-title" data-i18n="tilePanel.pages.title">Ajouter un onglet entier</h3>
         <p class="tile-complete-lead" data-i18n="tilePanel.pages.lead">Un ensemble de visualisations qui se complètent, dans un nouvel onglet.</p>
         <ul id="tile-pages-list" class="tile-complete-list"></ul>
         <p id="tile-pages-live" class="sr-only" role="status" aria-live="polite"></p>
@@ -941,7 +951,7 @@
         <p id="tile-link-note" class="tile-advice tile-link-note" role="status" aria-live="polite" hidden></p>
         <p id="tile-advice" class="tile-advice" role="status" hidden></p>
         <div class="tile-preview" id="tile-preview-box">
-          <div class="tile-preview-head" data-i18n="tilePanel.preview.title">Aperçu</div>
+          <div class="tile-preview-head gf-section-title" data-i18n="tilePanel.preview.title">Aperçu</div>
           <div id="tile-preview" class="tile-preview-body" aria-live="polite"></div>
           <p id="tile-preview-empty" class="tile-preview-empty" data-i18n="tilePanel.preview.empty">Complétez les champs obligatoires pour voir l'aperçu.</p>
         </div>
