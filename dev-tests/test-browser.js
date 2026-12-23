@@ -6578,6 +6578,18 @@ async function auditLot2Scenario(browser, origin, { framed }) {
     const remove = async (id) => { await askRemove(id); await key('Tab', 'Enter'); await settle(); if ((await question()).shown) problems.push('supprimer ' + id + ' : la question est restée ouverte'); };
     await askRemove('t1');
     await contrast('question avant de supprimer');
+    // Kit 0.55.0 (consigne 051) : le bouton d'une action qui détruit n'est jamais en bleu plein (liseré et texte de danger) ; « Annuler » garde le style neutre.
+    const dangerLook = await frame.evaluate(() => {
+      const box = document.getElementById('pp-dialog-modal');
+      const ok = [...box.querySelectorAll('.pp-modal-actions button')].find((b) => !b.hidden && b.textContent.trim() === 'Supprimer');
+      if (!ok) return null;
+      const style = getComputedStyle(ok); const probe = document.createElement('i'); document.body.append(probe);
+      const colorOf = (token) => { probe.style.color = 'var(' + token + ')'; return getComputedStyle(probe).color; };
+      const out = { danger: ok.classList.contains('pp-modal-confirm-danger'), primary: ok.classList.contains('pp-modal-primary'), color: style.color, border: style.borderTopColor, wantText: colorOf('--danger-ink'), wantBorder: colorOf('--danger'), fill: colorOf('--accent-solid'), bg: style.backgroundColor, bgImage: style.backgroundImage };
+      probe.remove();
+      return out;
+    });
+    if (!dangerLook || !dangerLook.danger || dangerLook.primary || dangerLook.color !== dangerLook.wantText || dangerLook.border !== dangerLook.wantBorder || dangerLook.bg === dangerLook.fill || /gradient/.test(dangerLook.bgImage)) problems.push(say('supprimer t1 : le bouton « Supprimer » doit avoir le rendu danger du kit, jamais le bleu plein', dangerLook));
     await key('Enter');
     await settle();
     if ((await question()).shown || (await header('t1')).order.join() !== 't1,t2') problems.push('supprimer puis « Annuler » : la question fermée et les deux tuiles gardées');

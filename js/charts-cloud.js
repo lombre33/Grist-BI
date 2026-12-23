@@ -16,8 +16,9 @@
   // === Nuage de mots (d3-cloud) ==============================================================
   // Choix du 03/11/2026 (remplace echarts-wordcloud, écarté par Antoine pour défaut de maintenance
   // — dépôt amont sans commit de code depuis fin 2022, voir GFS-ETAT.md et HYPOTHESES.md) :
-  // d3-cloud 2.0.0, réécrit le 30/10/2026, zéro dépendance, publié avec tests + types + guide de
-  // migration. Contrepartie assumée : d3-cloud ne fait QUE le calcul de placement des mots (voir
+  // d3-cloud 2.0.0, réécrit le 30/10/2026 (2.0.1 depuis le 27/11/2026, la version que GFS sert et que
+  // l'extension déclare depuis la consigne 053 : mêmes appels, positions de mots un peu différentes),
+  // zéro dépendance, publié avec tests + types + guide de migration. Contrepartie assumée : d3-cloud ne fait QUE le calcul de placement des mots (voir
   // son README, "your application renders the results with canvas, SVG, or another renderer") —
   // ni rendu ni détection de clic/survol intégrés, contrairement à echarts-wordcloud qui les aurait
   // obtenus gratuitement d'ECharts. Ce widget dessine donc lui-même sur un <canvas> dédié
