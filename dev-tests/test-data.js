@@ -601,7 +601,7 @@ const rows = [
   const kpiSheet = data.tileExportSheet(kpiTile, baseState);
   assert.strictEqual(kpiTile.title, undefined); // titre absent -> repli sur aggFn(measure)
   assert.strictEqual(kpiSheet.name, 'sum(Montant)');
-  assert.deepStrictEqual(kpiSheet.header, ['Mesure', 'Valeur']);
+  assert.deepStrictEqual(kpiSheet.header, ['Calcul', 'Valeur']);
   assert.deepStrictEqual(kpiSheet.rows, [['sum(Montant)', 340]]);
 
   const scatterTile = { id: 't3', type: 'scatter', title: 'Quantité vs Montant', dimension: 'Produit', measure: 'Quantite', measureY: 'Montant', aggFn: 'sum' };
@@ -1946,10 +1946,10 @@ const SAMPLE_TIME_SERIES = [
 // qu'une exception, comme documenté en tête de js/i18n.js.
 {
   assert.strictEqual(i18n.getLang(), 'fr'); // repli par défaut hors navigateur (pas de localStorage)
-  assert.strictEqual(i18n.t('topbar.title'), 'Dashboard BI');
+  assert.strictEqual(i18n.t('tileForm.measure.label'), 'Valeur');
   i18n.setLang('en');
   assert.strictEqual(i18n.getLang(), 'en');
-  assert.strictEqual(i18n.t('topbar.title'), 'BI Dashboard');
+  assert.strictEqual(i18n.t('tileForm.measure.label'), 'Value');
   i18n.setLang('fr');
   assert.strictEqual(i18n.getLang(), 'fr');
   console.log('OK i18n.t/getLang/setLang — bascule fr/en, repli "fr" par défaut sans localStorage');
@@ -1997,9 +1997,9 @@ const SAMPLE_TIME_SERIES = [
   assert.strictEqual(i18n.tileTitle({}), '', 'tuile sans aucun titre : chaîne vide, jamais undefined');
   assert.strictEqual(i18n.tileTitle(null), '');
   assert.strictEqual(i18n.tileTitle({ title: 'x', titleKey: 'tileTitle.pivot', titleVars: { measure: 'M', dimension: 'A', columnDimension: 'B' } }), 'M by A × B');
-  assert.strictEqual(i18n.tileTitle({ title: 'x', titleKey: 'tileTitle.yoy', titleVars: { agg: 'sum', measure: 'M' } }), 'Year-over-year: sum(M)');
+  assert.strictEqual(i18n.tileTitle({ title: 'x', titleKey: 'tileTitle.yoy', titleVars: { agg: 'sum', measure: 'M' } }), 'Compared with last year: sum(M)');
   i18n.setLang('fr');
-  assert.strictEqual(i18n.tileTitle({ title: 'x', titleKey: 'tileTitle.yoy', titleVars: { agg: 'sum', measure: 'M' } }), 'Comparaison N-1 : sum(M)');
+  assert.strictEqual(i18n.tileTitle({ title: 'x', titleKey: 'tileTitle.yoy', titleVars: { agg: 'sum', measure: 'M' } }), 'Comparé à l’année d’avant : sum(M)');
   console.log('OK i18n.tileTitle — titre auto-composé traduit, repli sur le titre stocké (fr/en)');
 }
 
@@ -2248,7 +2248,7 @@ const SAMPLE_TIME_SERIES = [
   ctx.self = ctx;
   files.concat(['i18n.js']).forEach((f) => vm.runInContext(fs.readFileSync(path.join(jsDir, f), 'utf8'), ctx, { filename: f }));
   assert.strictEqual(Object.keys(ctx.GristBI.i18n.STRINGS).length, total, 'dans le navigateur aussi, le moteur lit les trois fichiers');
-  assert.strictEqual(ctx.GristBI.i18n.t('topbar.title'), 'Dashboard BI', 'dans le navigateur, une chaîne du 1er fichier se traduit');
+  assert.strictEqual(ctx.GristBI.i18n.t('topbar.title'), 'Grist BI', 'dans le navigateur, une chaîne du 1er fichier se traduit');
   assert.strictEqual(ctx.GristBI.i18n.t('welcome.more'), i18n.t('welcome.more'), 'dans le navigateur, une chaîne du dernier fichier se traduit comme sous Node');
   // L'ordre de chargement : les chaînes AVANT le moteur, dans index.html et le harnais.
   ['index.html', 'dev-tests/harness.html'].forEach((rel) => {
@@ -2981,13 +2981,13 @@ const SAMPLE_TIME_SERIES = [
   const ytdTile = { id: 't1', title: 'Cumul annuel', type: 'bar', measure: 'Montant', aggFn: 'sum', measureMode: 'ytd', dateColumn: 'Date' };
   const ytdSheet = await data.measureExportSheet(ytdTile, baseState, computeMeasureSeries);
   assert.strictEqual(ytdSheet.name, 'Cumul annuel');
-  assert.deepStrictEqual(ytdSheet.header, ['Période', 'Cumul annuel (YTD)']);
+  assert.deepStrictEqual(ytdSheet.header, ['Période', 'Cumul depuis janvier']);
   assert.deepStrictEqual(ytdSheet.rows, [['2025-01', 100], ['2025-02', 150], ['2026-01', 120]]);
 
   // 'yoy' : deux colonnes (Valeur + N-1), N-1 manquant -> chaîne vide plutôt que `null`
   const yoyTile = { id: 't2', title: 'Comparaison N-1', type: 'bar', measure: 'Montant', aggFn: 'sum', measureMode: 'yoy', dateColumn: 'Date' };
   const yoySheet = await data.measureExportSheet(yoyTile, baseState, computeMeasureSeries);
-  assert.deepStrictEqual(yoySheet.header, ['Période', 'Valeur', 'N-1']);
+  assert.deepStrictEqual(yoySheet.header, ['Période', 'Valeur', 'Année d’avant']);
   assert.deepStrictEqual(yoySheet.rows, [['2025-01', 100, ''], ['2025-02', 50, ''], ['2026-01', 120, 100]]);
   console.log('OK measureExportSheet (ytd : 1 colonne ; yoy : Valeur+N-1, N-1 manquant -> chaîne vide)');
 
@@ -3837,7 +3837,7 @@ Résultats. Le risque cardiovasculaire augmente de façon continue avec le temps
     }];
     const suggestions = pbixLayout.suggestTiles(visuals, ['Region', 'SalesAmount']);
     assert.strictEqual(suggestions[0].tileData, null);
-    assert.deepStrictEqual(suggestions[0].missingFields, ['(dimension colonne manquante dans le visuel)']);
+    assert.deepStrictEqual(suggestions[0].missingFields, ['(« Colonnes » manquant dans le visuel)']);
     console.log('OK pbixLayout.suggestTiles — matrix sans colonnes (tableau plat, pas une tuile pivot)');
   }
 
@@ -3856,7 +3856,7 @@ Résultats. Le risque cardiovasculaire augmente de façon continue avec le temps
     }];
     const suggestions = pbixLayout.suggestTiles(visuals, ['Region', 'SalesAmount']);
     assert.strictEqual(suggestions[0].tileData, null);
-    assert.ok(suggestions[0].missingFields.includes('(dimension colonne identique à la dimension ligne)'));
+    assert.ok(suggestions[0].missingFields.includes('(« Lignes » et « Colonnes » identiques)'));
     console.log('OK pbixLayout.suggestTiles — matrix avec lignes = colonnes (refusé, pas une tuile pivot valide)');
   }
 
@@ -4898,8 +4898,8 @@ Résultats. Le risque cardiovasculaire augmente de façon continue avec le temps
         assert.deepStrictEqual(data.tileExportSheet(progTile, exState), { name: 'Obj', header: ['R', 'Valeur', 'Objectif', '% de l’objectif', 'Écart à l’objectif'], rows: [['A', 90, 100, 90, -10], ['B', 30, 100, 30, -70]] });
         assert.deepStrictEqual(data.tileExportSheet(Object.assign({}, progTile, { targetColumn: undefined, target: 200 }), exState).rows, [['A', 90, 200, 45, -110], ['B', 30, 200, 15, -170]]);
         const kpiT = { id: 'k', type: 'kpi', title: 'K', measure: 'M', aggFn: 'sum' };
-        assert.deepStrictEqual(data.tileExportSheet(kpiT, exState), { name: 'K', header: ['Mesure', 'Valeur'], rows: [['sum(M)', 120]] });
-        assert.deepStrictEqual(data.tileExportSheet(Object.assign({}, kpiT, { target: 150 }), exState), { name: 'K', header: ['Mesure', 'Valeur', 'Objectif', '% de l’objectif', 'Écart à l’objectif'], rows: [['sum(M)', 120, 150, 80, -30]] });
+        assert.deepStrictEqual(data.tileExportSheet(kpiT, exState), { name: 'K', header: ['Calcul', 'Valeur'], rows: [['sum(M)', 120]] });
+        assert.deepStrictEqual(data.tileExportSheet(Object.assign({}, kpiT, { target: 150 }), exState), { name: 'K', header: ['Calcul', 'Valeur', 'Objectif', '% de l’objectif', 'Écart à l’objectif'], rows: [['sum(M)', 120, 150, 80, -30]] });
         assert.deepStrictEqual(data.tileExportSheet(Object.assign({}, kpiT, { targetColumn: 'T' }), exState).rows, [['sum(M)', 120, 200, 60, -80]]);
         // Assistant et format : la Progression a sa ligne d'usage, ses valeurs par défaut (catégorie + mesure), le format des nombres.
         assert.strictEqual(advice.USE_KEYS.progress, 'advice.use.progress');
@@ -5594,7 +5594,7 @@ Résultats. Le risque cardiovasculaire augmente de façon continue avec le temps
     const indexB = fsB.readFileSync(pathB.join(rootB, 'index.html'), 'utf8');
     assert.ok(/const TYPE_CARDS = \[[^\]]*'box'/.test(mainB) && /<option value="box"/.test(indexB) && /'type-box':/.test(mainB), 'carte, option et icône du type');
     assert.ok(/type !== 'box' && /.test(mainB), 'pas de drill-down (valeurs brutes, pas de niveau suivant)');
-    assert.ok(/if \(isBox\) tileData\.aggFn = undefined;/.test(mainB) && /isHistogram \|\| isBox \|\| isGantt;/.test(mainB), 'ni agrégat écrit ni champ Agrégat affiché');
+    assert.ok(/if \(isBox\) tileData\.aggFn = undefined;/.test(mainB) && /isHistogram \|\| isBox \|\| isGantt;/.test(mainB), 'ni agrégat écrit ni champ Calcul affiché');
     assert.ok(/currentTile\.type === 'box'/.test(chartsB) && /params\.seriesType === 'scatter' && Array\.isArray\(params\.value\) \? params\.value\[0\]/.test(chartsB), 'le clic retrouve le groupe par son rang (boîte : dataIndex, aberrante : value[0])');
     assert.ok(/toggleFilter\(currentTile\.dimension, names\[rank\], currentTile\.id\)/.test(chartsB), 'filtre d\'égalité sur le groupe, tuile source = la boîte');
     assert.ok(/escapeHtml\(g\.name\)/.test(chartsB), 'le nom du groupe (donnée saisie) est échappé dans l\'infobulle');
@@ -6573,7 +6573,7 @@ Résultats. Le risque cardiovasculaire augmente de façon continue avec le temps
     assert.deepStrictEqual(wsV.getRow(hRegion).values.slice(1), ['Region', 'Montant']);
     assert.deepStrictEqual(wsV.getRow(hRegion + 1).values.slice(1), ['Nord', 15]);
     assert.deepStrictEqual(wsV.getRow(hRegion + 2).values.slice(1), ['Sud', 20]);
-    assert.deepStrictEqual(wsV.getRow(rowOf(wsV, 'Mesure') + 1).values.slice(1), ['sum(Montant)', 35]);
+    assert.deepStrictEqual(wsV.getRow(rowOf(wsV, 'Calcul') + 1).values.slice(1), ['sum(Montant)', 35]);
     assert.ok(rowOf(wsV, 'Cumul') > 0 && rowOf(wsV, 'Période') > 0, 'le bloc en mode mesure a ses vraies valeurs');
     assert.strictEqual(rowOf(wsV, 'note'), 0, 'la note n\'a pas de données : elle n\'est que sur le tableau de bord');
     // Le même état filtré : les blocs suivent l'écran (filtre posé par une AUTRE tuile ; la tuile source reste entière).

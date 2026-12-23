@@ -396,22 +396,22 @@
   // fait plus que mapper `series` sur des séries ECharts. 'yoy' (comparaison N-1) est la seule à
   // produire 2 séries ; `previousYear` peut contenir des `null` (pas de données l'année précédente
   // pour ce mois, voir timeSeriesMeasures) — laissés tels quels, ECharts affiche un trou plutôt
-  // qu'un zéro trompeur.
+  // qu'un zéro trompeur. `label` = le nom écrit dans les exports (français) ; `labelKey` = la clé que l'écran traduit.
   function measureSeriesForTile(measureMode, timeSeries) {
     const categories = timeSeries.map((r) => periodLabel(r.period));
     if (measureMode === 'ytd') {
-      return { categories, series: [{ label: 'Cumul annuel (YTD)', data: timeSeries.map((r) => r.ytd) }] };
+      return { categories, series: [{ label: 'Cumul depuis janvier', labelKey: 'tileForm.measureMode.ytd', data: timeSeries.map((r) => r.ytd) }] };
     }
     if (measureMode === 'yoy') {
       return {
         categories,
         series: [
-          { label: 'Valeur', data: timeSeries.map((r) => r.value) },
-          { label: 'N-1', data: timeSeries.map((r) => r.previousYear) }
+          { label: 'Valeur', labelKey: 'tileForm.measure.label', data: timeSeries.map((r) => r.value) },
+          { label: 'Année d’avant', labelKey: 'chart.yoy.previous', data: timeSeries.map((r) => r.previousYear) }
         ]
       };
     }
-    return { categories, series: [{ label: 'Cumul', data: timeSeries.map((r) => r.cumulative) }] }; // 'cumulative' par défaut
+    return { categories, series: [{ label: 'Cumul', labelKey: 'tileForm.measureMode.cumulative', data: timeSeries.map((r) => r.cumulative) }] }; // 'cumulative' par défaut
   }
 
   // Décompose un agrégat (même forme que groupByAggregate : [{dimension, value}, ...], DÉJÀ dans

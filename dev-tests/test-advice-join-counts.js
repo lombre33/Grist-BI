@@ -1,6 +1,6 @@
 /*
  * « Compter les lignes liées » (lot 4c du chantier « Colonnes de toutes les tables », 10/12/2026) : `js/advice-join.js` (`summaryCandidates`,
- * `evaluateSummary`, `proposeSummaries`) et son câblage dans le panneau « Ajouter une visualisation » (`js/main-suggest.js`, `index.html`) — sans navigateur
+ * `evaluateSummary`, `proposeSummaries`) et son câblage dans le panneau « Ajouter une tuile » (`js/main-suggest.js`, `index.html`) — sans navigateur
  * ni Grist :
  *
  *   node dev-tests/test-advice-join-counts.js

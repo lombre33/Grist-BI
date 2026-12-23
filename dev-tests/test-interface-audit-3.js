@@ -48,7 +48,7 @@ function checkTexts(dictionary) {
     ok(fr.test(dictionary[key].fr), key + ' (fr) : « ' + dictionary[key].fr + ' »');
     ok(en.test(dictionary[key].en), key + ' (en) : « ' + dictionary[key].en + ' »');
   };
-  says('ext.standalone.body', /^« \{feature\} » .*« \{extension\} ».*\{nom\.suite\}.*rapports ne changent pas/, /^“\{feature\}” .*“\{extension\}”.*\{nom\.suite\}.*reports do not change/);
+  says('ext.standalone.body', /^« \{feature\} » .*« \{extension\} ».*\{nom\.suite\}.*tableaux de bord ne changent pas/, /^“\{feature\}” .*“\{extension\}”.*\{nom\.suite\}.*dashboards do not change/);
   says('ext.standalone.steps', /panneau de droite de Grist, remplacez l’adresse.*\{nom\.suite\}.*galerie.*efface les réglages/, /Grist’s right panel, replace the widget’s address.*\{nom\.suite\}.*gallery.*erases/);
   says('ext.install.failed.body', /\{extension\}.*Apps et extensions.*revenez ici/, /\{extension\}.*Apps and extensions.*come back here/);
   says('export.pptx.networkError', /connexion.*réessayez.*réseau bloque/, /connection.*try again.*network.*blocking/);
@@ -109,8 +109,8 @@ async function verify(src) {
 // Versions fautives
 // ---------------------------------------------------------------------------------------------------------------------------------------------
 const MUTANTS = [
-  ['un texte français redevient long', 'panels', 'Vos rapports ne changent pas.', 'Vos rapports ne changent pas. Pour l’ajouter sans rien perdre : dans le panneau de droite de Grist, remplacez l’adresse du widget.'],
-  ['un texte anglais redevient long', 'panels', 'Your reports do not change.', 'Your reports do not change. To add it without losing anything: in Grist’s right panel, replace the widget’s address with the other one.'],
+  ['un texte français redevient long', 'panels', 'Vos tableaux de bord ne changent pas.', 'Vos tableaux de bord ne changent pas. Pour l’ajouter sans rien perdre : dans le panneau de droite de Grist, remplacez l’adresse du widget.'],
+  ['un texte anglais redevient long', 'panels', 'Your dashboards do not change.', 'Your dashboards do not change. To add it without losing anything: in Grist’s right panel, replace the widget’s address with the other one.'],
   ['un message cite une adresse', 'app', 'Vérifiez votre connexion, puis réessayez. Si', 'Vérifiez votre connexion à cdn.jsdelivr.net, puis réessayez. Si'],
   ['un message cite un fichier', 'app', 'Les graphiques n\\\'ont pas pu être chargés', 'Les graphiques (js/vendor/echarts) n\\\'ont pas pu être chargés'],
   ['un message cite la bibliothèque', 'advice', 'Graphique indisponible : voir', 'ECharts indisponible : voir'],

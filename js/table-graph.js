@@ -121,7 +121,7 @@
     return routes;
   }
 
-  // Une jointure enregistrée par l'ancien réglage « Joindre une autre table » du menu Données (`blend`) est une jointure comme les autres.
+  // Une jointure enregistrée par l'ancien réglage « Relier une autre table » du menu Données (`blend`) est une jointure comme les autres.
   function legacyJoin(blend) {
     if (!isObject(blend) || !validId(blend.secondaryTableId) || !validId(blend.primaryColumn) || !validId(blend.secondaryColumn)) return null;
     return { alias: blend.secondaryTableId, table: blend.secondaryTableId, primaryColumn: blend.primaryColumn, secondaryColumn: blend.secondaryColumn };

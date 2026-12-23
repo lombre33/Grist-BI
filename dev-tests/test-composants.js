@@ -237,7 +237,7 @@ function verifyWiring(src) {
   assert.ok(!/(^|\n)(button\.)?gf-btn\s*\{/.test(css), 'css/style.css ne redéfinit pas le bouton du kit');
   assert.ok(css.includes('\n.gf-btn[hidden] { display: none; }'), 'un bouton du kit caché l\'est vraiment (display: inline-flex bat [hidden])');
   // Un seul bleu plein : quand l'accueil d'un onglet vide porte l'action en bleu, le « Ajouter » de la barre prend le fond doux (et pas sur un tableau de bord rempli).
-  assert.ok(css.includes(':root body:has(#welcome:not([hidden]) #welcome-suggestions:not([hidden]) #welcome-add-all:not([hidden])) .bar-btn-add,'), 'le « Ajouter » de la barre devient doux avec « Ajouter ces visualisations »');
+  assert.ok(css.includes(':root body:has(#welcome:not([hidden]) #welcome-suggestions:not([hidden]) #welcome-add-all:not([hidden])) .bar-btn-add,'), 'le « Ajouter » de la barre devient doux avec « Ajouter ces tuiles »');
   assert.ok(css.includes(':root body:has(#welcome:not([hidden]) > #welcome-add:not([hidden])) .bar-btn-add {'), 'le « Ajouter » de la barre devient doux avec le gros bouton, seulement quand l\'accueil est affiché');
   assert.ok(/\.settings-close \{ width: 26px;/.test(css), 'la croix d\'une fenêtre est un bouton carré de 26 px');
 

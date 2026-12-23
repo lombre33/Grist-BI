@@ -188,7 +188,7 @@ body[data-mode="edit"] .read-only { display: none !important; }
 .bar-btn { white-space: nowrap; }
 /* Un panneau ouvert depuis le bouton : il prend le fond doux, jamais le bleu plein (un seul bleu par écran, sur l'action du panneau). */
 :root .bar-btn[aria-expanded="true"] { background: var(--accent-soft); color: var(--accent-ink); border-color: var(--accent-soft); }
-/* Même règle quand l'accueil d'un onglet vide porte déjà l'action en bleu plein (« Ajouter ces visualisations » ou le gros bouton « Ajouter une visualisation ») :
+/* Même règle quand l'accueil d'un onglet vide porte déjà l'action en bleu plein (« Ajouter ces tuiles » ou le gros bouton « Ajouter une tuile ») :
    le « Ajouter » de la barre prend le fond doux. Sans `:has()` (très vieux navigateur) l'écran garde deux boutons bleus, rien ne casse. */
 :root body:has(#welcome:not([hidden]) #welcome-suggestions:not([hidden]) #welcome-add-all:not([hidden])) .bar-btn-add,
 :root body:has(#welcome:not([hidden]) > #welcome-add:not([hidden])) .bar-btn-add { background: var(--accent-soft); color: var(--accent-ink); border-color: var(--accent-soft); }
@@ -1440,7 +1440,7 @@ body[data-mode="edit"] .empty-state.is-connected { display: none; }
    propose pas encore, mais la règle l'honore), puis le mode de Grist (`data-grist-appearance="light|dark"`, posé sur <html> par grist-plugin-api.js, que
    GFS relaie au cadre), puis à défaut la préférence du système. La requête média ne vaut donc que quand rien d'autre n'a tranché : sans cela, un Grist en
    sombre sur un système en clair (ou l'inverse) mêlait les jetons de l'ambiance de GFS, posés d'après le mode de Grist, et les couleurs de cette feuille,
-   posées d'après le système (25 textes sur 74 sous 4,5:1 dans le panneau « Ajouter une visualisation »).
+   posées d'après le système (25 textes sur 74 sous 4,5:1 dans le panneau « Ajouter une tuile »).
    Les deux blocs portent les MÊMES valeurs (`dev-tests/test-styles.js` le vérifie). `:where()` laisse la spécificité du sélecteur à celle de `:root`
    (0,1,0), comme l'ancien bloc : le thème d'un style de tableau de bord (`:root[data-dash-style]`, css/dash-styles.css) l'emporte toujours. */
 :root:where([data-theme="dark"], [data-grist-appearance="dark"]:not([data-theme="light"])) {
@@ -1659,7 +1659,7 @@ body[data-mode="edit"] .empty-state.is-connected { display: none; }
 }
 
 /* ==========================================================================================
-   Panneau « Ajouter / Modifier une visualisation » (audit UI/UX du 18/11/2026, lot 2)
+   Panneau « Ajouter / Modifier une tuile » (audit UI/UX du 18/11/2026, lot 2)
    ------------------------------------------------------------------------------------------
    Remplace le formulaire permanent posé au-dessus de la grille. En flux normal : à droite de la
    grille à partir de 900 px (collant sous la barre, `--chrome-h` est posée par js/main.js), au-dessus
@@ -1835,7 +1835,7 @@ body[data-mode="edit"] .empty-state.is-connected { display: none; }
   border-radius: 0 0 var(--radius-panel, var(--radius-md)) var(--radius-panel, var(--radius-md));
 }
 
-/* Boutons d'ajout : « Ajouter » dans la barre, « Ajouter une visualisation » dans l'accueil. */
+/* Boutons d'ajout : « Ajouter » dans la barre, « Ajouter une tuile » dans l'accueil. */
 .bar-btn-add .bar-label { display: inline; }
 .welcome > .gf-btn { margin-top: 12px; }
 /* Une tuile qui vient d'être ajoutée/modifiée clignote une fois : on voit où elle est tombée. */
@@ -1847,7 +1847,7 @@ body[data-mode="edit"] .empty-state.is-connected { display: none; }
 .tile-panel { scroll-margin-top: calc(var(--chrome-h, 56px) + 12px); }
 .tile { scroll-margin-top: calc(var(--chrome-h, 56px) + 12px); }
 
-/* Choix de palette (panneau « Ajouter une visualisation ») : une pastille par couleur, sous la liste. */
+/* Choix de palette (panneau « Ajouter une tuile ») : une pastille par couleur, sous la liste. */
 .palette-swatch { display: flex; gap: 2px; margin-top: 6px; }
 .palette-swatch span { flex: 0 0 auto; width: 20px; height: 10px; border-radius: 2px; }
 

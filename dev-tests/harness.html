@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-<title>Grist BI Dashboard (POC) — Harness local</title>
+<title>Grist BI — Harness local</title>
 <script src="../js/marque-blanche.js"></script>
 <script src="../js/appearance.js"></script>
 <!-- Remplace grist-plugin-api.js par le mock : mêmes fichiers applicatifs que index.html. -->
@@ -52,7 +52,7 @@
   
   <div class="chrome" id="chrome">
     <header class="appbar" id="appbar">
-      <h1 class="sr-only" data-i18n="topbar.title">Dashboard BI</h1>
+      <h1 class="sr-only" data-i18n="topbar.title">Grist BI</h1>
 
       <button id="data-pill" type="button" class="gf-btn pill" data-popover="data-popover" aria-haspopup="dialog" aria-expanded="false">
         <svg class="icon icon-db" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M2.5 3.5h11v9h-11zM2.5 7h11M6.5 3.5v9"/></svg>
@@ -77,7 +77,7 @@
       <button id="export-toggle" type="button" class="gf-btn gf-btn-quiet bar-btn" data-popover="export-popover" aria-haspopup="menu" aria-expanded="false" data-i18n-aria="bar.export" aria-label="Exporter">
         <svg class="icon icon-download" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M8 2.5v8M4.5 7.5L8 11l3.5-3.5M3 13.5h10"/></svg><span class="bar-label" data-i18n="bar.export">Exporter</span><svg class="icon icon-chev icon-chev" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M4 6l4 4 4-4"/></svg>
       </button>
-      <button id="add-tile-open" type="button" class="gf-btn gf-btn-primary bar-btn bar-btn-add edit-only" aria-haspopup="dialog" aria-controls="tile-panel" aria-expanded="false" data-i18n-aria="tilePanel.open.aria" aria-label="Ajouter une visualisation">
+      <button id="add-tile-open" type="button" class="gf-btn gf-btn-primary bar-btn bar-btn-add edit-only" aria-haspopup="dialog" aria-controls="tile-panel" aria-expanded="false" data-i18n-aria="tilePanel.open.aria" aria-label="Ajouter une tuile">
         <svg class="icon icon-plus" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M8 3v10M3 8h10"/></svg><span class="bar-label bar-label-keep" data-i18n="tilePanel.open">Ajouter</span>
       </button>
       <span class="appbar-sep" aria-hidden="true"></span>
@@ -98,7 +98,7 @@
         <svg class="icon icon-bookmark" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M4 2.5h8v11L8 10.5l-4 3v-11Z"/></svg>
         <span class="view-chip-text"><span data-i18n="views.chip.label">Vue</span> <strong id="view-chip-name" class="view-chip-name"></strong></span>
         <span id="view-chip-modified" class="view-chip-state" data-i18n="views.modified" hidden>modifiée</span>
-        <button id="view-chip-leave" type="button" class="filter-chip-remove" data-i18n-aria="views.leave" data-i18n-title="views.leave" aria-label="Quitter la vue" title="Quitter la vue">
+        <button id="view-chip-leave" type="button" class="filter-chip-remove" data-i18n-aria="views.leave" data-i18n-title="views.leave" aria-label="Quitter la vue (les filtres restent)" title="Quitter la vue (les filtres restent)">
           <svg class="icon icon-close" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M4 4l8 8M12 4l-8 8"/></svg>
         </button>
       </span>
@@ -121,7 +121,7 @@
     
     <details id="blend-bar" class="fold edit-only">
       <summary class="fold-head">
-        <span class="fold-title" data-i18n="blend.title">Joindre une autre table</span>
+        <span class="fold-title" data-i18n="blend.title">Relier une autre table</span>
         <span class="fold-value" id="blend-value"></span>
       </summary>
       <div class="fold-body">
@@ -303,7 +303,7 @@
         <span class="fold-title" id="settings-lang-title" data-i18n="settings.language.title">Langue</span>
         <div class="settings-radio-row" role="radiogroup" aria-labelledby="settings-lang-title">
           <label><input type="radio" name="settings-lang" value="fr" id="settings-lang-fr"><span data-i18n="settings.language.fr">Français</span></label>
-          <label><input type="radio" name="settings-lang" value="en" id="settings-lang-en"><span data-i18n="settings.language.en">English</span></label>
+          <label><input type="radio" name="settings-lang" value="en" id="settings-lang-en"><span data-i18n="settings.language.en">Anglais</span></label>
         </div>
       </div>
       <h4 class="settings-group-title gf-section-title"><span data-i18n="settings.group.doc">Pour ce document</span> <small data-i18n="settings.group.doc.note">pour toutes les personnes</small></h4>
@@ -314,14 +314,14 @@
           <span class="fold-value" id="settings-style-value"></span>
         </summary>
         <div class="fold-body">
-          <p class="settings-hint" data-i18n="style.hint">Change l'apparence de toutes les tuiles de ce tableau de bord. Enregistré avec lui.</p>
+          <p class="settings-hint" data-i18n="style.hint">Change l’apparence de toutes les tuiles de ce tableau de bord. Enregistré avec lui.</p>
           <div id="settings-style-options" class="style-options" role="radiogroup" aria-labelledby="settings-style-title"></div>
         </div>
       </details>
       
       <details class="settings-section fold" id="settings-layout-section">
         <summary class="fold-head">
-          <span class="fold-title" id="settings-layout-title" data-i18n="layout.title">Disposition de l'onglet</span>
+          <span class="fold-title" id="settings-layout-title" data-i18n="layout.title">Disposition de l’onglet</span>
           <span class="fold-value" id="settings-layout-value"></span>
         </summary>
         <div class="fold-body">
@@ -329,7 +329,7 @@
           <div id="settings-layout-options" class="style-options layout-options" role="radiogroup" aria-labelledby="settings-layout-title"></div>
           
           <div class="style-extra" role="group" aria-labelledby="settings-style-extra-title">
-            <p class="style-extra-title" id="settings-style-extra-title" data-i18n="style.options.title">Options (tous les styles)</p>
+            <p class="style-extra-title" id="settings-style-extra-title" data-i18n="style.options.title">Options de la disposition « Grille »</p>
             <label class="style-check" for="settings-opt-hideBorders">
               <input type="checkbox" id="settings-opt-hideBorders">
               <span class="style-check-text">
@@ -354,10 +354,10 @@
           <span class="fold-value" id="settings-opening-value"></span>
         </summary>
         <div class="fold-body">
-          <p class="settings-hint" data-i18n="opening.hint">Choisissez l'onglet du tableau de bord sur lequel cette vue de Grist s'ouvre, pour tous ceux qui y arrivent. C'est le widget qui l'enregistre dans le document : rien à enregistrer dans Grist.</p>
+          <p class="settings-hint" data-i18n="opening.hint">Choisissez l’onglet du tableau de bord sur lequel cette vue de Grist s’ouvre, pour tous ceux qui y arrivent. C’est le widget qui l’enregistre dans le document : rien à enregistrer dans Grist.</p>
           <p class="opening-status" id="opening-status" role="status"></p>
           <div class="opening-actions">
-            <button id="opening-set" type="button" class="gf-btn gf-btn-lg" data-i18n="opening.setGeneric">Ouvrir cette vue sur l'onglet actuel</button>
+            <button id="opening-set" type="button" class="gf-btn gf-btn-lg" data-i18n="opening.setGeneric">Ouvrir cette vue sur l’onglet actuel</button>
             <button id="opening-clear" type="button" class="gf-btn gf-btn-lg" data-i18n="opening.clear" hidden>Retirer</button>
           </div>
           <p class="settings-hint opening-note" id="opening-note" role="status"></p>
@@ -457,7 +457,7 @@
       </div>
       <p id="comments-modal-tile" class="comments-modal-tile"></p>
       <ul id="comments-list" class="comments-list"></ul>
-      <p id="comments-empty" class="comments-empty" data-i18n="comments.empty" hidden>Aucun commentaire pour l'instant.</p>
+      <p id="comments-empty" class="comments-empty" data-i18n="comments.empty" hidden>Aucun commentaire pour l’instant.</p>
       <form id="comment-form" class="comment-form">
         <div class="comment-field">
           <label for="comment-author" data-i18n="comments.author.label">Auteur</label>
@@ -483,7 +483,7 @@
           <svg class="icon icon-close" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M4 4l8 8M12 4l-8 8"/></svg>
         </button>
       </div>
-      <p id="detail-modal-empty" class="comments-empty" data-i18n="detail.modal.empty" hidden>Aucune ligne pour l'instant.</p>
+      <p id="detail-modal-empty" class="comments-empty" data-i18n="detail.modal.empty" hidden>Aucune ligne pour l’instant.</p>
       <div id="detail-modal-table-wrap" class="detail-table-wrap"></div>
       <p id="detail-modal-truncated" class="detail-modal-truncated" hidden></p>
     </div>
@@ -530,8 +530,7 @@
 
   <p id="shared-readonly-warning" class="warning-banner" hidden>
     <svg class="icon icon-warning" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M8 2.2l6.5 11.6H1.5L8 2.2Z"/><path d="M8 6.6v3.2"/><path d="M8 11.9v.01"/></svg>
-    <span data-i18n="warning.sharedReadOnly">Ce rapport vous est partagé en lecture seule : Grist refuse d'enregistrer vos
-    modifications. Demandez l'accès en écriture à son propriétaire, ou travaillez sur une copie.</span>
+    <span data-i18n="warning.sharedReadOnly">Ce tableau de bord vous est partagé en lecture seule : Grist refuse d'enregistrer vos modifications. Demandez l'accès en écriture à son propriétaire, ou travaillez sur une copie.</span>
   </p>
 
   <p id="save-error-warning" class="warning-banner" role="status" hidden>
@@ -567,7 +566,7 @@
       <ul id="welcome-cards" class="welcome-cards"></ul>
     </div>
     <div class="welcome-actions">
-      <button id="welcome-add-all" type="button" class="gf-btn gf-btn-primary" hidden>Ajouter ces visualisations</button>
+      <button id="welcome-add-all" type="button" class="gf-btn gf-btn-primary" hidden>Ajouter ces tuiles</button>
       <button id="welcome-more" type="button" class="gf-btn" aria-expanded="false" aria-controls="welcome-cards" hidden>Voir d'autres suggestions</button>
       <button id="welcome-import" type="button" class="gf-btn" data-i18n="welcome.importPbix">Importer un fichier Power BI…</button>
     </div>
@@ -584,14 +583,14 @@
     <div id="empty-state-readhint" class="gf-empty empty-state-read read-only">
       <span class="gf-empty-icon"><svg class="icon" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M3.5 13V8M8 13V3.5M12.5 13V6"/><path d="M2 14h12"/></svg></span>
       <h2 class="gf-empty-title" data-i18n="emptyState.read.title">Cet onglet est vide</h2>
-      <p class="gf-empty-text" data-i18n="emptyState.read.text">Ajoutez une première visualisation pour le remplir.</p>
-      <button id="empty-state-add" type="button" class="gf-btn gf-btn-primary" data-i18n="tilePanel.welcomeAdd">Ajouter une visualisation</button>
+      <p class="gf-empty-text" data-i18n="emptyState.read.text">Ajoutez une première tuile pour le remplir.</p>
+      <button id="empty-state-add" type="button" class="gf-btn gf-btn-primary" data-i18n="tilePanel.welcomeAdd">Ajouter une tuile</button>
     </div>
   </div>
-  <button id="welcome-add" type="button" class="gf-btn gf-btn-primary edit-only" data-i18n="tilePanel.welcomeAdd" hidden>Ajouter une visualisation</button>
+  <button id="welcome-add" type="button" class="gf-btn gf-btn-primary edit-only" data-i18n="tilePanel.welcomeAdd" hidden>Ajouter une tuile</button>
   <details id="welcome-help" class="welcome-help edit-only" hidden>
     <summary data-i18n="welcome.help">Comment ça marche ?</summary>
-    <p data-i18n="welcome.subtitle">Des visualisations adaptées à vos données : un clic suffit, vous pourrez les modifier ensuite.</p>
+    <p data-i18n="welcome.subtitle">Des tuiles adaptées à vos données : un clic suffit, vous pourrez les modifier ensuite.</p>
     <p id="empty-state-hint" data-i18n-html="emptyState.hint">Un clic sur une barre ou une part filtre les autres tuiles ; un second clic retire le filtre. Une tuile peut aussi se détailler au clic, niveau par niveau.</p>
   </details>
   </section>
@@ -599,7 +598,7 @@
 
   <aside id="tile-panel" class="tile-panel edit-only" role="dialog" aria-modal="false" aria-labelledby="tile-panel-title" hidden>
     <header class="tile-panel-header">
-      <h2 id="tile-panel-title">Ajouter une visualisation</h2>
+      <h2 id="tile-panel-title">Ajouter une tuile</h2>
       <button id="tile-panel-close" type="button" class="gf-btn gf-btn-quiet bar-btn-icon" data-i18n-aria="tilePanel.close" data-i18n-title="tilePanel.close" aria-label="Fermer" title="Fermer">
         <svg class="icon" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M4 4l8 8M12 4l-8 8"/></svg>
       </button>
@@ -636,7 +635,7 @@
       
       <section id="tile-pages" class="tile-complete tile-pages" aria-labelledby="tile-pages-title" hidden>
         <h3 id="tile-pages-title" class="tile-complete-title gf-section-title" data-i18n="tilePanel.pages.title">Ajouter un onglet entier</h3>
-        <p class="tile-complete-lead" data-i18n="tilePanel.pages.lead">Un ensemble de visualisations qui se complètent, dans un nouvel onglet.</p>
+        <p class="tile-complete-lead" data-i18n="tilePanel.pages.lead">Un ensemble de tuiles qui se complètent, dans un nouvel onglet.</p>
         <ul id="tile-pages-list" class="tile-complete-list"></ul>
         <p id="tile-pages-live" class="sr-only" role="status" aria-live="polite"></p>
       </section>
@@ -677,7 +676,7 @@
       <select id="tile-type">
         <option value="bar" data-i18n="tileForm.type.bar">Barres</option>
         <option value="histogram" data-i18n="tileForm.type.histogram">Histogramme</option>
-        <option value="box" data-i18n="tileForm.type.box">Boîte à moustaches</option>
+        <option value="box" data-i18n="tileForm.type.box">Moustaches</option>
         <option value="line" data-i18n="tileForm.type.line">Courbe / aire</option>
         <option value="combo" data-i18n="tileForm.type.combo">Barres + courbe</option>
         <option value="pie" data-i18n="tileForm.type.pie">Camembert</option>
@@ -687,11 +686,11 @@
         <option value="sankey" data-i18n="tileForm.type.sankey">Flux (Sankey)</option>
         <option value="calendar" data-i18n="tileForm.type.calendar">Calendrier (activité par jour)</option>
         <option value="gantt" data-i18n="tileForm.type.gantt">Gantt (planning de tâches)</option>
-        <option value="scatter" data-i18n="tileForm.type.scatter">Nuage de points</option>
+        <option value="scatter" data-i18n="tileForm.type.scatter">Points / bulles</option>
         <option value="waterfall" data-i18n="tileForm.type.waterfall">Cascade (waterfall)</option>
         <option value="radar" data-i18n="tileForm.type.radar">Radar</option>
         <option value="wordcloud" data-i18n="tileForm.type.wordcloud">Nuage de mots</option>
-        <option value="kpi" data-i18n="tileForm.type.kpi">Carte KPI</option>
+        <option value="kpi" data-i18n="tileForm.type.kpi">Chiffre clé</option>
         <option value="gauge" data-i18n="tileForm.type.gauge">Jauge</option>
         <option value="progress" data-i18n="tileForm.type.progress">Progression</option>
         <option value="pivot" data-i18n="tileForm.type.pivot">Tableau croisé</option>
@@ -718,12 +717,12 @@
       <div class="field" id="tile-combo-mode-field" hidden>
         <label for="tile-combo-mode" data-i18n="tileForm.comboMode.label">Courbe</label>
         <select id="tile-combo-mode">
-          <option value="measure" data-i18n="tileForm.comboMode.measure">Une autre mesure (2e axe)</option>
+          <option value="measure" data-i18n="tileForm.comboMode.measure">Une autre valeur (2e axe)</option>
           <option value="pareto" data-i18n="tileForm.comboMode.pareto">Pareto : part cumulée en %</option>
         </select>
       </div>
       <div class="field" id="tile-dimension-field">
-        <label for="tile-dimension" id="tile-dimension-label">Dimension</label>
+        <label for="tile-dimension" id="tile-dimension-label">Regrouper par</label>
         <div class="combobox">
           <input type="text" id="tile-dimension" class="combobox-input" />
           <ul class="combobox-list" hidden></ul>
@@ -737,7 +736,7 @@
         </label>
       </div>
       <div class="field" id="tile-column-dimension-field" hidden>
-        <label for="tile-column-dimension">Dimension (colonnes)</label>
+        <label for="tile-column-dimension">Colonnes</label>
         <div class="combobox">
           <input type="text" id="tile-column-dimension" class="combobox-input" />
           <ul class="combobox-list" hidden></ul>
@@ -763,21 +762,21 @@
         <button type="button" id="tile-radar-axes-add" class="gf-btn gf-btn-sm" data-i18n="tileForm.radarAxes.addAxis" hidden>+ Axe</button>
       </div>
       <div class="field" id="tile-measure-field">
-        <label for="tile-measure" id="tile-measure-label">Mesure</label>
+        <label for="tile-measure" id="tile-measure-label">Valeur</label>
         <div class="combobox">
           <input type="text" id="tile-measure" class="combobox-input" />
           <ul class="combobox-list" hidden></ul>
         </div>
       </div>
       <div class="field" id="tile-measure-y-field" hidden>
-        <label for="tile-measure-y" id="tile-measure-y-label">Mesure Y</label>
+        <label for="tile-measure-y" id="tile-measure-y-label">Valeur Y</label>
         <div class="combobox">
           <input type="text" id="tile-measure-y" class="combobox-input" />
           <ul class="combobox-list" hidden></ul>
         </div>
       </div>
       <div class="field" id="tile-agg-y-field" hidden>
-        <label for="tile-agg-y" data-i18n="tileForm.aggY.label">Agrégat de la courbe</label>
+        <label for="tile-agg-y" data-i18n="tileForm.aggY.label">Calcul de la courbe</label>
         <select id="tile-agg-y">
           <option value="sum" data-i18n="tileForm.agg.sum">Somme</option>
           <option value="avg" data-i18n="tileForm.agg.avg">Moyenne</option>
@@ -787,7 +786,7 @@
         </select>
       </div>
       <div class="field" id="tile-agg-field">
-        <label for="tile-agg" id="tile-agg-label">Agrégat</label>
+        <label for="tile-agg" id="tile-agg-label">Calcul</label>
         <select id="tile-agg">
           <option value="sum" data-i18n="tileForm.agg.sum">Somme</option>
           <option value="avg" data-i18n="tileForm.agg.avg">Moyenne</option>
@@ -804,7 +803,7 @@
         </div>
       </div>
       <div class="field" id="tile-agg-size-field" hidden>
-        <label for="tile-agg-size" data-i18n="tileForm.aggSize.label">Agrégat de la taille</label>
+        <label for="tile-agg-size" data-i18n="tileForm.aggSize.label">Calcul de la taille</label>
         <select id="tile-agg-size">
           <option value="sum" data-i18n="tileForm.agg.sum">Somme</option>
           <option value="avg" data-i18n="tileForm.agg.avg">Moyenne</option>
@@ -836,9 +835,9 @@
         <p class="field-hint" id="tile-target-column-hint">Une colonne d'objectifs prend le pas sur la valeur saisie et suit les filtres ; la valeur saisie, elle, reste la même quels que soient les filtres.</p>
       </div>
       <div class="field" id="tile-target-agg-field" hidden>
-        <label for="tile-target-agg" data-i18n="tileForm.targetAgg.label">Agrégation de l'objectif</label>
+        <label for="tile-target-agg" data-i18n="tileForm.targetAgg.label">Calcul de l’objectif</label>
         <select id="tile-target-agg">
-          <option value="" data-i18n="tileForm.targetAgg.same">Comme la mesure</option>
+          <option value="" data-i18n="tileForm.targetAgg.same">Comme la valeur</option>
           <option value="sum" data-i18n="tileForm.agg.sum">Somme</option>
           <option value="avg" data-i18n="tileForm.agg.avg">Moyenne</option>
           <option value="max" data-i18n="tileForm.agg.max">Max</option>
@@ -849,17 +848,17 @@
       <div class="field field-checkbox" id="tile-color-target-field" hidden>
         <label for="tile-color-target">
           <input type="checkbox" id="tile-color-target" />
-          <span data-i18n="tileForm.colorTarget.label">Colorer les barres selon l'objectif</span>
+          <span data-i18n="tileForm.colorTarget.label">Colorer les barres selon l’objectif</span>
         </label>
-        <p class="field-hint" data-i18n="tileForm.colorTarget.hint">Vert, orange ou rouge selon la part de l'objectif atteinte (mêmes seuils que la carte chiffre clé). La couleur n'est jamais seule : l'infobulle donne le réel, l'objectif et le pourcentage.</p>
+        <p class="field-hint" data-i18n="tileForm.colorTarget.hint">Vert, orange ou rouge selon la part de l’objectif atteinte (mêmes seuils que le chiffre clé). La couleur n’est jamais seule : l’infobulle donne le réel, l’objectif et le pourcentage.</p>
       </div>
       <div class="field" id="tile-target-dir-field" hidden>
-        <label for="tile-target-dir" data-i18n="tileForm.targetDir.label">Sens de l'objectif</label>
+        <label for="tile-target-dir" data-i18n="tileForm.targetDir.label">Sens de l’objectif</label>
         <select id="tile-target-dir">
           <option value="atLeast" data-i18n="tileForm.targetDir.atLeast">Atteindre ou dépasser</option>
           <option value="atMost" data-i18n="tileForm.targetDir.atMost">Ne pas dépasser</option>
         </select>
-        <p class="field-hint" data-i18n="tileForm.targetDir.hint">« Ne pas dépasser » convient à un coût, un délai, un taux d'absence : la couleur s'inverse (vert tant que la limite est respectée).</p>
+        <p class="field-hint" data-i18n="tileForm.targetDir.hint">« Ne pas dépasser » convient à un coût, un délai, un taux d’absence : la couleur s’inverse (vert tant que la limite est respectée).</p>
       </div>
       <div class="field" id="tile-thresholds-field" hidden>
         <label for="tile-good-pct" id="tile-good-pct-label">Vert à partir de (% de l'objectif)</label>
@@ -883,7 +882,7 @@
         <div class="field" id="tile-text-field" hidden>
           <label for="tile-text" data-i18n="tileForm.text.label">Texte</label>
           <textarea id="tile-text" rows="6" maxlength="2000" autocomplete="off"></textarea>
-          <p class="field-hint" data-i18n="tileForm.text.hint">Une ligne vide sépare les paragraphes. « # » pour un titre, « - » pour une liste, **gras**. Le HTML n'est pas interprété.</p>
+          <p class="field-hint" data-i18n="tileForm.text.hint">Une ligne vide sépare les paragraphes. « # » pour un titre, « - » pour une liste, **gras**. Le HTML n’est pas interprété.</p>
         </div>
         <div class="field" id="tile-title-field">
           <label for="tile-title" data-i18n="tilePanel.titleField.label">Titre (facultatif)</label>
@@ -900,14 +899,14 @@
           <summary data-i18n="tilePanel.advanced">Options avancées</summary>
           <div class="tile-advanced-body">
             <div class="field" id="tile-drill-field">
-              <label for="tile-drill-dimension-1" id="tile-drill-label">Drill-down</label>
+              <label for="tile-drill-dimension-1" id="tile-drill-label">Détailler par</label>
               <div id="tile-drill-levels" class="drill-levels"></div>
               <button type="button" id="tile-drill-add-level" class="gf-btn gf-btn-sm" data-i18n="tileForm.drill.addLevel" hidden>+ Niveau</button>
             </div>
             <div class="field field-checkbox" id="tile-drill-crossfilter-field" hidden>
               <label for="tile-drill-crossfilter">
                 <input type="checkbox" id="tile-drill-crossfilter" />
-                <span data-i18n="tileForm.drill.crossFilter">Filtrer aussi les autres cartes en détaillant</span>
+                <span data-i18n="tileForm.drill.crossFilter">Filtrer aussi les autres tuiles en détaillant</span>
               </label>
             </div>
             <div class="field" id="tile-measure-mode-field">
@@ -915,8 +914,8 @@
               <select id="tile-measure-mode">
                 <option value="brut" data-i18n="tileForm.measureMode.brut">Brut</option>
                 <option value="cumulative" data-i18n="tileForm.measureMode.cumulative">Cumul</option>
-                <option value="ytd" data-i18n="tileForm.measureMode.ytd">Cumul annuel (YTD)</option>
-                <option value="yoy" data-i18n="tileForm.measureMode.yoy">Comparaison N-1</option>
+                <option value="ytd" data-i18n="tileForm.measureMode.ytd">Cumul depuis janvier</option>
+                <option value="yoy" data-i18n="tileForm.measureMode.yoy">Comparé à l’année d’avant</option>
               </select>
             </div>
             <div class="field" id="tile-date-column-field" hidden>
@@ -927,7 +926,7 @@
               </div>
             </div>
             <div class="field" id="tile-trend-field" hidden>
-              <label for="tile-trend-dimension" data-i18n="tileForm.trend.label">Tendance vs</label>
+              <label for="tile-trend-dimension" data-i18n="tileForm.trend.label">Évolution par</label>
               <div class="combobox">
                 <input type="text" id="tile-trend-dimension" class="combobox-input" />
                 <ul class="combobox-list" hidden></ul>
@@ -936,7 +935,7 @@
             <div class="field field-checkbox" id="tile-sparkline-field" hidden>
               <label for="tile-sparkline">
                 <input type="checkbox" id="tile-sparkline" />
-                <span data-i18n="tileForm.sparkline.label">Tracer la courbe de la tendance</span>
+                <span data-i18n="tileForm.sparkline.label">Tracer la courbe de l’évolution</span>
               </label>
             </div>
             <div class="field" id="tile-radar-entity-column-field" hidden>
@@ -1006,7 +1005,7 @@
                 <option value="gray" data-i18n="tileForm.palette.gray">Dégradé gris (impression noir et blanc)</option>
               </select>
               <div class="palette-swatch" id="tile-palette-swatch" aria-hidden="true"></div>
-              <p class="field-hint" id="tile-palette-hint" data-i18n="tileForm.palette.heatHint" hidden>Un dégradé d'une seule teinte : clair = petite valeur, foncé = grande. « Standard » et « Okabe-Ito » donnent le bleu.</p>
+              <p class="field-hint" id="tile-palette-hint" data-i18n="tileForm.palette.heatHint" hidden>Un dégradé d’une seule teinte : clair = petite valeur, foncé = grande. « Standard » et « Okabe-Ito » donnent le bleu.</p>
             </div>
             <div class="field" id="tile-numfmt-field" hidden>
               <label for="tile-numfmt" data-i18n="tileForm.numFormat.label">Format des nombres</label>
@@ -1049,7 +1048,7 @@
             <div class="field field-checkbox" id="tile-stack-field" hidden>
               <label for="tile-stacked">
                 <input type="checkbox" id="tile-stacked" />
-                <span data-i18n="tileForm.stacked.label">Empiler les séries (le total de chaque catégorie)</span>
+                <span data-i18n="tileForm.stacked.label">Empiler les séries (afficher le total de chaque catégorie)</span>
               </label>
             </div>
             <div class="field field-checkbox" id="tile-stack-percent-field" hidden>
@@ -1094,7 +1093,7 @@
         </details>
         <div class="tile-panel-actions">
           <button id="cancel-edit" type="button" class="gf-btn" data-i18n="tileForm.cancel">Annuler</button>
-          <button id="submit-tile" type="submit" class="gf-btn gf-btn-primary">Ajouter la visualisation</button>
+          <button id="submit-tile" type="submit" class="gf-btn gf-btn-primary">Ajouter la tuile</button>
         </div>
       </form>
     </section>
