@@ -295,10 +295,10 @@ function wiring(src) {
   ok(/\(tile\.type === 'kpi' \|\| tile\.type === 'gauge'\) && \(tile\.targetColumn \|\| tile\.target != null\)/.test(exportSrc), 'data-export.js : la jauge exporte son objectif comme la carte');
   ok(/warn\('advice\.histogram\.thresholdOutside'\)/.test(adviceTile) && /warn\('advice\.gauge\.targetOutside'\)/.test(adviceTile), 'advice-tile.js : les deux conseils');
   // Module graphique : le champ est connu (sinon une définition ouverte le perdrait en silence) mais pas dessiné.
-  ok(/const CHAMPS_NOMBRES = \[[^\]]*'threshold'/.test(definition), 'kit/js/graphique/definition.js : threshold est un champ numérique connu');
-  ok(/export const HORS_PANNEAU = \[[^\]]*'threshold'/.test(champs), 'kit/js/graphique/champs.js : threshold garde sa valeur à l’ouverture');
-  ok(/return definition\.threshold !== undefined \? \['threshold'\] : \[\]/.test(histogramme) && /^\s+nonDessines,$/m.test(histogramme), 'kit/js/graphique/forme-histogramme.js : dit que le seuil n’est pas dessiné par le module');
-  ok(/'threshold': \['[^']+', '[^']+'\]/.test(textes), 'kit/js/graphique/textes-panneau.js : sa phrase de refus');
+  ok(/const CHAMPS_NOMBRES = \[[^\]]*'threshold'/.test(definition), 'js/graphique/definition.js : threshold est un champ numérique connu');
+  ok(/export const HORS_PANNEAU = \[[^\]]*'threshold'/.test(champs), 'js/graphique/champs.js : threshold garde sa valeur à l’ouverture');
+  ok(/return definition\.threshold !== undefined \? \['threshold'\] : \[\]/.test(histogramme) && /^\s+nonDessines,$/m.test(histogramme), 'js/graphique/forme-histogramme.js : dit que le seuil n’est pas dessiné par le module');
+  ok(/'threshold': \['[^']+', '[^']+'\]/.test(textes), 'js/graphique/textes-panneau.js : sa phrase de refus');
 }
 
 function i18nChecks() {
@@ -341,8 +341,8 @@ const run = async () => {
   configChecks(goodData);
   const sources = {
     main: readMain(), index: read('index.html'), harness: read('dev-tests', 'harness.html'), cards: read('js', 'charts-cards.js'), extra: read('js', 'charts-extra.js'),
-    exportSrc: read('js', 'data-export.js'), adviceTile: read('js', 'advice-tile.js'), definition: read('kit', 'js', 'graphique', 'definition.js'), champs: read('kit', 'js', 'graphique', 'champs.js'),
-    histogramme: read('kit', 'js', 'graphique', 'forme-histogramme.js'), textes: read('kit', 'js', 'graphique', 'textes-panneau.js'), targets: read('js', 'charts-targets.js')
+    exportSrc: read('js', 'data-export.js'), adviceTile: read('js', 'advice-tile.js'), definition: read('js', 'graphique', 'definition.js'), champs: read('js', 'graphique', 'champs.js'),
+    histogramme: read('js', 'graphique', 'forme-histogramme.js'), textes: read('js', 'graphique', 'textes-panneau.js'), targets: read('js', 'charts-targets.js')
   };
   wiring(sources);
 

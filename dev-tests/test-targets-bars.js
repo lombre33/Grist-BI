@@ -280,11 +280,11 @@ function wiring(src) {
     ok(order[0] > 0 && order[0] < order[1] && order[1] < order[2], `${i ? 'harness.html' : 'index.html'} : charts-targets.js entre charts-extra.js et charts.js`);
   });
   // Module graphique : la valeur « column » et la case sont connues (sinon une définition ouverte les perdrait, ou les refuserait en silence).
-  ok(/refLine: \['average', 'value', 'column'\]/.test(formes), 'kit/js/graphique/formes.js : refLine accepte « column »');
-  ok(/'colorByTarget'/.test(definition), 'kit/js/graphique/definition.js : colorByTarget est un champ booléen connu');
-  ok(/export const HORS_PANNEAU = \['colorByTarget'/.test(champs), 'kit/js/graphique/champs.js : colorByTarget garde sa valeur à l’ouverture');
-  ok(/ASPECT_NON_DESSINE = \[[^\]]*'colorByTarget'/.test(cartesien), 'kit/js/graphique/forme-cartesien.js : réglage pas encore dessiné par le module');
-  ok(/'colorByTarget': \['[^']+', '[^']+'\]/.test(textes), 'kit/js/graphique/textes-panneau.js : sa phrase de refus');
+  ok(/refLine: \['average', 'value', 'column'\]/.test(formes), 'js/graphique/formes.js : refLine accepte « column »');
+  ok(/'colorByTarget'/.test(definition), 'js/graphique/definition.js : colorByTarget est un champ booléen connu');
+  ok(/export const HORS_PANNEAU = \['colorByTarget'/.test(champs), 'js/graphique/champs.js : colorByTarget garde sa valeur à l’ouverture');
+  ok(/ASPECT_NON_DESSINE = \[[^\]]*'colorByTarget'/.test(cartesien), 'js/graphique/forme-cartesien.js : réglage pas encore dessiné par le module');
+  ok(/'colorByTarget': \['[^']+', '[^']+'\]/.test(textes), 'js/graphique/textes-panneau.js : sa phrase de refus');
 }
 
 function i18nChecks() {
@@ -323,8 +323,8 @@ const run = async () => {
   i18nChecks();
   configChecks();
   const sources = {
-    main: readMain(), charts: read('js', 'charts.js'), index: read('index.html'), harness: read('dev-tests', 'harness.html'), formes: read('kit', 'js', 'graphique', 'formes.js'),
-    definition: read('kit', 'js', 'graphique', 'definition.js'), champs: read('kit', 'js', 'graphique', 'champs.js'), cartesien: read('kit', 'js', 'graphique', 'forme-cartesien.js'), textes: read('kit', 'js', 'graphique', 'textes-panneau.js')
+    main: readMain(), charts: read('js', 'charts.js'), index: read('index.html'), harness: read('dev-tests', 'harness.html'), formes: read('js', 'graphique', 'formes.js'),
+    definition: read('js', 'graphique', 'definition.js'), champs: read('js', 'graphique', 'champs.js'), cartesien: read('js', 'graphique', 'forme-cartesien.js'), textes: read('js', 'graphique', 'textes-panneau.js')
   };
   wiring(sources);
 

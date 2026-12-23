@@ -1,5 +1,5 @@
 /*
- * Essais du DESSIN du module graphique commun (kit/js/graphique/ : formats de nombres, palettes, séries, option ECharts, image hors écran, modèle Office, vue montée). Sans navigateur : ECharts est
+ * Essais du DESSIN du module graphique commun (copie de travail js/graphique/, consigne GFS 045 ; kit/js/graphique/ : formats de nombres, palettes, séries, option ECharts, image hors écran, modèle Office, vue montée). Sans navigateur : ECharts est
  * remplacé par un faux qui note ce qu'on lui demande (init, setOption, dispose, toiles) ; la comparaison pixel à pixel avec le dessin de Grist BI est dans dev-tests/test-graphique-navigateur.js.
  *  - palettes et formats de nombres COMPARÉS à ceux de Grist BI (js/data.js, js/format.js) sur une grille de valeurs et de réglages ;
  *  - séries : ordre d'apparition, tris, séries découpées, « aucun », trous jamais 0, colonnes dérivées d'une date ;
@@ -15,7 +15,7 @@ const assert = require('assert');
 const path = require('path');
 const { pathToFileURL } = require('url');
 
-const DOSSIER = path.join(__dirname, '..', 'kit', 'js', 'graphique');
+const DOSSIER = path.join(__dirname, '..', 'js', 'graphique');
 const charger = (nom) => import(pathToFileURL(path.join(DOSSIER, nom)).href);
 
 const { fauxElement, fauxEcharts } = require('./lib/graphique-faux');
@@ -256,7 +256,7 @@ const barres = (extra = {}) => ({ type: 'bar', dimension: 'Region', measure: 'Mo
     assert.deepStrictEqual(refus({ type: 'treemap', dimension: 'Region', measure: 'Montant', aggFn: 'sum' }), { ok: false, raison: 'dessin', detail: 'forme', forme: 'treemap' }, 'forme pas encore dessinée');
     assert.strictEqual(refus({ type: 'hologramme' }).raison, 'dessin', 'forme inconnue');
     assert.deepStrictEqual(refus(barres({ measureMode: 'ytd' })), { ok: false, raison: 'dessin', detail: 'reglage', champ: 'measureMode' }, 'ce qui change le sens n\'est pas dessiné de travers');
-    assert.strictEqual(refus(barres({ stacked: true, stackPercent: true })).champ, 'stackPercent');
+    assert.strictEqual(refus(barres({ seriesColumn: 'Produit', stacked: true, stackPercent: true })).ok, true, 'l\'empilé à 100 % est dessiné (consigne GFS 045, point 1)');
     assert.strictEqual(refus(barres({ seriesColumn: 'Produit', smallMultiples: true })).champ, 'smallMultiples');
     assert.strictEqual(refus({ type: 'bar', measure: 'Montant', aggFn: 'sum' }).champ, 'dimension');
     assert.strictEqual(refus({ type: 'bar', dimension: 'Region', aggFn: 'sum' }).champ, 'measure');
@@ -295,7 +295,7 @@ const barres = (extra = {}) => ({ type: 'bar', dimension: 'Region', measure: 'Mo
       assert.deepStrictEqual(refus({ type: 'pie', dimension: 'Region', measure: 'Montant', aggFn: 'sum' }, { lignes }), { ok: false, raison: 'volume', detail: 'secteurs', nombre: 10, plafond: 9 });
       SEUILS_VOLUME.categories = 50000;
     } finally { Object.assign(SEUILS_VOLUME, avant); }
-    assert.deepStrictEqual(refus(barres({ refLine: 'average', valueLabels: true })).nonDessines, ['refLine', 'valueLabels'], 'les réglages d\'aspect pas encore dessinés sont dits');
+    assert.deepStrictEqual(refus(barres({ refLine: 'average', valueLabels: true })).nonDessines, ['refLine'], 'les réglages d\'aspect pas encore dessinés sont dits (les étiquettes de valeur le sont depuis la consigne GFS 045)');
     assert.deepStrictEqual(refus(barres()).nonDessines, []);
     console.log('OK refus — codes stables (dessin, invalide, v1, colonne, vide, volume), genres, jointures, dérivées, échantillon dit, réglages non dessinés dits');
   }
