@@ -17,8 +17,9 @@
      garde ses couleurs, ses polices et le traitement des graphiques ; seuls les cadres de tuile disparaissent.
    - La tuile de chiffres porte AUSSI la classe `.tile-kpi` (centrage en colonne) : sans `justify-content: flex-start` son titre monte ou
      descend selon la quantité de contenu, et deux chiffres voisins ne s'alignent plus.
-   - Les boutons d'une tuile passent PAR-DESSUS le titre (en lecture, au survol seulement) : en flux, ils réservent ~130 px même invisibles,
-     et le titre d'un chiffre dans un rail de 252 px était rogné. En Édition (boutons toujours visibles) et sur écran tactile, ils restent en flux.
+   - Les boutons d'une tuile passent PAR-DESSUS le titre (en lecture, au survol seulement : règle commune à toutes les dispositions, css/style.css) : en
+     flux, ils réservent ~80 px même invisibles, et le titre d'un chiffre dans un rail de 252 px était rogné. En Édition (boutons toujours visibles) et sur
+     écran tactile, ils restent en flux.
    - La valeur d'une tuile de chiffres ne prend jamais plus de 56 % de la largeur (`56cqw`) : le réglage d'origine (100cqw) laissait un chiffre de 56 px
      avaler toute la tuile et réduire la courbe à un point dans une colonne de 300 px (Rapport à 700 px de zone).
    - Les chiffres du chiffre phare sont PROPORTIONNELS (`font-variant-numeric: normal`) : `tabular-nums` donne à chaque chiffre la largeur d'un
@@ -85,16 +86,6 @@
   #tiles:is([data-layout="report"]) > .tile[data-layout-group="figure"] .tile-kpi-value { --kpi-max: 36px; font-variant-numeric: normal; font-size: min(var(--kpi-max), calc(56cqw / (var(--kpi-chars, 8) * 0.6))); }
   /* Chiffre phare : interligne serré — avec courbe, tendance, objectif et écart sous le nombre, ses 56 px à interligne normal (84 px de haut) débordaient de la tuile de 224 px. */
   #tiles:is([data-layout="report"]) > .tile.layout-first .tile-kpi-value { --kpi-max: 56px; line-height: 1.05; }
-
-  /* Boutons de la tuile par-dessus son titre (lecture, souris) ; le titre cède la place au survol. */
-  @media (hover: hover) {
-    body:not([data-mode="edit"]) #tiles:is([data-layout="report"]) > .tile .tile-header { position: relative; }
-    body:not([data-mode="edit"]) #tiles:is([data-layout="report"]) > .tile .tile-actions {
-      position: absolute; right: 0; top: 50%; transform: translateY(-50%);
-    }
-    body:not([data-mode="edit"]) #tiles:is([data-layout="report"]) > .tile:is(:hover, :focus-within) .tile-title { padding-right: 132px; }
-    body:not([data-mode="edit"]) #tiles:is([data-layout="report"]) > .tile .tile-header:has(.has-comments) .tile-title { padding-right: 30px; }
-  }
   #tiles[data-layout="report"] { column-gap: 56px; }
   /* Rapport : un filet au-dessus de chaque bloc, plus épais au-dessus des chiffres ; l'espace sépare le reste. */
   #tiles[data-layout="report"] > .tile { border-top: 1px solid var(--border-strong); }
@@ -155,16 +146,6 @@
   #tiles:is([data-layout="board"], [data-layout="spotlight"]) > .tile[data-layout-group="figure"] .tile-header { font-size: 12.5px; font-weight: 500; color: var(--text-muted); }
   #tiles:is([data-layout="board"], [data-layout="spotlight"]) > .tile[data-layout-group="figure"] .tile-kpi-value { --kpi-max: 36px; font-variant-numeric: normal; font-size: min(var(--kpi-max), calc(56cqw / (var(--kpi-chars, 8) * 0.6))); }
   #tiles:is([data-layout="board"], [data-layout="spotlight"]) > .tile.layout-first .tile-kpi-value { --kpi-max: 56px; line-height: 1.05; }
-
-  /* Boutons de la tuile par-dessus son titre (lecture, souris) ; le titre cède la place au survol. */
-  @media (hover: hover) {
-    body:not([data-mode="edit"]) #tiles:is([data-layout="board"], [data-layout="spotlight"]) > .tile .tile-header { position: relative; }
-    body:not([data-mode="edit"]) #tiles:is([data-layout="board"], [data-layout="spotlight"]) > .tile .tile-actions {
-      position: absolute; right: 0; top: 50%; transform: translateY(-50%);
-    }
-    body:not([data-mode="edit"]) #tiles:is([data-layout="board"], [data-layout="spotlight"]) > .tile:is(:hover, :focus-within) .tile-title { padding-right: 132px; }
-    body:not([data-mode="edit"]) #tiles:is([data-layout="board"], [data-layout="spotlight"]) > .tile .tile-header:has(.has-comments) .tile-title { padding-right: 30px; }
-  }
   #tiles[data-layout="spotlight"] { column-gap: 44px; }
 
   /* Vedette : le titre se pose sur un filet, un trait vertical sépare les chiffres d'une même ligne. */
@@ -238,7 +219,7 @@
   #tiles[data-layout="rail"] > .tile[data-layout-group="rail"] .tile-kpi-value { --kpi-max: 34px; font-variant-numeric: normal; }
   #tiles[data-layout="rail"] > .tile.layout-first .tile-kpi-value { --kpi-max: 46px; }
 
-  /* Les boutons restent en flux en Édition et sur écran tactile : sept boutons mangent les 224 px utiles de la colonne (« Unit… »). Le titre
+  /* Les boutons restent en flux en Édition et sur écran tactile : ils prennent la moitié des 224 px utiles de la colonne. Le titre
      prend alors sa ligne, les boutons passent dessous, et la tuile gagne UNE rangée (hauteur toujours fixe, jamais mesurée). */
   body[data-mode="edit"] #tiles[data-layout="rail"] > .tile[data-layout-group="rail"] { grid-row: span calc(var(--lr, 9) + 1); }
   body[data-mode="edit"] #tiles[data-layout="rail"] > .tile[data-layout-group="rail"] .tile-header { flex-wrap: wrap; row-gap: 0; }
@@ -249,13 +230,6 @@
     #tiles[data-layout="rail"] > .tile[data-layout-group="rail"] .tile-header { flex-wrap: wrap; row-gap: 0; }
     #tiles[data-layout="rail"] > .tile[data-layout-group="rail"] .tile-title { flex: 1 1 100%; }
     #tiles[data-layout="rail"] > .tile[data-layout-group="rail"] .tile-actions { margin-left: auto; }
-  }
-
-  @media (hover: hover) {
-    body:not([data-mode="edit"]) #tiles[data-layout="rail"] > .tile .tile-header { position: relative; }
-    body:not([data-mode="edit"]) #tiles[data-layout="rail"] > .tile .tile-actions { position: absolute; right: 0; top: 50%; transform: translateY(-50%); }
-    body:not([data-mode="edit"]) #tiles[data-layout="rail"] > .tile:is(:hover, :focus-within) .tile-title { padding-right: 132px; }
-    body:not([data-mode="edit"]) #tiles[data-layout="rail"] > .tile .tile-header:has(.has-comments) .tile-title { padding-right: 30px; }
   }
 }
 

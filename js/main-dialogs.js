@@ -113,14 +113,10 @@
     commentAuthorNote.hidden = !S.detectedUserEmail;
     commentTextInput.value = '';
     renderCommentsModal();
-    commentsModal.hidden = false;
-    commentTextInput.focus();
+    GristBI.appWindows.open(commentsModal, { focus: commentTextInput });
   }
 
-  function closeCommentsModal() {
-    commentsModal.hidden = true;
-    commentsModalTileId = null;
-  }
+  const closeCommentsModal = () => GristBI.appWindows.close(commentsModal);
 
   // Taguer une personne (consigne GFS 031, point 3) : un « @ » tapé en début de mot ouvre le choix d'une personne de GFS (`GfsLink.choosePerson`, du kit) et se
   // remplace par `@[Nom](adresse)`. Hors de GFS, ou avec un kit d'avant la 0.32.0 qui ne sait pas `choosePerson`, le « @ » reste du texte : rien ne s'ouvre, rien ne se perd.
@@ -216,13 +212,10 @@
   function openDetailModal(tile) {
     detailModalTileId = tile.id;
     renderDetailModal();
-    detailModal.hidden = false;
+    GristBI.appWindows.open(detailModal);
   }
 
-  function closeDetailModal() {
-    detailModal.hidden = true;
-    detailModalTileId = null;
-  }
+  const closeDetailModal = () => GristBI.appWindows.close(detailModal);
 
   // --- Import de la MISE EN PAGE d'un fichier Power BI (.pbix/.pbit) --------------------------
   // Partie pure (parsing ZIP, décodage Report/Layout, extraction des visuels, correspondance de
@@ -426,24 +419,26 @@
     }
   }
 
-  // Même convention d'ouverture/fermeture que Publipostage+ (js/settings.js de ce widget frère) :
-  // `hidden` natif, pas de fermeture au clic sur le fond — un clic accidentel sur l'overlay pendant
-  // la lecture des Crédits ne doit pas fermer le panneau.
-  if (settingsBtn && settingsModal && settingsCloseBtn) {
-    settingsBtn.addEventListener('click', () => { settingsModal.hidden = false; });
-    settingsCloseBtn.addEventListener('click', () => { settingsModal.hidden = true; });
-  }
+  // Les fenêtres de ce widget (js/app-windows.js) : la croix ferme toujours, Échap et un clic à côté seulement s'il n'y a rien à perdre (`keep`).
+  // Les Réglages s'enregistrent au clic et le Détail ne fait que montrer : rien à y perdre. La fenêtre des mots-clés se déclare elle-même (js/keywords-panel.js).
+  const { register } = GristBI.appWindows;
+  register(settingsModal, { closeButton: settingsCloseBtn });
+  settingsBtn.addEventListener('click', () => GristBI.appWindows.open(settingsModal, { opener: settingsBtn }));
+  register(detailModal, { closeButton: detailCloseBtn, onClose: () => { detailModalTileId = null; } });
+  register(commentsModal, {
+    closeButton: commentsCloseBtn,
+    keep: () => (commentTextInput.value.trim() ? { key: 'windows.keep.comment', field: commentTextInput } : null),
+    onClose: () => { commentsModalTileId = null; }
+  });
+  register(pbixImportModal, {
+    closeButton: pbixImportCloseBtn,
+    keep: () => {
+      if (csvImportCreateBtn.disabled) return { key: 'windows.keep.importing' };
+      if (csvImportParsed) return { key: 'windows.keep.import', field: csvImportTableNameInput };
+      return pbixImportSuggestions.length ? { key: 'windows.keep.import', field: pbixImportCreateBtn } : null;
+    }
+  });
 
-  // Panneau Commentaires : même convention hidden natif/pas de fermeture au clic sur le fond que
-  // #settings-modal ci-dessus (voir openCommentsModal/closeCommentsModal plus haut pour l'ouverture,
-  // déclenchée depuis le bouton de CHAQUE tuile, pas un bouton de bandeau unique).
-  if (commentsCloseBtn) commentsCloseBtn.addEventListener('click', closeCommentsModal);
-
-  if (detailCloseBtn) detailCloseBtn.addEventListener('click', closeDetailModal);
-
-  // Panneau Import Power BI : même convention hidden natif/pas de fermeture au clic sur le fond
-  // que les autres modales ci-dessus. Réinitialisé à chaque ouverture (pas de résultat d'un import
-  // précédent qui traîne si l'utilisateur change de fichier ou rouvre le panneau).
   // Mots-clés des publications (menu Données, consigne GFS 019) : tout le branchement vit dans js/keywords-panel.js,
   // qui ne reçoit d'ici que la table de travail courante et de quoi relire la table après une écriture (l'état de
   // l'extension `mots-cles-pdf` vient de GristBI.extensions, comme pour « Nuage de mots »).
@@ -456,8 +451,8 @@
 
   // Ouvre la fenêtre d'import (menu Données, bouton de l'état « aucune table », bouton de la fenêtre d'un modèle refusé : règle 17 du guide des apps de GFS,
   // consigne 039) : mise en page d'un fichier Power BI et, surtout, le CSV qui crée une table APRÈS la confirmation de la personne (CLAUDE.md §8).
+  // Réinitialisée à chaque ouverture : pas de résultat d'un import précédent qui traîne.
   function openFileImport() {
-    if (!pbixImportModal) return;
     pbixImportSuggestions = [];
     pbixImportResultsEl.innerHTML = '';
     pbixImportStatusEl.textContent = '';
@@ -469,12 +464,9 @@
     csvImportPreviewEl.hidden = true;
     csvImportConfirmEl.hidden = true;
     csvImportFileInput.value = '';
-    pbixImportModal.hidden = false;
+    GristBI.appWindows.open(pbixImportModal);
   }
-  if (openPbixImportBtn && pbixImportModal && pbixImportCloseBtn) {
-    openPbixImportBtn.addEventListener('click', openFileImport);
-    pbixImportCloseBtn.addEventListener('click', () => { pbixImportModal.hidden = true; });
-  }
+  if (openPbixImportBtn) openPbixImportBtn.addEventListener('click', openFileImport);
   if (importFileConnectBtn) importFileConnectBtn.addEventListener('click', openFileImport);
 
   if (pbixImportFileInput) {
@@ -508,14 +500,14 @@
       // (voir openCommentsModal) : ça resterait un nom figé par la détection automatique d'une
       // session passée, jamais relu tant que detectedUserEmail reste disponible de toute façon.
       if (!S.detectedUserEmail) saveCommentAuthor(author);
+      const tileId = commentsModalTileId; // la fenêtre peut se fermer (sa croix) pendant que Grist écrit : le commentaire reste celui de CETTE tuile
       try {
         // Consigne GFS 031, point 2 : le commentaire dit de quel rapport il est (ReportId). Un rapport qui n'a encore aucune ligne dans BI_Dashboard_Config part sans
         // ReportId, et la personne le sait : GFS ne pourra pas l'annoncer tant que le rapport n'est pas enregistré.
         const reportId = await commentReportId();
-        const comment = await GristBI.api.addComment(S.currentTableId, commentsModalTileId, author, text, reportId);
+        const comment = await GristBI.api.addComment(S.currentTableId, tileId, author, text, reportId);
         store.addCommentLocal(comment);
-        commentTextInput.value = '';
-        commentTextInput.focus();
+        if (commentsModalTileId === tileId) { commentTextInput.value = ''; commentTextInput.focus(); }
         if (!reportId && GristBI.api.commentsCarryReportId()) showNotice(t('comments.noReport'));
       } catch (e) {
         console.error('[GristBI] échec de l\'ajout du commentaire', e);
