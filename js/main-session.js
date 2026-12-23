@@ -10,7 +10,7 @@
   const { t } = GristBI.i18n;
   const {
     autoMode, availableColumns, blendJoinColumns, blendPrimaryColumnInput, blendSecondaryColumnInput,
-    blendSecondaryTableInput, joinsBarEl, joinsListEl, joinsNoteEl, tileLinkNoteEl, closeTilePanel, currentReportAuthorLabel, fillCombobox, genTileId, refreshColumnSelects,
+    blendSecondaryTableInput, blendValueEl, joinsBarEl, joinsListEl, joinsNoteEl, joinsValueEl, tileLinkNoteEl, closeTilePanel, currentReportAuthorLabel, fillCombobox, genTileId, refreshColumnSelects,
     render, renderConnectionStatus, resetColumnTable, retryConnectBtn, saveErrorWarning, setConnectionState, sharedReadOnlyWarning, showError, showNotice,
     store, tableSelectInput, withDateHierarchies, ensureTileTables, forgetTileTables
   } = parts;
@@ -581,6 +581,7 @@
     joinsShownKey = key;
     joinsNoteEl.textContent = '';
     joinsBarEl.hidden = joins.length === 0;
+    joinsValueEl.textContent = joins.map((j) => j.alias).join(', ');
     GristBI.safeHtml.setHtml(joinsListEl, joins.map((j) => `<li class="views-item joins-item">
         <span class="views-item-name joins-item-name">${escapeHtml(j.alias)}<small class="joins-item-via"> ${escapeHtml(j.kind === 'children' ? t('joins.viaChildren', { column: j.secondaryColumn }) : j.kind === 'list' ? t('joins.viaList', { column: j.primaryColumn }) : t('joins.via', { column: j.primaryColumn }))}</small></span>
         <button type="button" class="views-item-delete" data-alias="${escapeHtml(j.alias)}"
@@ -654,6 +655,7 @@
   // `.value`, PAS via `setOptions`, voir js/combobox.js) : la valeur choisie faisant partie des
   // options qui viennent d'être posées, `isValid()` la reconnaîtra dès la première interaction.
   function refreshBlendPicker() {
+    showBlendValue();
     blendSecondaryTableInput.value = (currentBlend && currentBlend.secondaryTableId) || '';
     fillCombobox(blendPrimaryColumnInput, blendJoinColumns(currentPrimaryRows), { blankLabel: t('blend.none') });
     blendPrimaryColumnInput.value = (currentBlend && currentBlend.primaryColumn) || '';
@@ -661,6 +663,9 @@
       blendSecondaryColumnInput.value = (currentBlend && currentBlend.secondaryColumn) || '';
     });
   }
+
+  // La ligne « Joindre une autre table », repliée, dit la table jointe (rien tant que la jointure n'est pas complète).
+  function showBlendValue() { blendValueEl.textContent = (currentBlend && currentBlend.secondaryTableId) || ''; }
 
   // Relit les 3 comboboxes de blending et applique/persiste le résultat — appelé par les 3
   // écouteurs 'change' ci-dessous. Un blend INCOMPLET (au moins un des 3 champs encore vide) équivaut
@@ -674,6 +679,7 @@
     currentBlend = (secondaryTableId && primaryColumn && secondaryColumn)
       ? { secondaryTableId, primaryColumn, secondaryColumn }
       : null;
+    showBlendValue();
     store.setBlend(currentBlend);
     joinTableCache.clear();
     applyBlend(currentBlend);

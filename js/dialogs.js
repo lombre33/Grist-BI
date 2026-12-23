@@ -9,7 +9,7 @@
  * 18/11/2026, voir HYPOTHESES.md). Le kit est déjà un sous-module de ce dépôt (consigne GFS 004) ;
  * ce fichier n'en importe que `Dialogs` (et sa feuille `kit/css/windows.css`, liée dans index.html).
  *
- *   GristBI.dialogs.prompt({ title, label?, value?, confirmLabel? }) -> Promise<string | null>
+ *   GristBI.dialogs.prompt({ title, label?, value?, confirmLabel?, emptyMessage? }) -> Promise<string | null>
  *     (`null` : annulé ; `''` : champ laissé vide)
  *   GristBI.dialogs.confirm({ title, message?, confirmLabel?, danger?, confirmReason? }) -> Promise<boolean>  (`confirmReason` : le bouton de validation reste GRISÉ, un clic dit pourquoi)
  *   GristBI.dialogs.notice({ title?, message }) -> Promise<void>
@@ -47,13 +47,29 @@
 
   const t = (key) => (GristBI.i18n ? GristBI.i18n.t(key) : key);
 
-  async function prompt(opts) {
+  async function askOnce(opts, message) {
     const Dialogs = await loadKit();
-    if (!Dialogs) return global.prompt(opts.label || opts.title, opts.value == null ? '' : opts.value);
+    if (!Dialogs) {
+      const question = opts.label || opts.title;
+      return global.prompt(message ? `${message}\n\n${question}` : question, opts.value == null ? '' : opts.value);
+    }
     return Dialogs.prompt({
-      title: opts.title, label: opts.label, value: opts.value, placeholder: opts.placeholder,
+      title: opts.title, label: opts.label, message, value: opts.value, placeholder: opts.placeholder,
       confirmLabel: opts.confirmLabel || t('dialog.confirm'), cancelLabel: t('dialog.cancel')
     });
+  }
+
+  // `emptyMessage` (un nom obligatoire : onglet, vue) : un champ validé vide rouvre la question avec cette phrase, au lieu de se fermer sans
+  // rien faire ni rien dire (audit de l'interface du 23/12/2026, changement 16). Rend alors un texte sans espaces au bord, ou `null` (annulé).
+  async function prompt(opts) {
+    let message;
+    for (;;) {
+      const answer = await askOnce(opts, message);
+      if (answer == null || !opts.emptyMessage) return answer;
+      const text = answer.trim();
+      if (text) return text;
+      message = opts.emptyMessage;
+    }
   }
 
   async function confirm(opts) {

@@ -31,6 +31,9 @@
   const openingNoteEl = document.getElementById('opening-note');
   const openingSetBtn = document.getElementById('opening-set');
   const openingClearBtn = document.getElementById('opening-clear');
+  // Réglages : ce qui est choisi, à droite du nom de chaque réglage replié (voir setFoldValue).
+  const foldValueEls = {};
+  ['appearance', 'style', 'layout', 'opening'].forEach((key) => { foldValueEls[key] = document.getElementById(`settings-${key}-value`); });
   let openingBusy = false;
   let openingNote = null; // { key, vars } : le dernier message, retraduit à chaque `render()` (le changement de langue ne le fige donc pas)
 
@@ -267,6 +270,14 @@
       if (paletteLockEl.textContent !== text) paletteLockEl.textContent = text;
       paletteLockEl.hidden = text === '';
     }
+    // Couleurs verrouillées (dans GFS, ou sous un style de tableau de bord) : ce ne sont pas celles de la personne, la ligne ne dit que le thème.
+    const themeName = t(`appearance.theme.${theme}`);
+    setFoldValue('appearance', locked ? themeName : `${themeName}, ${t(`appearance.palette.${palette}`)}`);
+  }
+
+  // Un réglage replié dit ce qui est choisi (audit de l'interface, changement 13). Le nœud n'est réécrit que si le texte change : `render()` passe ici à chaque geste.
+  function setFoldValue(key, text) {
+    setText(foldValueEls[key], text);
   }
 
   // Le choix s'applique tout de suite ; si le stockage le refuse (navigation privée, GFS pas encore prêt), la phrase le dit : il ne survivra pas au rechargement.
@@ -334,6 +345,7 @@
       if (input && input.checked !== !!opts[key]) input.checked = !!opts[key];
     });
     const current = GristBI.styles.normalizeStyleId(dashStyle);
+    setFoldValue('style', t(GristBI.styles.STYLES[current].nameKey));
     styleOptionsEl.querySelectorAll('.style-option').forEach((label) => {
       const selected = label.dataset.styleId === current;
       label.classList.toggle('is-selected', selected);
@@ -412,6 +424,7 @@
       if (layoutHintEl.textContent !== hint) layoutHintEl.textContent = hint;
     }
     const current = GristBI.layouts.normalizeLayoutId(state.pageLayout);
+    setFoldValue('layout', t(GristBI.layouts.LAYOUTS[current].nameKey));
     layoutOptionsEl.querySelectorAll('.layout-option').forEach((label) => {
       const selected = label.dataset.layoutId === current;
       label.classList.toggle('is-selected', selected);
@@ -440,12 +453,17 @@
     const ready = Boolean(S.dashboardReady && S.currentTableId && page);
     const isCurrent = Boolean(def && page && def.table === S.currentTableId && def.page === page.id);
     let status;
-    if (!def) status = t('opening.status.none');
-    else {
+    let value;
+    if (!def) {
+      status = t('opening.status.none');
+      value = t('opening.value.none');
+    } else {
       const stale = def.table === S.currentTableId && S.dashboardReady && !state.pages.some((p) => p.id === def.page);
       status = t(stale ? 'opening.status.stale' : 'opening.status.set', { page: def.pageName || def.page, table: def.table });
+      value = stale ? t('opening.value.stale') : (def.pageName || def.page);
     }
     setText(openingStatusEl, status);
+    setFoldValue('opening', value);
     setText(openingSetBtn, t('opening.set', { page: page ? page.name : '' }));
     const setWhy = openingBusy ? t('grey.busy') : (!ready ? t('grey.noTable') : (isCurrent ? t('opening.set.current') : ''));
     GristBI.greyed.set(openingSetBtn, setWhy);
@@ -484,7 +502,9 @@
   function openSettingsAtOpening() {
     if (!settingsModal) return;
     GristBI.appWindows.open(settingsModal);
-    if (openingSectionEl && !openingSectionEl.hidden && typeof openingSectionEl.scrollIntoView === 'function') openingSectionEl.scrollIntoView({ block: 'nearest' });
+    if (!openingSectionEl || openingSectionEl.hidden) return;
+    openingSectionEl.open = true; // la personne vient de Grist pour CE réglage : il est déjà déplié
+    if (typeof openingSectionEl.scrollIntoView === 'function') openingSectionEl.scrollIntoView({ block: 'nearest' });
   }
 
   // La page d'ouverture change (écriture d'une autre personne, ou la nôtre qu'écho de Grist) : l'onglet marqué et les Réglages suivent.

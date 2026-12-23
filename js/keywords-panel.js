@@ -188,7 +188,7 @@
     el.progress.hidden = true;
     el.error.hidden = true;
     GristBI.appWindows.open(el.modal);
-    GristBI.i18n.applyTranslations && GristBI.i18n.applyTranslations();
+    GristBI.i18n.applyTranslations(el.modal);
     const ok = await loadState().catch((e) => { console.warn('[GristBI] mots-clés : table illisible', e); return false; });
     el.noTable.hidden = ok;
     el.body.hidden = !ok;

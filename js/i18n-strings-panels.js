@@ -30,6 +30,12 @@
     'tile.edit.aria': { fr: 'Modifier', en: 'Edit' },
     'tile.edit.title': { fr: 'Modifier la tuile', en: 'Edit tile' },
     'tile.remove.aria': { fr: 'Supprimer', en: 'Delete' },
+    'tile.remove.dialogTitle': { fr: 'Supprimer la tuile', en: 'Delete tile' },
+    'tile.remove.confirm': {
+      fr: 'Supprimer la tuile « {title} » ? Ses réglages seront perdus. Vos données ne changent pas.',
+      en: 'Delete the “{title}” tile? Its settings will be lost. Your data does not change.'
+    },
+    'tile.remove.confirmLabel': { fr: 'Supprimer', en: 'Delete' },
     'tile.comments.aria': { fr: 'Commentaires', en: 'Comments' },
     'tile.comments.title': { fr: 'Commentaires de la tuile', en: 'Tile comments' },
     'tile.detail.aria': { fr: 'Détail', en: 'Detail' },
@@ -136,6 +142,8 @@
       fr: 'Identifié automatiquement via votre session Grist quand c’est possible, sinon à saisir à la main.',
       en: 'Automatically identified from your Grist session when possible, otherwise type it in by hand.'
     },
+    'comments.author.required': { fr: 'Écrivez votre nom : il est affiché avec le commentaire.', en: 'Enter your name: it is shown with the comment.' },
+    'comments.text.required': { fr: 'Le commentaire est vide : écrivez-le avant de l’ajouter.', en: 'The comment is empty: write it before adding it.' },
     'comments.text.placeholder': { fr: 'Écrire un commentaire…', en: 'Write a comment…' },
     'comments.submit': { fr: 'Ajouter', en: 'Add' },
     'comments.count': { fr: '{n} {n|commentaire|commentaires}', en: '{n} {n|comment|comments}' },
@@ -338,6 +346,12 @@
     },
     // --- Connexion / statut (js/main.js:bootstrap) ---
     'status.connecting': { fr: 'Connexion…', en: 'Connecting…' },
+    // Dite après quelques secondes d'attente (js/main-render.js) : la garde contre la course avec Grist (js/grist-api.js:tableExistsConfirmed)
+    // cherche une dizaine de secondes un tableau de bord dans un document qui n'en a pas encore.
+    'status.connecting.slow': {
+      fr: 'Connexion… Grist BI cherche un tableau de bord déjà enregistré dans ce document. Tant qu’il n’y en a pas, cela peut prendre une quinzaine de secondes.',
+      en: 'Connecting… Grist BI is looking for a dashboard already saved in this document. Until there is one, this can take about fifteen seconds.'
+    },
     'status.noTables': {
       fr: 'Aucune table dans ce document — importez un fichier avec le bouton ci-dessous, ou créez une table dans Grist puis choisissez-la via le sélecteur en haut à gauche.',
       en: 'No table in this document — import a file with the button below, or create a table in Grist and pick it from the selector at the top left.'

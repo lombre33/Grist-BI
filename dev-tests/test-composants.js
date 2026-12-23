@@ -227,7 +227,7 @@ function verifyWiring(src) {
   assert.ok(/emptyStateTitleEl\.textContent = connected \? '' : connectionShortMessage\(\);/.test(js['main-render.js']) && /sentence === emptyStateTitleEl\.textContent/.test(js['main-render.js']), 'le titre de l\'écran de connexion est la forme courte, la phrase la forme complète (jamais redite)');
   assert.ok(!/(^|\n)\.empty-state\s*\{/.test(css) && !/(^|\n)\.welcome-no-rows\s*\{/.test(css) && !/#retry-connect, #import-file-connect \{/.test(css), 'plus de cadre en pointillé, de remplissage ni de centrage propres aux écrans vides');
   assert.ok(css.includes('.empty-state.is-connected .empty-state-connection { display: none; }') && css.includes('.welcome-empty-table:has(> #welcome-no-rows[hidden]) { display: none; }'), 'chaque écran vide se cache avec sa raison d\'être (`.gf-empty` est une colonne, `hidden` n\'y suffit pas)');
-  assert.ok((html.match(/class="[^"]*\bgf-section-title\b/g) || []).length >= 15, 'les titres de section sont des .gf-section-title');
+  assert.ok((html.match(/class="[^"]*\bgf-section-title\b/g) || []).length >= 12, 'les titres de section sont des .gf-section-title (les six titres de réglages sont devenus des lignes repliées au lot 4, restent les trois titres de groupe)');
   ['tile-edit edit-only', 'tile-zoom', 'tile-comments', 'tile-detail read-only', 'tile-more edit-only'].forEach((name) => {
     assert.ok(js['main-render.js'].includes(`<button class="gf-btn gf-btn-quiet ${name}"`), `le bouton « ${name} » de l'en-tête d'une tuile est un bouton du kit`);
   });

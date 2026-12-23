@@ -180,7 +180,8 @@ body[data-mode="edit"] .read-only { display: none !important; }
 .pill-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
 .row-count { color: var(--text-secondary); font-weight: 400; font-size: 12px; white-space: nowrap; }
 .row-count:empty { display: none; }
-.render-time { color: var(--text-muted); font-size: 11px; font-variant-numeric: tabular-nums; }
+.render-time { margin: 0; text-align: right; color: var(--text-muted); font-size: 11px; font-variant-numeric: tabular-nums; }
+.render-time:empty { display: none; }
 .icon-chev { width: 12px; height: 12px; color: var(--text-muted); }
 
 /* Boutons de la barre (Filtre, Vues, Exporter, Modifier/Terminer, « + » des pages). */
@@ -270,7 +271,7 @@ body[data-mode="edit"] .bar-btn-mode .icon-mode-done { display: inline-block; }
 .popover-views { width: 300px; }
 .popover-menu { width: 280px; padding: 4px; gap: 0; }
 .pop-field { display: flex; flex-direction: column; gap: 5px; }
-.pop-field label, .pop-field .pop-label, .pop-group > .pop-field label {
+.pop-field label, .pop-field .pop-label {
   font-family: var(--font-label, inherit);
   font-size: 11px;
   font-weight: 600;
@@ -278,9 +279,16 @@ body[data-mode="edit"] .bar-btn-mode .icon-mode-done { display: inline-block; }
   text-transform: uppercase;
   letter-spacing: var(--ls-label, 0.03em);
 }
-.pop-group { display: flex; flex-direction: column; gap: 10px; padding-top: 10px; border-top: var(--bw, 1px) solid var(--border); }
-.pop-footer { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding-top: 10px; border-top: var(--bw, 1px) solid var(--border); }
+/* Menu Données : la table de travail, puis des lignes de même hauteur (`.fold` : le détail se déplie dessous), sans défilement. */
+.popover-data { gap: 0; }
+.popover-data > .pop-field { padding-bottom: 12px; }
+.popover-data > .fold, .pop-lines { border-top: var(--bw, 1px) solid var(--border); }
+.popover-data .fold-body { display: flex; flex-direction: column; gap: 10px; padding-bottom: 12px; }
+.popover-data .fold-head { min-height: 33px; padding-top: 5px; padding-bottom: 5px; } /* la hauteur des lignes des autres menus (31 à 33 px) */
+.pop-lines { padding-top: 4px; }
+.pop-lines .menu-item { margin: 0 -4px; padding: 8px 4px; width: calc(100% + 8px); }
 .pop-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.popover .pop-actions:not(.pop-actions-stack) { justify-content: flex-end; } /* « Annuler » puis l'action, à droite : comme les fenêtres du kit */
 .pop-actions-stack { flex-direction: column; flex-wrap: nowrap; }
 .pop-actions-stack .gf-btn { width: 100%; }
 .pop-actions-stack [hidden] { display: none; }
@@ -289,7 +297,7 @@ body[data-mode="edit"] .bar-btn-mode .icon-mode-done { display: inline-block; }
    supprimer. La vue suivie porte un coche et une pastille « vue active » / « modifiée ». */
 .views-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
 .views-list:empty { display: none; }
-.views-item { display: flex; align-items: stretch; gap: 2px; border-radius: var(--radius-sm); }
+.views-item { display: flex; align-items: stretch; gap: 2px; min-height: 31px; border-radius: var(--radius-sm); }
 .views-item-active { background: var(--accent-soft); }
 .views-item-apply {
   flex: 1 1 auto;
@@ -580,11 +588,25 @@ body[data-mode="edit"] .bar-btn-mode .icon-mode-done { display: inline-block; }
 .settings-credits-list dd { margin: 0; color: var(--text); line-height: 1.5; }
 .settings-credits-list a { display: inline-block; margin: -5px 0; padding: 5px 0; color: var(--accent-ink); }
 
-/* Sections du panneau Réglages (Langue, Crédits) : une langue choisie une fois est mémorisée
-   (localStorage), pas besoin d'une place permanente dans le bandeau — voir #settings-lang-fr/en,
-   même placement de référence que Publipostage+ (js/settings.js). */
-.settings-section + .settings-section { margin-top: 16px; padding-top: 16px; border-top: 1px solid var(--border); }
-.settings-section h4 { margin: 0 0 8px; } /* la forme du titre est celle du kit (.gf-section-title) */
+/* Les Réglages en deux groupes (audit de l'interface du 23/12/2026, changement 13) : une ligne par réglage (son nom à gauche, ce qui est choisi à droite), le détail se déplie dessous.
+   La ligne entière se clique (<summary>, clavier compris) ; 38 px de haut pour que les cinq réglages tiennent dans un cadre de 400 px. La langue, deux boutons, se choisit sur sa ligne. */
+.settings-group-title { display: flex; align-items: baseline; flex-wrap: wrap; gap: 0 6px; margin: 14px 0 0; padding-bottom: 6px; font-family: var(--font-head, var(--font-ui)); } /* taille, graisse et couleur : celles de .gf-section-title du kit */
+.settings-modal-header + .settings-group-title { margin-top: 4px; }
+.settings-group-title small { font-size: 12px; font-weight: 400; color: var(--text-muted); }
+.settings-section { border-top: 1px solid var(--border); }
+.fold-head, .settings-row { display: flex; align-items: center; gap: 12px; min-height: 38px; margin: 0 -4px; padding: 0 6px 0 4px; }
+.settings-row { justify-content: space-between; }
+.fold-head { border-radius: var(--radius-sm); cursor: pointer; list-style: none; }
+.fold-head::-webkit-details-marker { display: none; }
+.fold-head:hover { background: var(--surface-sunken); }
+.fold-head:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.fold-title { flex-shrink: 0; font-size: 13px; font-weight: 600; color: var(--text); }
+.fold-value { flex: 1; min-width: 0; overflow: hidden; text-align: right; text-overflow: ellipsis; white-space: nowrap; font-size: 12.5px; color: var(--text-secondary); }
+/* Le chevron pointe à droite, puis en bas quand le détail est ouvert. */
+.fold-head::after { content: ''; flex-shrink: 0; width: 6px; height: 6px; margin-right: 2px; border: solid var(--text-muted); border-width: 1.5px 1.5px 0 0; transform: rotate(45deg); transition: transform 0.12s var(--ease); }
+.fold[open] > .fold-head::after { transform: rotate(135deg); }
+.fold-body { padding: 4px 0 16px; }
+.settings-credits { margin-top: 18px; }
 /* Ouverture de cette vue (Réglages) : l'état, deux boutons côte à côte, un message sous eux. `[hidden]` doit gagner sur `display:flex` (CLAUDE.md §7 piège n°10). */
 .settings-section[hidden], .opening-actions .gf-btn[hidden] { display: none; }
 .opening-status { margin: 0 0 10px; font-size: 13px; color: var(--text); }
