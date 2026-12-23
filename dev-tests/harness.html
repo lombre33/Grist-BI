@@ -96,15 +96,14 @@
         <svg class="icon icon-bookmark" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M4 2.5h8v11L8 10.5l-4 3v-11Z"/></svg>
         <span class="view-chip-text"><span data-i18n="views.chip.label">Vue</span> <strong id="view-chip-name" class="view-chip-name"></strong></span>
         <span id="view-chip-modified" class="view-chip-state" data-i18n="views.modified" hidden>modifiée</span>
-        <button id="view-chip-update" type="button" class="link-btn" data-i18n="views.chip.update" hidden>Mettre à jour</button>
         <button id="view-chip-leave" type="button" class="filter-chip-remove" data-i18n-aria="views.leave" data-i18n-title="views.leave" aria-label="Quitter la vue" title="Quitter la vue">
           <svg class="icon icon-close" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M4 4l8 8M12 4l-8 8"/></svg>
         </button>
       </span>
       <span id="filter-badges" class="filter-badges"></span>
       <span id="advanced-filter-badges" class="filter-badges"></span>
-      <button id="clear-filter" type="button" class="btn-secondary btn-chip" hidden>
-        <svg class="icon icon-close" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M4 4l8 8M12 4l-8 8"/></svg><span data-i18n="topbar.clearFilters">Effacer les filtres</span>
+      <button id="clear-filter" type="button" class="btn-secondary btn-chip" data-i18n-aria="topbar.clearFilters" data-i18n-title="topbar.clearFilters" aria-label="Effacer les filtres" title="Effacer les filtres" hidden>
+        <svg class="icon icon-close" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M4 4l8 8M12 4l-8 8"/></svg><span data-i18n="topbar.clearFilters.short">Effacer</span>
       </button>
     </div>
   </div>
@@ -526,7 +525,6 @@
     <p id="welcome-no-rows" class="welcome-no-rows" role="status" hidden></p>
     <div id="welcome-suggestions-body">
       <h2 class="welcome-title" data-i18n="welcome.title">Pour commencer</h2>
-      <p class="welcome-sub" data-i18n="welcome.subtitle">Des visualisations adaptées à vos données : un clic suffit, vous pourrez les modifier ensuite.</p>
       <ul id="welcome-cards" class="welcome-cards"></ul>
     </div>
     <div class="welcome-actions">
@@ -535,17 +533,26 @@
       <button id="welcome-import" type="button" class="btn-secondary" data-i18n="welcome.importPbix">Importer un fichier Power BI…</button>
     </div>
   </div>
-  <p id="empty-state" class="empty-state">
-    <span id="empty-state-hint" class="edit-only" data-i18n-html="emptyState.hint">Aucune tuile pour l'instant. Utilisez « Ajouter une visualisation » pour en créer une. Cliquer sur une barre/part filtre les
-    autres tuiles (cumulable entre colonnes différentes ; recliquer retire le filtre). Une tuile
-    avec un « Drill-down » se détaille au clic ; une carte KPI avec une « Tendance vs » affiche
-    l'évolution par rapport à la période précédente.</span>
+  <div id="empty-state" class="empty-state">
     <span id="empty-state-status" role="status" hidden></span>
     <button id="retry-connect" type="button" class="btn-secondary" data-i18n="status.retry" hidden>Réessayer</button>
     <button id="import-file-connect" type="button" class="btn-secondary" data-i18n="status.importFile" hidden>Importer un fichier…</button>
-    <span id="empty-state-readhint" class="read-only" data-i18n="emptyState.readHint">Ce tableau de bord est vide. Cliquez sur « Modifier » pour ajouter une visualisation.</span>
-  </p>
+    <div id="empty-state-readhint" class="empty-state-read read-only">
+      <svg class="icon empty-state-icon" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M3.5 13V8M8 13V3.5M12.5 13V6"/><path d="M2 14h12"/></svg>
+      <h2 class="empty-state-title" data-i18n="emptyState.read.title">Cet onglet est vide</h2>
+      <p class="empty-state-text" data-i18n="emptyState.read.text">Ajoutez une première visualisation pour le remplir.</p>
+      <button id="empty-state-add" type="button" class="btn-primary" data-i18n="tilePanel.welcomeAdd">Ajouter une visualisation</button>
+    </div>
+  </div>
   <button id="welcome-add" type="button" class="btn-primary edit-only" data-i18n="tilePanel.welcomeAdd" hidden>Ajouter une visualisation</button>
+  <details id="welcome-help" class="welcome-help edit-only" hidden>
+    <summary data-i18n="welcome.help">Comment ça marche ?</summary>
+    <p data-i18n="welcome.subtitle">Des visualisations adaptées à vos données : un clic suffit, vous pourrez les modifier ensuite.</p>
+    <p id="empty-state-hint" data-i18n-html="emptyState.hint">Aucune tuile pour l'instant. Utilisez « Ajouter une visualisation » pour en créer une. Cliquer sur une barre/part filtre les
+    autres tuiles (cumulable entre colonnes différentes ; recliquer retire le filtre). Une tuile
+    avec un « Drill-down » se détaille au clic ; une carte KPI avec une « Tendance vs » affiche
+    l'évolution par rapport à la période précédente.</p>
+  </details>
   </section>
   </main>
 
@@ -558,6 +565,12 @@
     </header>
 
     <section id="tile-panel-choose" class="tile-panel-step" data-step="choose">
+      
+      <div class="type-head">
+        <p class="tile-panel-lead" data-i18n="tilePanel.choose.lead">Quelle question voulez-vous poser à vos données ?</p>
+        <p id="tile-type-legend" class="type-legend" hidden><span class="type-legend-dot" aria-hidden="true"></span><span data-i18n="tilePanel.recommended.legend">Recommandé pour vos données</span></p>
+      </div>
+      <div id="tile-type-grid" class="type-grid"></div>
       
       <section id="tile-join" class="tile-complete tile-join" aria-labelledby="tile-join-title" hidden>
         <h3 id="tile-join-title" class="tile-complete-title" data-i18n="tilePanel.join.title">Analyser par nom plutôt que par numéro</h3>
@@ -610,8 +623,6 @@
           <p id="tile-column-live" class="sr-only" role="status" aria-live="polite"></p>
         </div>
       </details>
-      <p class="tile-panel-lead" data-i18n="tilePanel.choose.lead">Quelle question voulez-vous poser à vos données ?</p>
-      <div id="tile-type-grid" class="type-grid"></div>
     </section>
 
     <section id="tile-panel-configure" class="tile-panel-step" data-step="configure" tabindex="-1" hidden>

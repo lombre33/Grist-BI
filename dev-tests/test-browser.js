@@ -208,9 +208,12 @@ function startServer() {
       const pathname = decodeURIComponent(req.url.split('?')[0]);
       const headers = { 'access-control-allow-origin': '*', 'cache-control': 'no-store' };
       if (pathname === '/__frame.html') { // `?marque=0` : le cadre reçoit `marque=0` dans SA adresse (c'est là que l'app le lit, jamais dans celle de la page parente)
-        const white = new URL(req.url, 'http://x').searchParams.get('marque') === '0';
+        const asked = new URL(req.url, 'http://x').searchParams;
+        const white = asked.get('marque') === '0';
+        // `?w=700&h=400` : la taille du cadre (audit de l'interface : la place d'un widget dans une page de Grist) ; des chiffres seulement, 1280 × 900 sinon.
+        const side = (name, fallback) => (/^\d{2,4}$/.test(asked.get(name) || '') ? asked.get(name) : fallback);
         res.writeHead(200, Object.assign({ 'content-type': TYPES['.html'] }, headers));
-        res.end('<!doctype html><meta charset="utf-8"><body style="margin:0"><iframe id="app" sandbox="allow-scripts allow-downloads" src="/index.html' + (white ? '?marque=0' : '') + '" style="width:1280px;height:900px;border:0"></iframe>');
+        res.end('<!doctype html><meta charset="utf-8"><body style="margin:0"><iframe id="app" sandbox="allow-scripts allow-downloads" src="/index.html' + (white ? '?marque=0' : '') + '" style="width:' + side('w', '1280') + 'px;height:' + side('h', '900') + 'px;border:0"></iframe>');
         return;
       }
       if (pathname === '/__host.html') { // un faux GFS : une page parente qui écoute les messages de son cadre ; `?gfs=0` dans l'adresse du cadre = « GFS héberge l'app » (kit/js/host.js)
@@ -4092,7 +4095,9 @@ function auditContrastInPage() {
     const cs = getComputedStyle(el);
     const r = el.getBoundingClientRect();
     if (cs.visibility === 'hidden' || parseFloat(cs.opacity) === 0 || r.width < 1 || r.height < 1) continue;
-    let hidden = false; for (let e = el; e; e = e.parentElement) { if (e.hidden || getComputedStyle(e).display === 'none') { hidden = true; break; } }
+    // Un texte réservé aux lecteurs d'écran (`.sr-only`, le conseil d'une carte de type : rogné à rien par `clip`) n'est pas peint : il n'a
+    // pas de contraste à tenir, et le mesurer contre le fond de son parent (le point « Recommandé ») donnerait un défaut qui n'existe pas.
+    let hidden = false; for (let e = el; e; e = e.parentElement) { const s = getComputedStyle(e); if (e.hidden || s.display === 'none' || (s.position === 'absolute' && s.clip === 'rect(0px, 0px, 0px, 0px)')) { hidden = true; break; } }
     if (hidden) continue;
     const fg = parse(cs.color); if (!fg) continue;
     const bg = bgOf(el);
@@ -5862,6 +5867,303 @@ async function appearanceHostedScenario(browser, origin) {
   return { problems, verified };
 }
 
+/**
+ * Audit de l'interface, lot 1 « Place au contenu » (23/12/2026), à 700 × 400 — la place d'un widget dans une page de Grist — avec de VRAIS gestes :
+ *  1. la barre du haut tient sur UNE ligne tant que les onglets restent entiers à côté des boutons ; sinon les onglets passent sur leur propre
+ *     rangée (jamais rognés sans rangée) ; au-dessus de 760 px rien ne s'empile ;
+ *  2. la vue suivie, les filtres et « Effacer » tiennent sur une ligne ; « Mettre à jour » n'est plus sur la pastille mais reste dans le menu Vues ;
+ *  3. un onglet vide : en Lecture une phrase et un bouton (qui passe en Édition et ouvre le panneau), en Édition trois suggestions entières ;
+ *  4. le panneau « Ajouter une visualisation » montre d'abord les types (quatre par rangée, tous dans la fenêtre), puis les suggestions ; un type
+ *     recommandé porte un point et la raison en infobulle, la légende dit ce que veut dire le point.
+ * Le document : une table `Ventes` et un rapport enregistré de trois onglets (le premier a deux tuiles, les deux autres sont vides).
+ */
+function auditFixture() {
+  const meta = { id: [1, 2], tableId: ['Ventes', 'BI_Dashboard_Config'] };
+  const columns = { id: [], parentId: [], colId: [], type: [], widgetOptions: [] };
+  const add = (parent, cols) => cols.forEach(([colId, type]) => { columns.id.push(columns.id.length + 1); columns.parentId.push(parent); columns.colId.push(colId); columns.type.push(type); columns.widgetOptions.push(''); });
+  add(1, [['Region', 'Text'], ['Produit', 'Text'], ['Mois', 'Text'], ['Quantite', 'Int'], ['Montant', 'Numeric']]);
+  add(2, ['TableId', 'ConfigJSON', 'Name', 'ReportType', 'ModifiedAt', 'ModifiedBy'].map((colId) => [colId, 'Text']));
+  const report = {
+    pages: [
+      { id: 'p_ventes', name: 'Ventes', tiles: [
+        { id: 't1', type: 'bar', title: 'Montant par région', dimension: 'Region', measure: 'Montant', aggFn: 'sum' },
+        { id: 't2', type: 'bar', title: 'Montant par produit', dimension: 'Produit', measure: 'Montant', aggFn: 'sum' },
+      ] },
+      { id: 'p_analyse', name: 'Analyse', tiles: [] },
+      { id: 'p_suivi', name: 'Suivi', tiles: [] },
+    ],
+    currentPageId: 'p_ventes',
+  };
+  const config = { id: [1], TableId: ['Ventes'], ConfigJSON: [JSON.stringify(report)], Name: ['Rapport Ventes'], ReportType: ['rapport'], ModifiedAt: [1700000000], ModifiedBy: [''] };
+  return { Ventes: salesTable(), BI_Dashboard_Config: config, _grist_Tables: meta, _grist_Tables_column: columns };
+}
+
+async function auditLot1Scenario(browser, origin, { framed }) {
+  const problems = [];
+  const verified = [];
+  const W = 700; const H = 400;
+  const context = await browser.newContext({ viewport: { width: W, height: H } });
+  await context.addInitScript((fixture) => { window.__gristStubPreseed = fixture; }, auditFixture());
+  await context.route((u) => u.hostname !== '127.0.0.1', (route) => {
+    const u = new URL(route.request().url());
+    if (u.hostname === 'docs.getgrist.com' && u.pathname === '/grist-plugin-api.js') route.fulfill({ status: 200, contentType: 'text/javascript', body: gristApiBody() });
+    else route.abort();
+  });
+  const page = await context.newPage();
+  page.on('console', (m) => { if (m.type() === 'error') problems.push('console : ' + m.text().slice(0, 240)); });
+  page.on('pageerror', (e) => problems.push('exception de page : ' + String(e.message || e).slice(0, 240)));
+  try {
+    await page.goto(origin + (framed ? '/__frame.html?w=' + W + '&h=' + H : '/index.html'), { waitUntil: 'load' });
+    let frame = page.mainFrame();
+    if (framed) { await page.waitForSelector('#app'); frame = await (await page.$('#app')).contentFrame(); }
+    await frame.waitForFunction(() => window.GristBI && GristBI.store && GristBI.store.getState().rows.length > 0 && GristBI.store.getState().pages.length === 3 && GristBI.mainParts.S.dashboardReady, null, { timeout: 25000 });
+    await frame.evaluate(() => { GristBI.i18n.setLang('fr'); });
+    const settle = (ms) => frame.waitForTimeout(ms || 350);
+    const setMode = async (mode) => { await frame.evaluate((m) => { if (document.body.dataset.mode !== m) document.getElementById('mode-toggle').click(); }, mode); await settle(); };
+    const resize = async (w, h) => {
+      await page.setViewportSize({ width: w, height: h });
+      if (framed) await page.evaluate((size) => { const f = document.getElementById('app'); f.style.width = size.w + 'px'; f.style.height = size.h + 'px'; }, { w, h });
+      await settle(450);
+    };
+    const say = (label, value) => label + ' : ' + JSON.stringify(value);
+    // Chaque texte visible tient 4,5:1, en clair puis en sombre (le choix de la personne, `data-theme`).
+    const contrast = async (where) => {
+      for (const theme of ['clair', 'sombre']) {
+        await frame.evaluate((dark) => { if (dark) document.documentElement.setAttribute('data-theme', 'dark'); else document.documentElement.removeAttribute('data-theme'); }, theme === 'sombre');
+        await settle(300);
+        const res = await frame.evaluate(auditContrastInPage);
+        if (res.low.length) problems.push(where + ' (' + theme + ') : ' + res.low.length + ' texte(s) sous 4,5:1 : ' + res.low.slice(0, 6).join(' | '));
+        if (!res.total) problems.push(where + ' (' + theme + ') : aucun texte mesuré');
+      }
+      await frame.evaluate(() => { document.documentElement.removeAttribute('data-theme'); });
+      await settle(300);
+    };
+
+    // --- 1. La barre du haut ---------------------------------------------------------------------------------------------------------------
+    const bar = () => frame.evaluate(() => {
+      const appbar = document.querySelector('.appbar'); const tabsEl = document.getElementById('page-tabs');
+      const box = (el) => { const r = el.getBoundingClientRect(); return { top: r.top, bottom: r.bottom, left: r.left, right: r.right, mid: (r.top + r.bottom) / 2 }; };
+      const tabs = Array.from(tabsEl.querySelectorAll('.page-tab')).map(box);
+      const filter = box(document.getElementById('filter-toggle'));
+      const strip = box(tabsEl);
+      return {
+        width: window.innerWidth, count: tabs.length,
+        below: appbar.classList.contains('bar-tabs-below'),
+        chrome: Math.round(document.getElementById('chrome').getBoundingClientRect().height),
+        tabsClipped: tabsEl.scrollWidth > tabsEl.clientWidth + 1,
+        barClipped: appbar.scrollWidth > appbar.clientWidth + 1,
+        sameRow: tabs.every((t) => Math.abs(t.mid - filter.mid) <= 8),
+        under: tabs.every((t) => t.top >= filter.bottom - 1),
+        whole: tabs.every((t) => t.left >= strip.left - 1 && t.right <= strip.right + 1),
+      };
+    });
+    await setMode('read');
+    const a1 = await bar();
+    if (a1.width !== W) problems.push('la zone de l\'app ne fait pas ' + W + ' px de large : ' + a1.width);
+    if (a1.count !== 3) problems.push('le rapport devait montrer trois onglets : ' + a1.count);
+    if (a1.below || !a1.sameRow || a1.tabsClipped || a1.barClipped || !a1.whole) problems.push(say('Lecture, 700 px, trois onglets courts : la barre devait tenir sur UNE ligne, onglets entiers', a1));
+    if (a1.chrome > 52) problems.push('Lecture, 700 px : la barre fait ' + a1.chrome + ' px de haut (une ligne = 49 px)');
+    // Deux onglets au nom long : ils ne tiennent plus à côté des boutons, ils passent sur leur rangée.
+    const longIds = await frame.evaluate(() => { const s = GristBI.store; const a = s.addPage('Comparaison annuelle des régions'); const b = s.addPage('Prévisions et objectifs du trimestre'); s.setCurrentPage('p_ventes'); return [a, b]; });
+    await settle(450);
+    const a2 = await bar();
+    if (!a2.below || !a2.under || a2.barClipped) problems.push(say('cinq onglets dont deux longs, 700 px : les onglets devaient passer sur leur propre rangée, sans rien rogner de la barre', a2));
+    // Au-dessus de 760 px, rien ne s'empile : les onglets défilent dans leur bande, comme avant.
+    await resize(900, H);
+    const a3 = await bar();
+    if (a3.width !== 900) problems.push('la zone de l\'app ne fait pas 900 px après l\'agrandissement : ' + a3.width);
+    if (a3.below || !a3.sameRow) problems.push(say('900 px : la barre ne devait pas s\'empiler', a3));
+    await resize(W, H);
+    const a4 = await bar();
+    if (!a4.below || !a4.under) problems.push(say('retour à 700 px : les onglets devaient reprendre leur rangée', a4));
+    await frame.evaluate((ids) => { ids.forEach((id) => GristBI.store.removePage(id)); }, longIds);
+    await settle(450);
+    const a5 = await bar();
+    if (a5.below || !a5.sameRow || a5.tabsClipped || a5.chrome > 52) problems.push(say('les deux onglets longs retirés : la barre devait revenir sur une ligne', a5));
+    // En Édition la barre porte plus de boutons : jamais des onglets rognés sans leur rangée, jamais une barre qui déborde.
+    await setMode('edit');
+    const a6 = await bar();
+    if (a6.barClipped || (a6.tabsClipped && !a6.below)) problems.push(say('Édition, 700 px : des onglets rognés sans leur rangée, ou une barre qui déborde', a6));
+    await setMode('read');
+    verified.push('barre : une ligne de ' + a1.chrome + ' px en Lecture à 700 px (trois onglets entiers), rangée d\'onglets quand ils ne tiennent plus (' + a2.chrome + ' px), jamais au-dessus de 760 px, retour sur une ligne, Édition sans rognage (' + a6.chrome + ' px)');
+
+    // --- 2. La vue suivie et les filtres ---------------------------------------------------------------------------------------------------
+    const chips = () => frame.evaluate(() => {
+      const shown = (el) => { if (!el) return false; for (let e = el; e; e = e.parentElement) { if (e.hidden || getComputedStyle(e).display === 'none') return false; } return el.getBoundingClientRect().width > 0; };
+      const mid = (el) => { const r = el.getBoundingClientRect(); return (r.top + r.bottom) / 2; };
+      const $ = (id) => document.getElementById(id);
+      const row = $('chips-row'); const clear = $('clear-filter'); const chip = $('view-chip');
+      const items = [chip, clear].concat(Array.from(row.querySelectorAll('.filter-chip'))).filter(shown);
+      const mids = items.map(mid);
+      const st = GristBI.store.getState();
+      return {
+        row: shown(row), view: shown(chip), viewName: ($('view-chip-name').textContent || '').trim(), modified: shown($('view-chip-modified')),
+        clear: shown(clear), clearText: (clear.textContent || '').trim(), clearAria: clear.getAttribute('aria-label'), clearTitle: clear.title,
+        chipUpdate: !!$('view-chip-update'), items: items.length,
+        oneLine: mids.length > 0 && Math.max(...mids) - Math.min(...mids) <= 6,
+        inside: items.every((el) => { const r = el.getBoundingClientRect(); return r.left >= 0 && r.right <= window.innerWidth + 1; }),
+        chrome: Math.round($('chrome').getBoundingClientRect().height),
+        filters: st.activeFilters.length, advanced: st.advancedFilters.length, active: st.activeBookmarkId || '', activeModified: !!st.activeBookmarkModified,
+      };
+    });
+    await frame.evaluate(() => { const s = GristBI.store; s.toggleFilter('Region', 'Nord', 't1'); s.setAdvancedFilter('Quantite', { type: 'range', min: 1, max: 1000 }); s.saveBookmark('bm_audit', 'Nord récent'); });
+    await settle(450);
+    const b1 = await chips();
+    if (!b1.row || !b1.view || b1.viewName !== 'Nord récent' || b1.active !== 'bm_audit') problems.push(say('une vue et deux filtres : la pastille de la vue devait s\'afficher', b1));
+    if (!b1.clear || b1.clearText !== 'Effacer' || b1.clearAria !== 'Effacer les filtres' || b1.clearTitle !== 'Effacer les filtres') problems.push(say('le bouton devait dire « Effacer » et garder son nom entier (« Effacer les filtres ») pour l\'infobulle et le lecteur d\'écran', b1));
+    if (b1.chipUpdate) problems.push('« Mettre à jour » est revenu sur la pastille de la vue');
+    if (b1.items < 4 || !b1.oneLine || !b1.inside) problems.push(say('la vue, deux filtres et « Effacer » devaient tenir sur une ligne, dans la fenêtre', b1));
+    if (b1.chrome > 90) problems.push('une vue et deux filtres à 700 px : ' + b1.chrome + ' px de haut (attendu : 83 px, deux lignes)');
+    if (b1.modified) problems.push('la vue vient d\'être enregistrée : elle ne devait pas être dite « modifiée »');
+    await contrast('barre, vue et filtres');
+    await frame.evaluate(() => { GristBI.i18n.setLang('en'); });
+    await settle();
+    const bEn = await chips();
+    if (bEn.clearText !== 'Clear' || bEn.clearAria !== 'Clear filters' || bEn.clearTitle !== 'Clear filters' || !bEn.oneLine) problems.push(say('en anglais : « Clear », nom entier « Clear filters », une ligne', bEn));
+    await frame.evaluate(() => { GristBI.i18n.setLang('fr'); });
+    await settle();
+    // La vue s'écarte : c'est dit sur la pastille, et « Mettre à jour » se trouve dans le menu Vues.
+    await frame.evaluate(() => { GristBI.store.toggleFilter('Produit', 'Widget A', 't2'); });
+    await settle();
+    const b2 = await chips();
+    if (!b2.modified || !b2.activeModified) problems.push(say('un filtre de plus : la pastille devait dire « modifiée »', b2));
+    await frame.click('#views-toggle');
+    await frame.waitForSelector('#views-popover', { state: 'visible', timeout: 5000 });
+    const updateLabel = await frame.evaluate(() => { const b = document.getElementById('update-bookmark'); return !b.hidden && b.getBoundingClientRect().width > 0 ? (b.textContent || '').trim() : ''; });
+    if (!updateLabel.includes('Nord récent')) problems.push('menu Vues : « Mettre à jour « Nord récent » » devait y être proposé : « ' + updateLabel + ' »');
+    else {
+      await frame.click('#update-bookmark');
+      await settle();
+      const b3 = await chips();
+      if (b3.modified || b3.activeModified || b3.active !== 'bm_audit') problems.push(say('« Mettre à jour » du menu Vues : la vue ne devait plus être « modifiée »', b3));
+    }
+    await frame.click('#clear-filter');
+    await settle();
+    const b4 = await chips();
+    if (b4.filters || b4.advanced || b4.active || b4.row) problems.push(say('un vrai clic sur « Effacer » : plus de filtre, plus de vue suivie, plus de rangée', b4));
+    verified.push('vue et filtres : une ligne (' + b1.chrome + ' px avec la barre), « Effacer » / « Clear » au nom entier pour l\'infobulle, « Mettre à jour » dans le menu Vues seulement, un vrai clic efface tout');
+
+    // --- 3. Un onglet vide ------------------------------------------------------------------------------------------------------------------
+    const empty = () => frame.evaluate(() => {
+      const shown = (el) => { if (!el) return false; for (let e = el; e; e = e.parentElement) { if (e.hidden || getComputedStyle(e).display === 'none') return false; } return el.getBoundingClientRect().width > 0; };
+      const box = (el) => { const r = el.getBoundingClientRect(); return { top: Math.round(r.top), bottom: Math.round(r.bottom), left: Math.round(r.left), right: Math.round(r.right) }; };
+      const $ = (id) => document.getElementById(id);
+      const help = $('welcome-help'); const panel = $('tile-panel'); const read = $('empty-state-readhint'); const add = $('empty-state-add');
+      return {
+        mode: document.body.dataset.mode, w: window.innerWidth, h: window.innerHeight,
+        frame: shown($('empty-state')), read: shown(read), readTitle: shown(read) ? (read.querySelector('.empty-state-title').textContent || '').trim() : '',
+        readText: shown(read) ? (read.querySelector('.empty-state-text').textContent || '').trim() : '',
+        addBox: shown(add) ? box(add) : null, addText: (add.textContent || '').trim(),
+        suggestions: shown($('welcome-suggestions')), cards: Array.from(document.querySelectorAll('#welcome-cards .welcome-card')).filter(shown).map(box),
+        bigAdd: shown($('welcome-add')), help: shown(help), helpOpen: !!help.open,
+        helpTexts: Array.from(help.querySelectorAll('p')).filter(shown).map((p) => (p.textContent || '').trim().length),
+        panel: !panel.hidden && shown(panel), focusInPanel: panel.contains(document.activeElement), focusId: document.activeElement ? document.activeElement.id : '',
+      };
+    });
+    await frame.evaluate(() => { GristBI.store.setCurrentPage('p_analyse'); window.scrollTo(0, 0); });
+    await settle(450);
+    const c1 = await empty();
+    if (c1.mode !== 'read') problems.push('l\'onglet vide devait d\'abord être vu en Lecture : ' + c1.mode);
+    if (!c1.read || c1.readTitle !== 'Cet onglet est vide' || !c1.readText) problems.push(say('onglet vide en Lecture : la phrase « Cet onglet est vide » devait s\'afficher', c1));
+    if (!c1.addBox || c1.addText !== 'Ajouter une visualisation' || c1.addBox.bottom > c1.h || c1.addBox.right > c1.w || c1.addBox.left < 0) problems.push(say('onglet vide en Lecture : le bouton « Ajouter une visualisation » devait être entier dans la fenêtre', c1));
+    if (c1.suggestions || c1.help || c1.bigAdd) problems.push(say('onglet vide en Lecture : ni suggestions, ni aide, ni second bouton', c1));
+    await contrast('onglet vide, Lecture');
+    await frame.click('#empty-state-add');
+    await settle(700);
+    const c2 = await empty();
+    if (c2.mode !== 'edit' || !c2.panel || !c2.focusInPanel) problems.push(say('un vrai clic sur « Ajouter une visualisation » : passage en Édition, panneau ouvert, focus dans le panneau', c2));
+    await frame.click('#tile-panel-close');
+    await settle(450);
+    await frame.evaluate(() => { window.scrollTo(0, 0); });
+    await settle(200);
+    const c3 = await empty();
+    if (c3.panel || c3.focusId !== 'add-tile-open') problems.push(say('panneau refermé : le focus devait revenir au bouton d\'ajout de la barre', c3));
+    if (c3.frame || c3.read) problems.push(say('onglet vide en Édition : le cadre pointillé ne devait plus s\'afficher', c3));
+    if (c3.cards.length < 3) problems.push(say('onglet vide en Édition : trois suggestions attendues', c3.cards));
+    else {
+      const first = c3.cards.slice(0, 3);
+      if (!first.every((b) => b.top === first[0].top)) problems.push(say('les trois premières suggestions devaient être sur une même rangée', first));
+      if (!first.every((b) => b.left >= 0 && b.right <= c3.w && b.top >= 0 && b.bottom <= c3.h)) problems.push(say('les trois premières suggestions devaient être entières dans la fenêtre de ' + c3.w + ' × ' + c3.h, first));
+    }
+    if (c3.bigAdd) problems.push('onglet vide en Édition : le grand bouton d\'ajout double les suggestions');
+    if (!c3.help || c3.helpOpen) problems.push(say('onglet vide en Édition : « Comment ça marche ? » devait être proposé, replié', c3));
+    await frame.click('#welcome-help > summary');
+    await settle(250);
+    const c4 = await empty();
+    if (!c4.helpOpen || c4.helpTexts.length < 2 || c4.helpTexts.some((n) => n < 20)) problems.push(say('« Comment ça marche ? » déplié : deux paragraphes attendus', c4.helpTexts));
+    await contrast('onglet vide, Édition, aide dépliée');
+    verified.push('onglet vide : en Lecture une phrase et un bouton entier dans la fenêtre, un vrai clic passe en Édition et ouvre le panneau (focus dedans, rendu au bouton de la barre à la fermeture) ; en Édition ' + c3.cards.length + ' suggestions dont trois entières sur une rangée, plus de cadre pointillé, aide repliée puis dépliée');
+
+    // --- 4. Le panneau d'ajout : les types d'abord ---------------------------------------------------------------------------------------
+    const panel = () => frame.evaluate(() => {
+      const shown = (el) => { if (!el) return false; for (let e = el; e; e = e.parentElement) { if (e.hidden || getComputedStyle(e).display === 'none') return false; } return el.getBoundingClientRect().width > 0; };
+      const $ = (id) => document.getElementById(id);
+      const grid = $('tile-type-grid'); const complete = $('tile-complete'); const legend = $('tile-type-legend');
+      const cards = Array.from(grid.querySelectorAll('.type-card'));
+      const rects = cards.map((c) => c.getBoundingClientRect());
+      const firstTop = rects.length ? Math.round(rects[0].top) : 0;
+      const locked = (c) => c.getAttribute('aria-disabled') === 'true';
+      return {
+        h: window.innerHeight, count: cards.length,
+        geo: { scrollY: Math.round(window.scrollY), chrome: Math.round($('chrome').getBoundingClientRect().height), panelTop: Math.round($('tile-panel').getBoundingClientRect().top), gridTop: Math.round(grid.getBoundingClientRect().top), gridBottom: Math.round(grid.getBoundingClientRect().bottom), card: rects.length ? Math.round(rects[0].height) : 0 },
+        perRow: rects.filter((r) => Math.round(r.top) === firstTop).length,
+        whole: rects.filter((r) => r.top >= 0 && r.bottom <= window.innerHeight && r.left >= 0 && r.right <= window.innerWidth + 1).length,
+        gridFirst: !!(grid.compareDocumentPosition(complete) & Node.DOCUMENT_POSITION_FOLLOWING),
+        completeShown: shown(complete), completeBelow: shown(complete) && complete.getBoundingClientRect().top >= grid.getBoundingClientRect().bottom - 1,
+        completeCards: complete.querySelectorAll('.complete-card').length,
+        noAdvice: cards.filter((c) => !c.querySelector('.type-card-advice')).map((c) => c.dataset.type),
+        adviceSeen: cards.map((c) => c.querySelector('.type-card-advice')).filter(Boolean).filter((a) => { const r = a.getBoundingClientRect(); return r.width > 1.5 || r.height > 1.5; }).length,
+        adviceRead: cards.filter((c) => (c.querySelector('.type-card-advice').textContent || '').trim()).length,
+        tallNames: cards.filter((c) => c.querySelector('.type-card-name').getBoundingClientRect().height > 22).map((c) => c.dataset.type),
+        noTitle: cards.filter((c) => !c.title || !c.title.startsWith((c.querySelector('.type-card-name').textContent || '').trim())).map((c) => c.dataset.type),
+        legend: shown(legend), legendText: (legend.textContent || '').trim(),
+        recommended: cards.filter((c) => c.querySelector('.type-card-badge')).map((c) => { const b = c.querySelector('.type-card-badge'); const r = b.getBoundingClientRect(); return { type: c.dataset.type, text: (b.textContent || '').trim(), w: Math.round(r.width), h: Math.round(r.height), title: c.title, locked: locked(c) }; }),
+        lockedCount: cards.filter(locked).length,
+        choose: shown($('tile-panel-choose')), configure: shown($('tile-panel-configure')),
+      };
+    });
+    await frame.evaluate(() => { GristBI.store.setCurrentPage('p_ventes'); window.scrollTo(0, 0); });
+    await settle(450);
+    await frame.click('#add-tile-open');
+    await frame.waitForFunction(() => document.querySelectorAll('#tile-type-grid .type-card').length > 0, null, { timeout: 8000 });
+    await frame.waitForFunction(() => !!document.querySelector('#tile-type-grid .type-card-badge'), null, { timeout: 12000 }).catch(() => {});
+    await settle(500);
+    const d1 = await panel();
+    if (d1.count !== 23) problems.push('le panneau devait proposer 23 types : ' + d1.count);
+    if (d1.perRow !== 4) problems.push('à 700 px les types devaient se ranger par quatre : ' + d1.perRow + ' par rangée');
+    if (d1.whole !== d1.count) problems.push('seuls ' + d1.whole + ' types sur ' + d1.count + ' sont entiers dans la fenêtre de ' + d1.h + ' px de haut, sans défiler (' + JSON.stringify(d1.geo) + ')');
+    if (!d1.gridFirst || !d1.completeShown || !d1.completeBelow || !d1.completeCards) problems.push(say('les types d\'abord, « Pour compléter » ensuite (et proposé : le rapport a des tuiles)', { gridFirst: d1.gridFirst, completeShown: d1.completeShown, completeBelow: d1.completeBelow, completeCards: d1.completeCards }));
+    if (d1.noAdvice.length || d1.adviceSeen || !d1.adviceRead) problems.push(say('le conseil d\'un type reste dans la page pour un lecteur d\'écran, sans prendre de place', { noAdvice: d1.noAdvice, adviceSeen: d1.adviceSeen, adviceRead: d1.adviceRead }));
+    if (d1.tallNames.length) problems.push('un nom de type passe à la ligne : ' + d1.tallNames.join(', '));
+    if (d1.noTitle.length) problems.push('un type sans infobulle qui commence par son nom : ' + d1.noTitle.join(', '));
+    if (!d1.recommended.length) problems.push('aucun type ne porte le repère « Recommandé »');
+    else {
+      if (!d1.legend || d1.legendText !== 'Recommandé pour vos données') problems.push(say('la légende du repère devait s\'afficher', { legend: d1.legend, text: d1.legendText }));
+      for (const r of d1.recommended) {
+        if (r.text !== 'Recommandé' || r.w !== 8 || r.h !== 8) problems.push(say('le repère est un point de 8 px qui garde son texte pour un lecteur d\'écran', r));
+        if (r.locked) problems.push('un type grisé est recommandé : ' + r.type);
+        if (!r.title.includes('Recommandé pour vos données')) problems.push('l\'infobulle du type recommandé « ' + r.type + ' » ne dit pas pourquoi : ' + JSON.stringify(r.title));
+      }
+    }
+    await contrast('panneau d\'ajout, étape « Choisir »');
+    await frame.click('#tile-type-grid .type-card[data-type="pie"]');
+    await settle(500);
+    const d2 = await panel();
+    if (d2.choose || !d2.configure) problems.push(say('un vrai clic sur un type : l\'étape « Régler » devait s\'ouvrir', { choose: d2.choose, configure: d2.configure }));
+    await frame.click('#tile-panel-close');
+    await settle(450);
+    const d3 = await frame.evaluate(() => ({ badges: document.querySelectorAll('#tile-type-grid .type-card-badge').length, legend: !document.getElementById('tile-type-legend').hidden, panel: !document.getElementById('tile-panel').hidden }));
+    if (d3.badges || d3.legend || d3.panel) problems.push(say('panneau refermé : plus de repère ni de légende', d3));
+    verified.push('panneau d\'ajout : ' + d1.count + ' types par quatre, tous entiers dans ' + d1.h + ' px sans défiler, « Pour compléter » dessous (' + d1.completeCards + ' proposition(s)), ' + d1.recommended.length + ' type(s) recommandé(s) (point de 8 px, raison en infobulle, légende), conseils gardés pour le lecteur d\'écran, un vrai clic ouvre « Régler », tout est retiré à la fermeture');
+    verified.push('contraste 4,5:1 en clair et en sombre sur les quatre écrans');
+  } catch (e) {
+    problems.push('exception du scénario : ' + String(e && e.message || e).split('\n')[0]);
+  } finally {
+    await context.close();
+  }
+  return { problems, verified };
+}
+
 (async () => {
   const server = await startServer();
   const origin = 'http://127.0.0.1:' + server.address().port;
@@ -5941,6 +6243,12 @@ async function appearanceHostedScenario(browser, origin) {
     if (process.env.TEST_BROWSER_ONLY === 'mode') {
       report('un seul mode de couleur (page directe)', await modeScenario(browser, origin, { framed: false }), { violations: 'aucune erreur de console' });
       report('un seul mode de couleur (cadre isolé)', await modeScenario(browser, origin, { framed: true }), { violations: 'aucune erreur de console' });
+      await browser.close(); server.close(); process.exit(failed ? 1 : 0);
+    }
+    // `TEST_BROWSER_ONLY=audit1` : seulement le lot 1 de l'audit de l'interface (barre, vue et filtres, onglet vide, types d'abord). Jamais pour fusionner.
+    if (process.env.TEST_BROWSER_ONLY === 'audit1') {
+      report('audit de l\'interface, lot 1 (page directe, 700 × 400)', await auditLot1Scenario(browser, origin, { framed: false }), { violations: 'aucune erreur de console' });
+      report('audit de l\'interface, lot 1 (cadre isolé, 700 × 400)', await auditLot1Scenario(browser, origin, { framed: true }), { violations: 'aucune erreur de console' });
       await browser.close(); server.close(); process.exit(failed ? 1 : 0);
     }
     // `TEST_BROWSER_ONLY=windows` : seulement les formes d'ambiance des fenêtres et du panneau (Lot 2 de l'habillage GFS). Jamais pour fusionner.
@@ -6035,6 +6343,9 @@ async function appearanceHostedScenario(browser, origin) {
     // Les formes d'une ambiance de GFS sur les fenêtres (Réglages, kit) et le panneau latéral (Lot 2 de « Aligner l'habillage sur GFS », 03/12/2026).
     report('formes d\'ambiance des fenêtres et du panneau (page directe)', await shapeScenario(browser, origin, { framed: false }), { violations: 'aucune erreur de console' });
     report('formes d\'ambiance des fenêtres et du panneau (cadre isolé)', await shapeScenario(browser, origin, { framed: true }), { violations: 'aucune erreur de console' });
+    // Audit de l'interface, lot 1 « Place au contenu » (23/12/2026) : la barre sur une ligne, la vue et les filtres, l'onglet vide, les types d'abord, à 700 × 400.
+    report('audit de l\'interface, lot 1 (page directe, 700 × 400) : vrais gestes, barre, vue et filtres, onglet vide, types d\'abord', await auditLot1Scenario(browser, origin, { framed: false }), { violations: 'aucune erreur de console' });
+    report('audit de l\'interface, lot 1 (cadre isolé, 700 × 400)', await auditLot1Scenario(browser, origin, { framed: true }), { violations: 'aucune erreur de console' });
     // Réglages > Thème et couleurs (lot 3 de « Aligner l'habillage sur GFS », 03/12/2026) : vrais clics, matrice des priorités face aux thèmes de Grist, contrastes, verrous.
     report('thème et couleurs (page directe) : vrais clics, rechargement, matrice des priorités, contrastes, verrou par un style', await appearanceScenario(browser, origin, { framed: false }), { violations: 'aucune erreur de console' });
     report('thème et couleurs (cadre isolé) : stockage fermé dit, mêmes jetons et contrastes', await appearanceScenario(browser, origin, { framed: true }), { violations: 'aucune erreur de console' });

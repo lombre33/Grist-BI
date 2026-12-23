@@ -195,6 +195,7 @@
     // --- Écran d'accueil d'un tableau de bord sans tuile (js/welcome.js) ---
     'welcome.title': { fr: 'Pour commencer', en: 'Get started' },
     'welcome.subtitle': { fr: 'Des visualisations adaptées à vos données : un clic suffit, vous pourrez les modifier ensuite.', en: 'Visualizations that fit your data: one click is enough, and you can edit them afterwards.' },
+    'welcome.help': { fr: 'Comment ça marche ?', en: 'How does it work?' },
     'welcome.add': { fr: 'Ajouter', en: 'Add' },
     'welcome.addAria': { fr: 'Ajouter la visualisation « {title} »', en: 'Add the visualization “{title}”' },
     'welcome.addAll': { fr: '{n|Ajouter cette visualisation|Ajouter ces {n} visualisations}', en: '{n|Add this visualization|Add these {n} visualizations}' },

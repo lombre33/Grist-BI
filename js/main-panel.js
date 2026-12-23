@@ -13,7 +13,7 @@
   const {
     addTileForm, addTileOpenBtn, advancedDetailsEl, aggSelect, aggSizeSelect, aggYSelect, areaCheckbox, availableColumns,
     binsInput, thresholdInput, chooseStepEl, clearFormErrors, columnDimensionSelect, comboModeSelect, configureStepEl, dateColumnSelect,
-    dimensionSelect, donutCheckbox, drillCrossFilterCheckbox, endColumnSelect, gaugeMaxInput, gaugeMinInput,
+    dimensionSelect, donutCheckbox, drillCrossFilterCheckbox, emptyStateAddBtn, endColumnSelect, gaugeMaxInput, gaugeMinInput,
     goodPctInput, horizontalCheckbox, icon, lineShapeSelect, measureModeSelect, measureSelect, measureSizeSelect,
     measureYSelect, paletteSelect, panelBackBtn, pivotHeatCheckbox, radarCompareAverageCheckbox, radarEntityColumnSelect,
     colorTargetCheckbox, radarEntityValueSelect, radarModeSelect, readTileForm, refLineSelect, refValueInput, resetDrillLevels,
@@ -21,7 +21,7 @@
     showPctCheckbox, smallMultiplesCheckbox, sortSelect, sparklineCheckbox, stackPercentCheckbox, stackedCheckbox,
     startColumnSelect, stopEditTile, store, submitTileBtn, targetAggSelect, targetColumnSelect, targetInput, tileAdviceEl, tileLinkNoteEl,
     columnPickEl, tilePanel, tilePanelCloseBtn, tilePanelTitle, tilePreviewEl, tilePreviewEmptyEl, tileTextInput,
-    tileTitleInput, tileTypeSelect, trendDimensionSelect, typeGridEl, typeLineNameEl, updateFormFieldsForType,
+    tileTitleInput, tileTypeSelect, trendDimensionSelect, typeGridEl, typeLegendEl, typeLineNameEl, updateFormFieldsForType,
     updateNumberFormatUI, valueLabelsCheckbox, warnPctInput, welcomeAddBtn, wordCloudSplitCheckbox, workspaceEl,
     workspaceMainEl, clearFormColumns, fillCombobox, formRows, refreshFormColumns, tableInput, tableNoteEl,
     updateTableFieldVisibility, writeTableNote, fillCommonFields
@@ -65,12 +65,16 @@
     GristBI.safeHtml.setHtml(typeLineNameEl, `${icon('type-' + type)}<span>${escapeHtml(t('tileForm.type.' + type))}</span>`);
   }
 
-  // Une carte par type. La ligne sous le nom vient de js/advice.js (avertissement propre à CES
-  // données, sinon « quand l'utiliser ») ; sans lui, la carte n'a que son nom — jamais de texte en dur.
+  // Une carte par type, sur UNE ligne (icône + nom : audit de l'interface du 23/12/2026, changement 5). La phrase de conseil vient de
+  // js/advice.js (avertissement propre à CES données, sinon « quand l'utiliser ») : elle n'est plus écrite sous le nom mais reste dans la carte
+  // pour un lecteur d'écran (`.type-card-advice`, masquée à l'œil) et se lit dans l'infobulle (`data-hint`, que `markRecommended` complète
+  // sans jamais l'effacer). Un type qui ne convient pas à ces données garde un signe : `data-fit="warn"` (icône de la couleur d'avertissement).
+  // La parenthèse d'un nom (« Cascade (waterfall) ») n'est plus affichée : elle reste lue et dite par l'infobulle. Jamais de texte en dur.
   function renderTypeCards() {
     const rows = store.getState().rows;
     const columns = availableColumns(rows);
     typeGridEl.innerHTML = '';
+    typeLegendEl.hidden = true;
     // Un type qui dépend d'une extension de GFS reste proposé, GRISÉ avec « pas encore » comme raison (consigne 019, point 4) ;
     // son clic ne choisit pas le type : voir `requestExtension`.
     TYPE_CARDS.forEach((type) => {
@@ -84,8 +88,14 @@
       const adviceText = locked
         ? t(GristBI.extensions.stateOf(extensionId) === 'inactive' ? 'ext.pending.hosted' : 'ext.pending.standalone', { extension: t('ext.name.' + extensionId) })
         : (advice ? t(advice.key, advice.vars) : '');
-      GristBI.safeHtml.setHtml(card, `${icon('type-' + type)}<span class="type-card-name">${escapeHtml(t('tileForm.type.' + type))}</span>`
+      const fullName = t('tileForm.type.' + type);
+      const paren = fullName.match(/^(.*\S)\s*(\([^)]*\))\s*$/);
+      const nameHtml = paren ? `${escapeHtml(paren[1])}<span class="sr-only"> ${escapeHtml(paren[2])}</span>` : escapeHtml(fullName);
+      GristBI.safeHtml.setHtml(card, `${icon('type-' + type)}<span class="type-card-name">${nameHtml}</span>`
         + `<span class="type-card-advice" data-level="${locked ? 'locked' : (advice ? advice.level : '')}">${escapeHtml(adviceText)}</span>`);
+      card.dataset.hint = adviceText ? `${fullName}\n${adviceText}` : fullName;
+      card.title = card.dataset.hint;
+      if (!locked && advice && advice.level === 'warn') card.dataset.fit = 'warn';
       if (locked) { card.classList.add('type-card-locked'); card.setAttribute('aria-disabled', 'true'); }
       card.addEventListener('click', () => chooseType(type));
       typeGridEl.appendChild(card);
@@ -443,6 +453,15 @@
   });
 
   welcomeAddBtn.addEventListener('click', () => openTilePanel());
+
+  // Le bouton de l'onglet vide en mode LECTURE (audit de l'interface du 23/12/2026, changement 4) : il passe en Édition et ouvre le panneau.
+  // Il disparaît dès qu'on quitte la Lecture : le focus va d'abord au bouton « Ajouter » de la barre, qui devient celui que la fermeture
+  // du panneau retrouve (`panelOpener`), jamais un bouton masqué.
+  emptyStateAddBtn.addEventListener('click', () => {
+    setMode('edit');
+    addTileOpenBtn.focus({ preventScroll: true });
+    openTilePanel();
+  });
 
   tilePanelCloseBtn.addEventListener('click', () => closeTilePanel(true));
 

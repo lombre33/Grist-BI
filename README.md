@@ -100,7 +100,7 @@ En mode édition, ce même menu permet de **joindre une deuxième table** du doc
 
 ### 3. Construire le tableau de bord
 
-Cliquez sur **Modifier** (en haut à droite) pour passer en mode édition. Sur un tableau de bord vide, le widget propose des visualisations d'après vos colonnes : un clic sur **Ajouter** suffit, vous pourrez les modifier ensuite.
+Cliquez sur **Modifier** (en haut à droite) pour passer en mode édition (sur un onglet vide, le bouton **Ajouter une visualisation** le fait pour vous). Sur un tableau de bord vide, le widget propose des visualisations d'après vos colonnes : un clic sur **Ajouter** suffit, vous pourrez les modifier ensuite.
 
 <p align="center">
   <img src="docs/captures/07-accueil-suggestions.png" alt="Premier lancement : trois visualisations suggérées d'après les colonnes de la table, et un bouton pour importer un fichier Power BI" width="880">
@@ -110,7 +110,7 @@ Cliquez sur **Modifier** (en haut à droite) pour passer en mode édition. Sur u
 
 Pour composer vous-même, cliquez sur **Ajouter** dans la barre du haut. Le panneau « Ajouter une visualisation » s'ouvre à droite, en deux étapes :
 
-1. **Choisir** : une carte par type de tuile, avec une ligne qui dit à quoi il sert.
+1. **Choisir** : une carte par type de tuile (laissez la souris dessus pour lire à quoi il sert) ; un point bleu marque les types recommandés pour vos données. Sous les types, le widget propose aussi des visualisations toutes prêtes.
 2. **Régler** : la dimension (ce qu'on regroupe), la mesure (ce qu'on calcule), l'agrégat (somme, moyenne, comptage, minimum, maximum) et un titre facultatif. L'**aperçu** se met à jour en direct. Les *Options avancées* ouvrent le reste : séries, empilage, palette, format des nombres, ligne de repère, étiquettes de valeur, niveaux de drill-down…
 
 <p align="center">
@@ -127,7 +127,7 @@ En mode édition, chaque tuile porte ses boutons : flèches pour la déplacer, c
 
 ### 4. Explorer : filtres croisés, drill-down, filtres avancés
 
-- **Cliquez sur une barre, une part d'anneau, une case…** : les autres tuiles se filtrent. Les valeurs non retenues s'estompent dans la tuile cliquée. Cliquer sur une autre colonne cumule les filtres ; cliquer à nouveau sur la même valeur, ou sur la croix de sa pastille, retire juste ce filtre. **Effacer les filtres** les retire tous. Sur un histogramme, un clic sur une classe filtre par plage de valeurs.
+- **Cliquez sur une barre, une part d'anneau, une case…** : les autres tuiles se filtrent. Les valeurs non retenues s'estompent dans la tuile cliquée. Cliquer sur une autre colonne cumule les filtres ; cliquer à nouveau sur la même valeur, ou sur la croix de sa pastille, retire juste ce filtre. **Effacer** les retire tous. Sur un histogramme, un clic sur une classe filtre par plage de valeurs.
 - **Détailler** : sur une tuile avec drill-down, la mention « cliquer pour détailler par… » sous le titre annonce le niveau suivant. Un clic descend d'un niveau (par exemple année → trimestre → mois), le fil d'Ariane permet de remonter. Au niveau le plus profond, un clic redevient un filtre croisé.
 - **Filtrer sans cliquer sur une tuile** : le bouton **Filtre** de la barre liste vos colonnes ; selon la colonne, on règle une plage de valeurs, une plage de dates, une période relative ou une recherche dans le texte.
 - **Agrandir** une tuile pour la lire en grand, ou ouvrir son **détail** pour voir les lignes brutes qui la composent.

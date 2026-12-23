@@ -61,7 +61,11 @@
   // 2 = sans les libellés des boutons. Un palier n'est GARDÉ que s'il sert : le palier 2 est abandonné (retour au palier précédent) si les
   // onglets sont encore rognés (beaucoup de pages : les boutons gardent leur texte et les onglets défilent). `clipped()` mesure la barre
   // telle qu'elle est (DOM), `setLevel(n)` pose les classes ; la fonction rend le palier final. Pure : le DOM n'est jamais touché ici.
-  function fitTabsLevel(clipped, setLevel, hasViewName) {
+  // Palier 3 (audit de l'interface, 23/12/2026) : les onglets passent sur LEUR ligne, sous la barre. Il n'existe que dans une barre étroite
+  // (`canStack`, le même seuil que la feuille de style : 760 px) et c'est le dernier recours : avant, toute barre étroite avait deux lignes,
+  // même quand ses onglets tenaient entiers à côté des boutons (24 px de tuiles perdus). Il est gardé même s'il ne suffit pas : les
+  // onglets y ont toute la largeur et défilent, comme avant.
+  function fitTabsLevel(clipped, setLevel, hasViewName, canStack) {
     setLevel(0);
     if (!clipped()) return 0;
     let level = 0;
@@ -72,6 +76,10 @@
     }
     setLevel(2);
     if (!clipped()) return 2;
+    if (canStack) {
+      setLevel(3);
+      return 3;
+    }
     setLevel(level);
     return level;
   }
