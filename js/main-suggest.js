@@ -16,7 +16,7 @@
     columnTableNoteEl, columnTablesEl, columnUsedEl, fillCombobox, genTileId, icon, store, tileCompleteEl,
     tileCompleteListEl, tileCompleteLiveEl, tileCountDoneEl, tileCountEl, tileCountListEl, tileJoinDoneEl, tileJoinEl, tileJoinListEl, tilePagesEl,
     tilePagesListEl,
-    tilePagesLiveEl, tilePanel, tilePanelCloseBtn, typeGridEl
+    tilePagesLiveEl, tilePanel, tilePanelCloseBtn, typeGridEl, typeLegendEl
   } = parts;
   // Définies dans un fichier chargé plus tard, ou plus bas dans js/main-panel.js : liaison tardive, résolue à l'appel.
   const { flashTile, joinColumn, linkTable, suggestionTable } = parts.late('flashTile', 'joinColumn', 'linkTable', 'suggestionTable');
@@ -25,7 +25,7 @@
     renderJoin, renderPages, resetColumnTable, welcomeOtherTables
   });
 
-  // « Pour compléter ce tableau de bord » (niveau 3 des suggestions, js/advice-complete.js) : au-dessus des cartes de type, jusqu'à trois tuiles
+  // « Pour compléter ce tableau de bord » (niveau 3 des suggestions, js/advice-complete.js) : SOUS les cartes de type (audit du 23/12/2026), jusqu'à trois tuiles
   // que les données permettent et que les tuiles posées (toutes pages) ne montrent pas encore, chacune avec ce qu'elle comble. Calculé APRÈS
   // l'ouverture du panneau (une table de plusieurs dizaines de milliers de lignes se profile en quelques centaines de millisecondes : le panneau
   // ne doit pas attendre), et seulement quand les lignes, la langue ou les tuiles ont changé depuis la dernière fois.
@@ -53,13 +53,15 @@
   }
 
   // Badge « Recommandé » sur les cartes de TYPE que les propositions du moment utilisent (celles de « Pour compléter ce tableau de bord », ou les
-  // meilleures suggestions d'un tableau de bord vide) : une pastille discrète, et la raison en infobulle (le manque dit, sinon la raison chiffrée).
+  // meilleures suggestions d'un tableau de bord vide) : un POINT sur la carte (son texte « Recommandé » reste lu par un lecteur d'écran), la
+  // légende au-dessus des cartes qui dit ce qu'il veut dire, et la raison en infobulle (le manque dit, sinon la raison chiffrée), À LA SUITE de
+  // l'infobulle de la carte (`data-hint` : nom entier et conseil du type, posés par js/main-panel.js:renderTypeCards), jamais à sa place.
   // L'ordre des cartes ne change jamais. Un type que la personne ne peut pas choisir (extension absente) n'est jamais recommandé.
   function markRecommended(items) {
     typeGridEl.querySelectorAll('.type-card').forEach((card) => {
       card.classList.remove('type-card-recommended');
       delete card.dataset.recommended;
-      card.removeAttribute('title');
+      if (card.dataset.hint) card.title = card.dataset.hint; else card.removeAttribute('title');
       const old = card.querySelector('.type-card-badge');
       if (old) old.remove();
     });
@@ -69,12 +71,17 @@
       const why = item.gapKey ? t(item.gapKey, item.gapVars) : t(item.reasonKey, item.reasonVars);
       const badge = document.createElement('span');
       badge.className = 'type-card-badge';
-      badge.textContent = t('tilePanel.recommended');
+      const said = document.createElement('span'); // le mot, pour un lecteur d'écran seulement (jamais un texte transparent : il serait « visible » à 1:1)
+      said.className = 'sr-only';
+      said.textContent = t('tilePanel.recommended');
+      badge.appendChild(said);
       card.appendChild(badge);
       card.classList.add('type-card-recommended');
       card.dataset.recommended = 'true';
-      card.title = t('tilePanel.recommended.why', { reason: why });
+      const reason = t('tilePanel.recommended.why', { reason: why });
+      card.title = card.dataset.hint ? `${card.dataset.hint}\n${reason}` : reason;
     });
+    typeLegendEl.hidden = !typeGridEl.querySelector('.type-card-recommended');
   }
 
   // `showList` : la section « Pour compléter » n'a de sens que s'il y a déjà des tuiles ; les badges des types, eux, valent aussi pour un tableau de bord vide.

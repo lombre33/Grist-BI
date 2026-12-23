@@ -12,13 +12,13 @@
   const {
     addPageBtn, addTileForm, advancedFilterBadgesEl, advancedFilterForm, blendPrimaryColumnInput,
     blendSecondaryColumnInput, blendSecondaryTableInput, chipsRowEl, clearFilterBtn, closeTilePanel, dataPillNameEl,
-    echartsWarning, emptyState, emptyStateHintEl, emptyStateReadHintEl, emptyStateStatusEl, exportExcelBtn,
+    echartsWarning, emptyState, emptyStateReadHintEl, emptyStateStatusEl, exportExcelBtn,
     exportPdfBtn, exportPptxBtn, exportToggleBtn, filterBadgesEl, filterCountEl, filterToggleBtn, flashTile,
     focusGridEl, focusLabelEl, focusResetBtn, focusZoneEl, genTileId, icon, modeToggleBtn, modeToggleLabelEl,
     openCommentsModal, openDetailModal, pageTabsEl, renderCommentsModal, renderDetailModal, renderTimeEl,
     retryConnectBtn, importFileConnectBtn, rowCountEl, saveBookmarkBtn, showError, showNotice, startEditTile, store, tilesContainer,
-    updateBookmarkBtn, viewChipEl, viewChipLeaveBtn, viewChipModifiedEl, viewChipNameEl, viewChipUpdateBtn,
-    viewsActiveDotEl, viewsActiveNameEl, viewsEmptyEl, viewsListEl, viewsToggleBtn, welcomeAddBtn, welcomeEl,
+    updateBookmarkBtn, viewChipEl, viewChipLeaveBtn, viewChipModifiedEl, viewChipNameEl,
+    viewsActiveDotEl, viewsActiveNameEl, viewsEmptyEl, viewsListEl, viewsToggleBtn, welcomeAddBtn, welcomeEl, welcomeHelpEl,
     workspaceMainEl
   } = parts;
   // Définies dans un fichier chargé plus tard : liaison tardive, résolue à l'appel.
@@ -159,12 +159,16 @@
   // le formulaire est désactivé, voir setTableDependentControlsEnabled), bien plus visible que le
   // seul badge du bandeau ; un échec y propose « Réessayer ». Le conseil est MASQUÉ plutôt que
   // remplacé (le `textContent` de l'ancien code détruisait son <span> à jamais : une fois une
-  // première table connectée, le conseil ne revenait plus).
+  // première table connectée, le conseil ne revenait plus). Depuis l'audit de l'interface du 23/12/2026
+  // (changement 4) ce conseil vit replié derrière « Comment ça marche ? » (`#welcome-help`), et le cadre
+  // `#empty-state` n'a plus rien à dire en Édition une fois la table connectée : `is-connected` le masque
+  // alors (css/style.css), il reste celui de la connexion et du bloc de la Lecture.
   function renderConnectionStatus(state) {
     const connected = Boolean(S.currentTableId) && S.dashboardReady;
     dataPillNameEl.textContent = S.currentTableId ? S.currentTableId : connectionShortMessage();
     rowCountEl.textContent = connected ? t('status.rowCount', { n: state.rows.length }) : '';
-    emptyStateHintEl.hidden = !connected;
+    welcomeHelpEl.hidden = !connected;
+    emptyState.classList.toggle('is-connected', connected);
     emptyStateReadHintEl.hidden = !connected;
     emptyStateStatusEl.hidden = connected;
     emptyStateStatusEl.textContent = connected ? '' : connectionMessage();
@@ -400,18 +404,28 @@
   //    le nom accessible du bouton le disent aussi) ;
   // 2. `bar-labels-hidden` : les libellés des boutons (icônes seules, comme au-dessous de 900 px) — SEULEMENT si les onglets tiennent alors ;
   //    sinon (beaucoup de pages) les boutons gardent leur texte et les onglets défilent, avec le fondu de bord (`overflows`).
+  // 3. `bar-tabs-below` (barre étroite seulement, 760 px au plus : `NARROW_BAR`) : les onglets passent sur leur propre ligne, sous la barre.
+  //    Avant le 23/12/2026 toute barre étroite avait ces deux lignes ; elle n'en a plus qu'une tant que les onglets tiennent ENTIERS à côté
+  //    des boutons (audit de l'interface, changement 1 : 24 px rendus aux tuiles en Lecture à 700 px).
+  // « Rogné » se dit aussi de la barre entière : sur une seule ligne, des boutons qui dépassent la largeur comptent comme des onglets coupés.
   // À rappeler après tout ce qui change la largeur de la barre : `render()` en dernier (le nom de la vue est posé APRÈS le rendu des onglets,
   // d'où le fondu qui restait faux), le changement de mode ou de langue, la taille de la fenêtre, et un ResizeObserver en filet de sécurité.
   const appbarEl = document.getElementById('appbar');
 
-  const tabsClipped = () => pageTabsEl.scrollWidth > pageTabsEl.clientWidth + 1;
+  // Le même seuil que `@media (max-width: 760px)` de css/style.css (un essai Node compare les deux).
+  const NARROW_BAR = '(max-width: 760px)';
+
+  const barIsNarrow = () => typeof window.matchMedia === 'function' && window.matchMedia(NARROW_BAR).matches;
+
+  const tabsClipped = () => pageTabsEl.scrollWidth > pageTabsEl.clientWidth + 1 || (appbarEl && appbarEl.scrollWidth > appbarEl.clientWidth + 1);
 
   function fitPageTabs() {
     if (appbarEl) {
       GristBI.appbar.fitTabsLevel(tabsClipped, (level) => {
         appbarEl.classList.toggle('bar-names-hidden', level === 1);
         appbarEl.classList.toggle('bar-labels-hidden', level === 2);
-      }, !viewsActiveNameEl.hidden);
+        appbarEl.classList.toggle('bar-tabs-below', level === 3);
+      }, !viewsActiveNameEl.hidden, barIsNarrow());
     }
     updateTabsOverflow();
     revealActiveTab();
@@ -614,7 +628,6 @@
     viewChipEl.dataset.modified = modified ? 'true' : 'false';
     viewChipNameEl.textContent = active ? active.name : '';
     viewChipModifiedEl.hidden = !modified;
-    viewChipUpdateBtn.hidden = !modified;
   }
 
   // `opts.preview` : version de l'aperçu du panneau latéral — même corps (c'est ce que cherchent les
@@ -706,11 +719,6 @@
   });
 
   updateBookmarkBtn.addEventListener('click', () => {
-    const id = store.getState().activeBookmarkId;
-    if (id) store.updateBookmark(id);
-  });
-
-  viewChipUpdateBtn.addEventListener('click', () => {
     const id = store.getState().activeBookmarkId;
     if (id) store.updateBookmark(id);
   });

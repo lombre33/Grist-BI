@@ -219,6 +219,7 @@
     'tilePanel.close': { fr: 'Fermer', en: 'Close' },
     'tilePanel.choose.lead': { fr: 'Quelle question voulez-vous poser à vos données ?', en: 'What question do you want to ask your data?' },
     'tilePanel.recommended': { fr: 'Recommandé', en: 'Recommended' },
+    'tilePanel.recommended.legend': { fr: 'Recommandé pour vos données', en: 'Recommended for your data' },
     'tilePanel.recommended.why': { fr: 'Recommandé pour vos données : {reason}', en: 'Recommended for your data: {reason}' },
     'tilePanel.complete.title': { fr: 'Pour compléter ce tableau de bord', en: 'To complete this dashboard' },
     'tilePanel.complete.lead': { fr: 'Ce que vos données permettent et que vos tuiles ne montrent pas encore.', en: 'What your data allows and your tiles do not show yet.' },
@@ -383,15 +384,12 @@
     'views.saveNew': { fr: 'Sauvegarder comme nouvelle vue', en: 'Save as a new view' },
     'views.leave': { fr: 'Quitter la vue (les filtres restent)', en: 'Leave the view (filters stay)' },
     'views.chip.label': { fr: 'Vue', en: 'View' },
-    'views.chip.update': { fr: 'Mettre à jour', en: 'Update' },
     'views.toggle.aria': { fr: 'Vues — vue active : {name}', en: 'Views — current view: {name}' },
     'views.toggle.ariaModified': { fr: 'Vues — vue active : {name} (modifiée)', en: 'Views — current view: {name} (modified)' },
     'export.menu.aria': { fr: 'Exporter', en: 'Export' },
     'blend.title': { fr: 'Joindre une autre table', en: 'Join another table' },
-    'emptyState.readHint': {
-      fr: 'Ce tableau de bord est vide. Cliquez sur « Modifier » pour ajouter une visualisation.',
-      en: 'This dashboard is empty. Click “Edit” to add a visualization.',
-    },
+    'emptyState.read.title': { fr: 'Cet onglet est vide', en: 'This tab is empty' },
+    'emptyState.read.text': { fr: 'Ajoutez une première visualisation pour le remplir.', en: 'Add a first visualization to fill it.' },
 
     // --- Fenêtres de dialogue du kit (js/dialogs.js, audit UI/UX du 18/11/2026) : remplacent
     // window.prompt/confirm/alert, muets dans le cadre isolé de GFS (pas de `allow-modals`). ---

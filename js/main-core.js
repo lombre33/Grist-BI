@@ -197,7 +197,6 @@
 
   const emptyState = document.getElementById('empty-state');
 
-  const emptyStateHintEl = document.getElementById('empty-state-hint');
 
   const emptyStateStatusEl = document.getElementById('empty-state-status');
 
@@ -479,6 +478,7 @@
   const configureStepEl = document.getElementById('tile-panel-configure');
 
   const typeGridEl = document.getElementById('tile-type-grid');
+  const typeLegendEl = document.getElementById('tile-type-legend');
   const tileCompleteEl = document.getElementById('tile-complete');
   const tileCompleteListEl = document.getElementById('tile-complete-list');
   const tileCompleteLiveEl = document.getElementById('tile-complete-live');
@@ -556,6 +556,10 @@
 
   const emptyStateReadHintEl = document.getElementById('empty-state-readhint');
 
+  const emptyStateAddBtn = document.getElementById('empty-state-add');
+
+  const welcomeHelpEl = document.getElementById('welcome-help');
+
   // Menu Vues + suivi de la vue active (retours d'Antoine du 18/11/2026, point 4) : la liste des vues,
   // le bouton de la barre (nom de la vue suivie + point « modifiée ») et la pastille sous la barre.
   const viewsListEl = document.getElementById('views-list');
@@ -575,8 +579,6 @@
   const viewChipNameEl = document.getElementById('view-chip-name');
 
   const viewChipModifiedEl = document.getElementById('view-chip-modified');
-
-  const viewChipUpdateBtn = document.getElementById('view-chip-update');
 
   const viewChipLeaveBtn = document.getElementById('view-chip-leave');
 
@@ -753,7 +755,7 @@
     detailCloseBtn, detailModal, detailModalEmptyEl, detailModalTableWrapEl, detailModalTitleEl,
     detailModalTruncatedEl, dimensionField, dimensionLabel, dimensionSelect, donutCheckbox, donutField,
     drillCrossFilterCheckbox, drillCrossFilterField, drillField, drillLabel, drillLevelsContainer, echartsWarning,
-    emptyState, emptyStateHintEl, emptyStateReadHintEl, emptyStateStatusEl, endColumnField, endColumnSelect,
+    emptyState, emptyStateAddBtn, emptyStateReadHintEl, emptyStateStatusEl, endColumnField, endColumnSelect,
     exportExcelBtn, exportPdfBtn, exportPptxBtn, exportToggleBtn, filterBackBtn, filterBadgesEl, filterColumnEmpty,
     filterColumnList, filterColumnNameEl, filterColumnSearch, filterColumnSelect, filterCountEl, filterDateEndInput,
     filterDateModeField, filterDateModeSelect, filterDateRangeField, filterDateStartInput, filterErrorEl,
@@ -781,10 +783,10 @@
     tileCountEl, tileCountListEl, tileCountDoneEl,
     tilePagesEl, tilePagesListEl, tilePagesLiveEl,
     tileColumnsList, tilePanel, tilePanelCloseBtn, tilePanelTitle, tilePreviewEl, tilePreviewEmptyEl, tileTextField,
-    tileTextInput, tileTitleInput, tileTypeSelect, tilesContainer, trendDimensionSelect, trendField, typeGridEl,
+    tileTextInput, tileTitleInput, tileTypeSelect, tilesContainer, trendDimensionSelect, trendField, typeGridEl, typeLegendEl,
     typeLineNameEl, updateBookmarkBtn, valueLabelsCheckbox, valueLabelsField, viewChipEl, viewChipLeaveBtn,
-    viewChipModifiedEl, viewChipNameEl, viewChipUpdateBtn, viewsActiveDotEl, viewsActiveNameEl, viewsEmptyEl,
-    viewsListEl, viewsToggleBtn, warnPctInput, welcomeAddBtn, welcomeEl, wordCloudSplitCheckbox, wordCloudSplitField,
+    viewChipModifiedEl, viewChipNameEl, viewsActiveDotEl, viewsActiveNameEl, viewsEmptyEl,
+    viewsListEl, viewsToggleBtn, warnPctInput, welcomeAddBtn, welcomeEl, welcomeHelpEl, wordCloudSplitCheckbox, wordCloudSplitField,
     workspaceEl, workspaceMainEl
   });
 })(window);

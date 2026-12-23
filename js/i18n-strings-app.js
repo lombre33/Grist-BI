@@ -23,6 +23,7 @@
     'topbar.title': { fr: 'Dashboard BI', en: 'BI Dashboard' },
     'topbar.badgeAlpha': { fr: 'Alpha', en: 'Alpha' },
     'topbar.clearFilters': { fr: 'Effacer les filtres', en: 'Clear filters' },
+    'topbar.clearFilters.short': { fr: 'Effacer', en: 'Clear' },
     'status.rowCount': { fr: '{n} {n|ligne|lignes}', en: '{n} {n|row|rows}' },
     'status.renderTime': { fr: 'rendu : {ms} ms', en: 'rendered: {ms} ms' },
 
