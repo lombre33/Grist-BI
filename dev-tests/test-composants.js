@@ -252,6 +252,9 @@ function verifyWiring(src) {
   assert.deepStrictEqual(assigners.filter((name) => !DISABLED_ALLOWED.includes(name)), [], 'seuls ces fichiers posent `.disabled` (des champs de saisie) : ' + DISABLED_ALLOWED.join(', '));
   ['main-tile-menu.js', 'main-suggest.js', 'main-dialogs.js', 'main-fields.js'].forEach((name) => assert.ok(/GristBI\.greyed\.set\(/.test(js[name]), name + ' passe par GristBI.greyed'));
 
+  // Un rendu ne dégrise pas ce qu'un autre fichier a grisé pour SA raison : les flèches ▲ ▼ d'une colonne (première / dernière place) survivent à `render()`.
+  assert.ok(js['main-render.js'].includes("form.querySelectorAll('button:not(.col-move)').forEach((el) => GristBI.greyed.set(el, why));"), 'main-render.js : le grisé « pas de table » ne touche pas les flèches de colonne');
+
   // Les phrases du grisé existent dans les deux langues.
   const panels = js['i18n-strings-panels.js'];
   ['grey.title', 'grey.noTable', 'grey.busy'].forEach((key) => {
@@ -292,6 +295,7 @@ const WIRING_MUTANTS = [
   ['le « Ajouter » de la barre devient doux même sur un tableau de bord rempli', 'css', ':root body:has(#welcome:not([hidden]) > #welcome-add:not([hidden])) .bar-btn-add {', ':root body:has(#welcome-add:not([hidden])) .bar-btn-add {'],
   ['la croix d\'une fenêtre n\'est plus carrée', 'css', '.settings-close { width: 26px; padding: 0; justify-content: center;', '.settings-close { padding: 0 6px;'],
   ['le bouton plein grisé d\'une fenêtre redevient bleu', 'css', ':root .pp-modal-actions button.pp-modal-primary[aria-disabled="true"], :root .pp-modal-actions button.pp-modal-primary[aria-disabled="true"]:hover { background: transparent;', ':root .pp-modal-actions button.pp-modal-primary[aria-disabled="true"], :root .pp-modal-actions button.pp-modal-primary[aria-disabled="true"]:hover { background: var(--fill);'],
+  ['le grisé « pas de table » dégrise les flèches de colonne', 'mainRender', "form.querySelectorAll('button:not(.col-move)').forEach((el) => GristBI.greyed.set(el, why));", "form.querySelectorAll('button').forEach((el) => GristBI.greyed.set(el, why));"],
   ['une entrée de menu se désactive à la main', 'tileMenu', "GristBI.greyed.set(item, stuck ? t(reasonKey) : '', { silent: true });", 'item.disabled = stuck;'],
   ['la phrase du grisé n\'a plus d\'anglais', 'panels', "'grey.noTable': { fr:", "'grey.noTable2': { fr:"]
 ];

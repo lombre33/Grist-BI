@@ -7100,11 +7100,14 @@ async function auditLot4Scenario(browser, origin, { framed }) {
     frame = page.mainFrame();
     if (framed) { await page.waitForSelector('#app'); frame = await (await page.$('#app')).contentFrame(); }
     kit.frame = frame; // `settle` attend dans le cadre d'après le rechargement
-    await frame.waitForFunction(() => window.GristBI && GristBI.mainParts && document.getElementById('empty-state-status').textContent.trim(), null, { timeout: 8000 });
+    await frame.waitForFunction(() => window.GristBI && GristBI.mainParts && document.getElementById('empty-state-title').textContent.trim(), null, { timeout: 8000 });
     await frame.evaluate(() => {
       GristBI.i18n.setLang('fr'); window.__sentences = [];
-      const el = document.getElementById('empty-state-status'); const note = () => { const text = el.getClientRects().length ? el.textContent.trim() : ''; if (window.__sentences[window.__sentences.length - 1] !== text) window.__sentences.push(text); };
-      note(); new MutationObserver(note).observe(el, { childList: true, characterData: true, subtree: true });
+      // L'écran de connexion est un écran vide du kit : sa forme courte est le titre, la phrase qui explique est le texte (audit de l'interface, consigne GFS 047).
+      // On note chaque phrase VISIBLE dans l'ordre où elle apparaît pour la première fois.
+      const els = ['empty-state-title', 'empty-state-status'].map((id) => document.getElementById(id));
+      const note = () => els.forEach((el) => { const text = el.getClientRects().length ? el.textContent.trim() : ''; if (text && !window.__sentences.includes(text)) window.__sentences.push(text); });
+      note(); els.forEach((el) => new MutationObserver(note).observe(el, { childList: true, characterData: true, subtree: true, attributes: true }));
     });
     await frame.waitForFunction(() => GristBI.mainParts.S.dashboardReady, null, { timeout: 20000 });
     await settle(300);

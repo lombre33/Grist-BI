@@ -88,7 +88,8 @@
     const why = enabled ? '' : t('grey.noTable');
     for (const form of [addTileForm, advancedFilterForm]) {
       form.querySelectorAll('input, select, textarea').forEach((el) => { el.disabled = !enabled; });
-      form.querySelectorAll('button').forEach((el) => GristBI.greyed.set(el, why));
+      // Les flèches ▲ ▼ d'une colonne de table plate sont grisées pour LEUR raison (première ou dernière place) : ce n'est pas à ce rendu de les dégriser.
+      form.querySelectorAll('button:not(.col-move)').forEach((el) => GristBI.greyed.set(el, why));
     }
     for (const el of [saveBookmarkBtn, exportExcelBtn, exportPdfBtn, exportPptxBtn, addPageBtn,
                        filterToggleBtn, viewsToggleBtn, exportToggleBtn, modeToggleBtn]) {
