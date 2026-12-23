@@ -268,10 +268,7 @@
       return;
     }
     if (state !== 'standalone') return;
-    await GristBI.dialogs.notice({
-      title: t('ext.standalone.title'),
-      message: t('ext.standalone.body', { feature: t('tileForm.type.' + type), extension: t('ext.name.' + extensionId) })
-    });
+    await GristBI.gfsGestures.explainStandalone(t('tileForm.type.' + type), t('ext.name.' + extensionId));
   }
 
   function chooseType(type) {

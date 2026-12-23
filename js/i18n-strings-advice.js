@@ -256,7 +256,7 @@
     'advice.complete.newColumn': { fr: 'La colonne « {column} » n’est encore dans aucune tuile.', en: 'No tile uses the “{column}” column yet.' },
 
     // --- Graphiques (js/charts.js) ---
-    'chart.unavailable': { fr: 'ECharts indisponible — voir le bandeau en haut de page.', en: 'ECharts unavailable — see the banner at the top of the page.' },
+    'chart.unavailable': { fr: 'Graphique indisponible : voir le message en haut de la page.', en: 'Chart unavailable: see the message at the top of the page.' },
     'chart.wordCloudNeedsExtension': { fr: 'Nuage de mots : l’extension « Nuage de mots » n’est pas encore ajoutée (Apps et extensions, dans {nom.suite}).', en: 'Word cloud: the “Word cloud” extension is not added yet (Apps and extensions, in {nom.suite}).' },
     'chart.wordCloudNeedsGfs': { fr: 'Nuage de mots : fonction de l’extension « Nuage de mots », disponible quand Grist BI tourne dans {nom.suite}.', en: 'Word cloud: a feature of the “Word cloud” extension, available when Grist BI runs inside {nom.suite}.' },
     'chart.measureFailed': { fr: 'Échec du calcul de la mesure — voir la console (F12).', en: 'Measure calculation failed — see the console (F12).' },

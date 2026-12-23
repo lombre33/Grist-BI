@@ -3619,8 +3619,8 @@ async function deadEndScenario(browser, origin, { mode }) {
     };
     const lowContrast = async (needle) => (await frame.evaluate(auditContrastInPage)).low.filter((l) => l.includes(needle));
     const T = {
-      fr: { add: 'Ajouter l’extension', importFile: 'Importer un fichier…', close: 'Fermer', failedTitle: 'L’extension n’a pas pu être ajoutée', standalone: /panneau de droite de Grist/, noTable: /aucune table à analyser/, noFit: /aucune table de ce document n’en a/, notOpened: 'Modèle non ouvert' },
-      en: { add: 'Add the extension', importFile: 'Import a file…', close: 'Close', failedTitle: 'The extension could not be added', standalone: /Grist(?:’|')s right panel|right-hand panel of Grist|right panel of Grist/, noTable: /no table to analy[sz]e/, noFit: /no table in this document has/, notOpened: 'Template not opened' }
+      fr: { how: 'Comment faire ?', stepsTitle: 'Ouvrir Grist BI dans Grist Factory Suite', wordCloud: /Nuage de mots/, add: 'Ajouter l’extension', importFile: 'Importer un fichier…', close: 'Fermer', failedTitle: 'L’extension n’a pas pu être ajoutée', standalone: /panneau de droite de Grist/, noTable: /aucune table à analyser/, noFit: /aucune table de ce document n’en a/, notOpened: 'Modèle non ouvert' },
+      en: { how: 'Show me how', stepsTitle: 'Open Grist BI in Grist Factory Suite', wordCloud: /[Ww]ord cloud/, add: 'Add the extension', importFile: 'Import a file…', close: 'Close', failedTitle: 'The extension could not be added', standalone: /Grist(?:’|')s right panel|right-hand panel of Grist|right panel of Grist/, noTable: /no table to analy[sz]e/, noFit: /no table in this document has/, notOpened: 'Template not opened' }
     };
     const setLang = async (lang) => { await frame.evaluate((l) => GristBI.i18n.setLang(l), lang); await frame.waitForTimeout(400); };
 
@@ -3696,25 +3696,35 @@ async function deadEndScenario(browser, origin, { mode }) {
     }
 
     if (mode === 'standalone') {
-      // Un vrai clic sur le bouton grisé : la fenêtre du grisé du guide (section 5) dit comment passer à GFS, avec les mots du panneau de Grist.
-      await frame.click('.tile-wordcloud-action', { force: true });
-      await frame.waitForSelector('#pp-dialog-modal:not([hidden])', { timeout: 5000 }).catch(() => problems.push('hors de GFS : le clic sur le bouton grisé n\'ouvre aucune fenêtre'));
-      const text = await dialogText();
-      if (text && (!T.fr.standalone.test(text) || !/Grist Factory Suite/.test(text))) problems.push('la fenêtre du grisé ne dit pas comment passer à GFS : « ' + (text || '').slice(0, 260) + ' »');
-      await closeDialog('Fermer');
-      // Au clavier : le bouton reçoit le focus (il n'est jamais `disabled`) et Entrée fait le même geste.
-      await frame.focus('.tile-wordcloud-action');
-      await page.keyboard.press('Enter');
-      await frame.waitForSelector('#pp-dialog-modal:not([hidden])', { timeout: 5000 }).catch(() => problems.push('hors de GFS : Entrée sur le bouton grisé n\'ouvre aucune fenêtre'));
-      await closeDialog('Fermer');
-      await setLang('en');
-      await frame.click('.tile-wordcloud-action', { force: true });
-      await frame.waitForSelector('#pp-dialog-modal:not([hidden])', { timeout: 5000 }).catch(() => problems.push('(en) le clic sur le bouton grisé n\'ouvre aucune fenêtre'));
-      const textEn = await dialogText();
-      if (textEn && !T.en.standalone.test(textEn)) problems.push('(en) la fenêtre du grisé : « ' + textEn.slice(0, 260) + ' »');
-      await closeDialog('Close');
+      // Un vrai clic sur le bouton grisé : la fenêtre du grisé dit d'abord ce que la fonction demande ; « Comment faire ? » ouvre la marche à suivre du guide (section 5),
+      // avec les mots du panneau de Grist (audit de l'interface, changement 12 : d'un seul tenant elle faisait 454 signes).
+      const openGreyed = async (lang, how) => {
+        if (how === 'Enter') { await frame.focus('.tile-wordcloud-action'); await page.keyboard.press('Enter'); } else await frame.click('.tile-wordcloud-action', { force: true });
+        await frame.waitForSelector('#pp-dialog-modal:not([hidden])', { timeout: 5000 }).catch(() => problems.push('(' + lang + ') hors de GFS : ' + (how || 'le clic') + ' sur le bouton grisé n\'ouvre aucune fenêtre'));
+        return (await dialogText()) || '';
+      };
+      for (const lang of ['fr', 'en']) {
+        if (lang === 'en') await setLang('en');
+        const first = await openGreyed(lang);
+        if (!/Grist Factory Suite/.test(first) || !T[lang].wordCloud.test(first)) problems.push('(' + lang + ') la 1re fenêtre ne dit pas ce que la fonction demande : « ' + first.slice(0, 260) + ' »');
+        if (T[lang].standalone.test(first)) problems.push('(' + lang + ') la marche à suivre est déjà dans la 1re fenêtre : « ' + first.slice(0, 260) + ' »');
+        const shown = (await dialogButtons()).filter((b) => b.length > 1).sort();
+        if (JSON.stringify(shown) !== JSON.stringify([T[lang].how, T[lang].close].sort())) problems.push('(' + lang + ') boutons de la 1re fenêtre : ' + JSON.stringify(shown));
+        await frame.click('#pp-dialog-modal button:has-text("' + T[lang].how + '")');
+        await frame.waitForFunction((title) => { const m = document.querySelector('#pp-dialog-modal'); return m && m.innerText.includes(title); }, T[lang].stepsTitle, { timeout: 5000 })
+          .catch(() => problems.push('(' + lang + ') « ' + T[lang].how + ' » n\'ouvre pas la marche à suivre'));
+        const second = (await dialogText()) || '';
+        if (!T[lang].standalone.test(second) || !/Grist Factory Suite/.test(second)) problems.push('(' + lang + ') la marche à suivre ne dit pas comment passer à GFS : « ' + second.slice(0, 260) + ' »');
+        if (/\{|undefined|NaN/.test(first + second)) problems.push('(' + lang + ') variable restée dans la fenêtre du grisé');
+        await closeDialog(T[lang].close);
+      }
       await setLang('fr');
-      verified.push('hors de GFS : un vrai clic (et Entrée) sur le bouton grisé ouvre la fenêtre qui dit « dans le panneau de droite de Grist, remplacez l’adresse du widget par celle de GFS » (fr et en), « Fermer » la ferme');
+      // Au clavier : le bouton reçoit le focus (il n'est jamais `disabled`), Entrée fait le même geste, et « Fermer » n'ouvre rien d'autre.
+      await openGreyed('fr', 'Enter');
+      await closeDialog('Fermer');
+      await frame.waitForTimeout(300);
+      if (await frame.evaluate(() => { const m = document.querySelector('#pp-dialog-modal'); return !!m && getComputedStyle(m).display !== 'none'; })) problems.push('« Fermer » a ouvert une autre fenêtre : « ' + (await dialogText()) + ' »');
+      verified.push('hors de GFS : un vrai clic (et Entrée) sur le bouton grisé dit ce que la fonction demande ; « Comment faire ? » / “Show me how” ouvre la marche à suivre (« dans le panneau de droite de Grist, remplacez l’adresse du widget par celle de GFS »), « Fermer » s\'arrête là (fr et en)');
     }
 
     if (mode === 'noTables') {

@@ -12,8 +12,8 @@
   "en": "Inside Grist Factory Suite the colours are those of the ambiance chosen in GFS: this choice changes nothing while one is applied."
  },
  "settings.credits.bioText": {
-  "fr": "Grist Factory conçoit des widgets libres pour Grist. Dashboard BI en est un : croiser vos données Grist dans des tableaux de bord multi-tuiles avec cross-filtering et drill-down, directement dans Grist.",
-  "en": "Grist Factory builds free and open-source widgets for Grist. Dashboard BI is one of them: cross-reference your Grist data in multi-tile dashboards with cross-filtering and drill-down, directly inside Grist."
+  "fr": "Grist Factory conçoit des widgets libres pour Grist. Celui-ci réunit vos données dans des tableaux de bord dont les tuiles se filtrent entre elles.",
+  "en": "Grist Factory builds free and open-source widgets for Grist. This one brings your data together in dashboards whose tiles filter each other."
  },
  "keywords.needsGfs.note": {
   "fr": "Demande l’extension « Mots-clés des PDF » de Grist Factory Suite.",
@@ -28,8 +28,8 @@
   "en": "This feature needs Grist Factory Suite"
  },
  "ext.standalone.body": {
-  "fr": "« {feature} » fait partie de l’extension « {extension} », disponible quand Grist BI tourne dans Grist Factory Suite. Pour l’ajouter sans rien perdre : dans le panneau de droite de Grist, remplacez l’adresse du widget par celle de Grist Factory Suite. Ne passez pas par la galerie des widgets : elle effacerait les réglages de cette vue. Vos rapports et vos réglages restent tels quels, et vous pourrez revenir à l’adresse de Grist BI à tout moment.",
-  "en": "“{feature}” is part of the “{extension}” extension, available when Grist BI runs inside Grist Factory Suite. To add it without losing anything: in Grist’s right panel, replace the widget’s address with the Grist Factory Suite address. Do not use the widget gallery: it would erase this view’s settings. Your reports and settings stay as they are, and you can switch back to the Grist BI address at any time."
+  "fr": "« {feature} » fait partie de l’extension « {extension} », disponible quand Grist BI est ouvert dans Grist Factory Suite. Vos rapports ne changent pas.",
+  "en": "“{feature}” is part of the “{extension}” extension, available when Grist BI is open in Grist Factory Suite. Your reports do not change."
  },
  "chart.wordCloudNeedsExtension": {
   "fr": "Nuage de mots : l’extension « Nuage de mots » n’est pas encore ajoutée (Apps et extensions, dans Grist Factory Suite).",
