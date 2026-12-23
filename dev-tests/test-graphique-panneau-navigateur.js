@@ -1,6 +1,6 @@
 /*
- * Le panneau « Ajouter une visualisation » du module graphique (kit/js/graphique/panneau.js) dans un VRAI navigateur, avec le vrai ECharts du dépôt, les vrais jetons et la vraie feuille de style
- * (kit/css/tokens.css, kit/css/graphique.css) : de vrais clics, de vraies frappes de touche, de vrais menus. L'hôte est un faux (une page de l'essai) qui donne quatre tables : `Ventes` (lisible),
+ * Le panneau « Ajouter une visualisation » du module graphique (js/graphique/panneau.js, copie de travail de la consigne GFS 045) dans un VRAI navigateur, avec le vrai ECharts du dépôt, les vrais jetons et la vraie feuille de style
+ * (kit/css/tokens.css, css/graphique.css) : de vrais clics, de vraies frappes de touche, de vrais menus. L'hôte est un faux (une page de l'essai) qui donne quatre tables : `Ventes` (lisible),
  * `Clients` (lisible), `Vide` (aucune ligne), `Illisible` (la lecture échoue) et `Lent` (la lecture met une demi-seconde).
  *  - OUVERTURE : les neuf formes en groupe de boutons radio (une seule dans l'ordre de tabulation, les flèches passent de l'une à l'autre), le choix de table, le nombre de lignes, un aperçu qui DESSINE ;
  *  - FORMES : chacune des neuf, cliquée, dessine sans refus ni message d'erreur ;
@@ -8,7 +8,7 @@
  *    un champ obligatoire vidé le dit (« À régler : … ») et bloque « Ajouter » ;
  *  - TABLES : une autre table donne SES colonnes seulement, une table vide ou illisible le dit, le dernier choix gagne quand deux lectures se croisent ;
  *  - AJOUTER : le rappel reçoit la définition écrite (seulement ce que la forme montre) et la table ; un refus de l'hôte (faux ou exception) est dit, le bouton se rouvre ; Échap et la croix annulent ;
- *  - MODIFIER : une définition donnée ouvre « Modifier », ses réglages repris, « Options » ouvert ; un réglage que le module refuse (100 %) ou n'a pas encore dessiné (repère) est dit avec ses mots ;
+ *  - MODIFIER : une définition donnée ouvre « Modifier », ses réglages repris, « Options » ouvert ; un réglage que le module refuse (petits multiples) ou n'a pas encore dessiné (repère) est dit avec ses mots ;
  *  - LANGUE ET MISE EN PAGE : l'anglais, l'agencement qui suit la largeur du panneau (conteneur), aucun champ sans nom accessible, aucune erreur ni avertissement de console ;
  *  - FIN : `detruire` libère l'aperçu et une lecture qui arrive après n'écrit rien.
  * Lancer (Playwright et Chromium requis) : NODE_PATH=$(npm root -g) node dev-tests/test-graphique-panneau-navigateur.js
@@ -29,12 +29,12 @@ const ROOT = path.join(__dirname, '..');
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.json': 'application/json' };
 
 const PAGE = `<!doctype html><html lang="fr"><head><meta charset="utf-8"><title>panneau</title>
-<link rel="stylesheet" href="/kit/css/tokens.css"><link rel="stylesheet" href="/kit/css/graphique.css"></head>
+<link rel="stylesheet" href="/kit/css/tokens.css"><link rel="stylesheet" href="/css/graphique.css"></head>
 <body style="margin:0;background:var(--bg)"><div id="zone" style="width:420px;height:820px"></div>
 <script src="/js/vendor/echarts/echarts.min.js"></script>
 <script type="module">
-import * as g from '/kit/js/graphique/index.js';
-import { creerPanneau } from '/kit/js/graphique/panneau.js';
+import * as g from '/js/graphique/index.js';
+import { creerPanneau } from '/js/graphique/panneau.js';
 const regions = ['Nord', 'Sud', 'Est', 'Ouest'];
 const ventes = []; for (let i = 0; i < 60; i += 1) ventes.push({ id: i + 1, Region: regions[i % 4], Produit: ['A', 'B', 'C'][i % 3], Date: '2025-' + String((i % 12) + 1).padStart(2, '0') + '-10', Montant: 100 + i * 5, Quantite: 1 + (i % 7), Marge: 0.1 + (i % 5) / 10 });
 const clients = []; for (let i = 0; i < 20; i += 1) clients.push({ id: i + 1, Nom: 'Client ' + i, Ville: ['Lyon', 'Paris', 'Nantes', 'Lille'][i % 4], Segment: ['Pro', 'Particulier'][i % 2], CA: 1000 + i * 90, Age: 25 + i, Points: i * 3 });
@@ -295,10 +295,15 @@ async function scenario(navigateur, base, nom, f) {
       verifie(JSON.stringify(await page.evaluate(() => window.__appels.ajouts[0].d)) === JSON.stringify({ v: 2, type: 'pie', table: 'Clients', dimension: 'Segment', aggFn: 'sum', measure: 'CA', donut: true }), 'modifier : la définition revient identique');
     });
     await scenario(navigateur, base, 'refus du module', async (page) => {
+      // L'empilé à 100 % est dessiné depuis la consigne GFS 045 : l'aperçu s'affiche et « Enregistrer » est actif ; ce que le module refuse encore (petits multiples) est nommé.
       await page.evaluate(() => window.__ouvrir('fr', { v: 2, type: 'bar', table: 'Ventes', dimension: 'Region', aggFn: 'sum', measure: 'Montant', seriesColumn: 'Produit', stacked: true, stackPercent: true }));
-      await page.waitForFunction(() => /100/.test(document.querySelector('.gr-message').textContent));
+      await attendreApercu(page);
       let s = await lire(page);
-      verifie(s.erreur && !s.ajouterActif && /Empilé à 100/.test(s.message), `refus : un réglage refusé par le module est nommé (« ${s.message} »)`);
+      verifie(!s.erreur && s.ajouterActif && !/Pas encore dessiné/.test(s.message), `100 % : l'empilé à 100 % se dessine sans refus ni réserve (« ${s.message} »)`);
+      await page.evaluate(() => window.__ouvrir('fr', { v: 2, type: 'bar', table: 'Ventes', dimension: 'Region', aggFn: 'sum', measure: 'Montant', seriesColumn: 'Produit', smallMultiples: true }));
+      await page.waitForFunction(() => /Petits multiples/.test(document.querySelector('.gr-message').textContent));
+      s = await lire(page);
+      verifie(s.erreur && !s.ajouterActif && /Petits multiples/.test(s.message), `refus : un réglage refusé par le module est nommé (« ${s.message} »)`);
       await page.evaluate(() => window.__ouvrir('fr', { v: 2, type: 'bar', table: 'Ventes', dimension: 'Region', aggFn: 'sum', measure: 'Montant', refLine: 'average' }));
       await page.waitForFunction(() => /Pas encore dessiné/.test(document.querySelector('.gr-message').textContent));
       s = await lire(page);

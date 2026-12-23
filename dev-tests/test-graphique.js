@@ -1,5 +1,5 @@
 /*
- * Essais du module graphique commun (kit/js/graphique/ depuis le kit 0.50.0, consigne GFS 043 : le module n'est plus dans ce dépôt ; pas encore branché à l'interface, voir GFS-ETAT.md « Module graphique commun avec Publipostage+ ») :
+ * Essais du module graphique commun (copie de travail js/graphique/ depuis la consigne GFS 045, en attendant que GFS la range ; kit/js/graphique/ depuis le kit 0.50.0, consigne GFS 043 ; pas encore branché à l'interface, voir GFS-ETAT.md « Module graphique commun avec Publipostage+ ») :
  *  - HYGIÈNE : les règles que GFS applique au module du calendrier du kit et a dites s'appliquer à celui-ci (consigne 021) — modules ES par chemins relatifs, ni `import()` ni adresse,
  *    ni HTML par chaîne, ni `eval`, ni `window`/`grist`/stockage, 600 lignes au plus par fichier, moins de 81 par fonction ;
  *  - la définition v2 (lecture défensive, version, agrégat « aucun » et agrégat inconnu REFUSÉ, `measures` / `seriesColumn` exclusifs, aller-retour) et sa couverture de TOUS les champs que
@@ -17,8 +17,8 @@ const { pathToFileURL } = require('url');
 const { read, loadApiWithFakeConfigTable } = require('./lib/helpers.js');
 
 const ROOT = path.join(__dirname, '..');
-const DOSSIER = path.join(ROOT, 'kit', 'js', 'graphique');
-const fichiers = fs.readdirSync(DOSSIER).filter((f) => f.endsWith('.js')).map((f) => ({ file: `kit/js/graphique/${f}`, text: fs.readFileSync(path.join(DOSSIER, f), 'utf8') }));
+const DOSSIER = path.join(ROOT, 'js', 'graphique');
+const fichiers = fs.readdirSync(DOSSIER).filter((f) => f.endsWith('.js')).map((f) => ({ file: `js/graphique/${f}`, text: fs.readFileSync(path.join(DOSSIER, f), 'utf8') }));
 
 // Le code sans ses commentaires ni ses chaînes : ce que les règles visent (une chaîne qui cite `innerHTML` pour l'interdire n'est pas un emploi). Même fonction que kit/test/sources.mjs.
 const code = (text) => text
@@ -58,15 +58,15 @@ function longueursDeFonctions(source) {
 
   // --- Hygiène ------------------------------------------------------------------------------------------------------------
   {
-    assert.ok(fichiers.length >= 6, `${fichiers.length} fichiers dans kit/js/graphique/`);
+    assert.ok(fichiers.length >= 6, `${fichiers.length} fichiers dans js/graphique/`);
     const connus = new Set(fichiers.map((f) => f.file));
     for (const { file, text } of fichiers) {
       assert.match(text, /^\/\/ \S/, `${file} : commentaire de tête`);
       for (const [, cible] of text.matchAll(/^\s*(?:import|export)\s[^;]*?from\s+'([^']+)'/gm)) {
-        // Le kit n'entre dans le module que par lien-kit.js, qui n'en prend que `dom.js` (h) et `i18n.js` (createI18n) : rangé dans le kit (0.50.0), ces deux chemins sont `../dom.js` et `../i18n.js`.
-        if (file === 'kit/js/graphique/lien-kit.js') { assert.match(cible, /^\.\.\/(dom|i18n)\.js$/, `${file} importe ${cible}`); continue; }
+        // Le kit n'entre dans le module que par lien-kit.js, qui n'en prend que `dom.js` (h) et `i18n.js` (createI18n) : dans cette copie de travail (consigne GFS 045) ses deux chemins sont `../../kit/js/dom.js` et `../../kit/js/i18n.js` ; rangé dans le kit ils redeviennent `../dom.js` et `../i18n.js`.
+        if (file === 'js/graphique/lien-kit.js') { assert.match(cible, /^\.\.\/\.\.\/kit\/js\/(dom|i18n)\.js$/, `${file} importe ${cible}`); continue; }
         assert.match(cible, /^\.\/[a-z0-9-]+\.js$/, `${file} importe ${cible}`);
-        assert.ok(connus.has(`kit/js/graphique/${cible.slice(2)}`), `${file} importe ${cible}, qui n'existe pas dans le module`);
+        assert.ok(connus.has(`js/graphique/${cible.slice(2)}`), `${file} importe ${cible}, qui n'existe pas dans le module`);
       }
       const corps = code(text);
       assert.doesNotMatch(corps, /\bimport\s*\(|\brequire\s*\(|https?:\/\//, `${file} : import dynamique, require ou adresse`);
@@ -86,9 +86,9 @@ function longueursDeFonctions(source) {
     console.log(`OK hygiène — ${fichiers.length} fichiers : imports relatifs, rien d'externe, 600 lignes et 80 par fonction`);
   }
 
-  // --- La feuille de style du panneau (kit/css/graphique.css) : les règles que GFS applique à celle du calendrier ----------------------------------
+  // --- La feuille de style du panneau (css/graphique.css) : les règles que GFS applique à celle du calendrier ----------------------------------
   {
-    const feuille = fs.readFileSync(path.join(ROOT, 'kit', 'css', 'graphique.css'), 'utf8');
+    const feuille = fs.readFileSync(path.join(ROOT, 'css', 'graphique.css'), 'utf8');
     const sansCommentaires = feuille.replace(/\/\*[\s\S]*?\*\//g, '');
     assert.doesNotMatch(sansCommentaires, /#[0-9a-fA-F]{3,8}\b|\brgba?\(|\bhsla?\(|z-index\s*:\s*-?\d/, 'aucune couleur ni z-index en dur (les jetons du kit)');
     assert.ok(feuille.split('\n').length <= 600, 'la feuille tient en 600 lignes');
@@ -156,7 +156,10 @@ function longueursDeFonctions(source) {
     assert.strictEqual(mesures.ok, true);
     assert.deepStrictEqual(mesures.definition.measures, [{ column: 'A', aggFn: 'sum', color: '#aabbcc', type: 'line' }, { column: 'B' }], 'couleur en minuscules, couleur et type invalides écartés, entrées sans colonne écartées');
     assert.ok(mesures.ignores.includes('measures'), 'les mesures écartées sont dites');
-    assert.strictEqual(m.lireDefinition({ type: 'bar', measures: Array.from({ length: 12 }, (_, i) => ({ column: `C${i}` })) }).definition.measures.length, 8, '8 séries au plus (comme Publipostage+)');
+    assert.strictEqual(m.lireDefinition({ type: 'bar', measures: Array.from({ length: 12 }, (_, i) => ({ column: `C${i}` })) }).definition.measures.length, 12, 'plus de huit séries (consigne GFS 045 : Publipostage+ en importe plus de huit)');
+    const trop = m.lireDefinition({ type: 'bar', measures: Array.from({ length: 30 }, (_, i) => ({ column: `C${i}` })) });
+    assert.strictEqual(trop.definition.measures.length, 24, '24 séries au plus');
+    assert.ok(trop.ignores.includes('measures'), 'les séries au-delà du plafond sont dites');
     assert.deepStrictEqual(m.lireDefinition({ type: 'bar', measures: [{ column: 'A', aggFn: 'median' }] }), { ok: false, raison: 'agregat', champ: 'measures' });
 
     // Entrée hostile : une configuration est écrite par n'importe qui dans le document.

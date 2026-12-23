@@ -1,5 +1,5 @@
 /*
- * Essais des FORMES ajoutées au dessin du module graphique commun (kit/js/graphique/), une section par forme, sans navigateur (faux ECharts de dev-tests/lib/graphique-faux.js) ; la comparaison pixel à pixel
+ * Essais des FORMES ajoutées au dessin du module graphique commun (copie de travail js/graphique/ depuis la consigne GFS 045 ; kit/js/graphique/ avant), une section par forme, sans navigateur (faux ECharts de dev-tests/lib/graphique-faux.js) ; la comparaison pixel à pixel
  * avec le dessin de Grist BI est dans dev-tests/test-graphique-navigateur.js. Le premier lot (barres, courbe, aire, secteurs) est dans dev-tests/test-graphique-dessin.js.
  *  - nuage de points et bulles : les points sont ceux de js/data.js (`groupByAggregate`, `splitBySeries`, `bubblePoints`) sur plusieurs définitions, l'aire d'une bulle suit la taille (`bubbleDiameters`),
  *    une taille nulle n'est pas une bulle, une couleur = une série et une entrée de légende, « aucun » = un point par ligne (échantillon dit), le clic rend les rangs de la source, le redimensionnement
@@ -19,7 +19,7 @@ const path = require('path');
 const { pathToFileURL } = require('url');
 const { fauxElement, fauxEcharts } = require('./lib/graphique-faux');
 
-const DOSSIER = path.join(__dirname, '..', 'kit', 'js', 'graphique');
+const DOSSIER = path.join(__dirname, '..', 'js', 'graphique');
 const charger = (nom) => import(pathToFileURL(path.join(DOSSIER, nom)).href);
 
 const LIGNES = [
