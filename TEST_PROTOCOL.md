@@ -1787,18 +1787,19 @@ décisions d'Antoine (logo/Crédits/GPL accepté, Manrope refusé, bilingue dép
 
 ### `js/data-tiles.js` — `GristBI.data.timeSeriesMeasures` (23/12/2026 : les mesures de temps sans moteur SQL, Node pour tout, Playwright pour la page)
 
-Remplace le SQL de `js/duckdb-engine.js:timeSeriesMeasures` (retiré). Essai : `node dev-tests/test-time-series.js` (211 vérifications, **17 versions fautives vues sur 17**), comparé à un calcul INDÉPENDANT écrit dans l'essai (boucles et `Map`, jamais le code testé).
+Remplace le SQL de `js/duckdb-engine.js:timeSeriesMeasures` (retiré). Essai : `node dev-tests/test-time-series.js` (269 vérifications, **21 versions fautives vues sur 21**), comparé à un calcul INDÉPENDANT écrit dans l'essai (boucles et `Map`, jamais le code testé).
 
 - [x] Période mensuelle `AAAA-MM-01` : deux lignes du même mois s'additionnent ; ordre des périodes = ordre chronologique, pas d'apparition ✅
 - [x] `cumulative` : somme courante, valeur NÉGATIVE comprise ; `ytd` : repart de zéro à chaque nouvelle année pendant que `cumulative` continue ✅
 - [x] `previousYear` : retrouvé PAR CLÉ (même mois, année précédente), jamais par position ; `null` quand le mois n'existe pas, `0` quand il vaut vraiment 0 ✅
 - [x] Agrégats : `sum`, `avg` (= somme / nombre de lignes, pas de valeurs lues), `count` (toutes les lignes datées, même sans nombre), `min`/`max` (numériques seulement), agrégat inconnu = somme ✅
-- [x] Dates : seule une chaîne ISO stricte `AAAA-MM-JJ` compte ; une ligne dont la date ne s'analyse pas est ignorée, jamais lue comme une autre date ✅
+- [x] Dates : une chaîne ISO `AAAA-MM-JJ` compte, ainsi qu'une date-heure ISO sans fuseau (`AAAA-MM-JJ HH:MM:SS`, `T`, secondes et fraction facultatives) lue à son jour ; fuseau (`Z`, `+02:00`), `JJ/MM/AAAA`, `AAAA/MM/JJ`, `AAAA-M-J`, heure impossible, espace de fin : ignorés, jamais lus comme une autre date ✅
 - [x] Cellule de mesure vide, texte ou `NaN` : ignorée, jamais lue comme 0 ; une chaîne numérique (`'12'`) ne compte pas ✅
 - [x] Entrées : tableau vide -> `[]` ; un nom de colonne vide ou qui n'est pas un texte LÈVE (comme l'ancien garde-fou d'identifiant SQL) ✅
 - [x] 120 000 lignes en moins de deux secondes ✅
 - [x] Plus aucun appel au moteur dans le code (`useDuckDb`, `setDuckDbThreshold`, `VENDOR_BASE_URL`, `duckdbEngine`) : l'essai lit chaque fichier de `js/` ✅
 - [x] 🌐 Vrai `index.html`, page directe ET cadre isolé : aucune requête `duckdb`/`.wasm`/`arrow`, une tuile en mode mesure (Cumul) se dessine et son résultat est lu, 0 erreur de console, 6 000 lignes calculées dans la page ✅
+- [x] **Comparée à l'ancien moteur (DuckDB, commit `6994088`) le 23/12/2026, une fois, à la main** : 14 jeux fabriqués x 6 agrégats = 84 cas, 74 égaux (60 au bit près), 10 écarts expliqués (un `NaN` dans une mesure ; dates en texte de formats mélangés : dates-heures ISO corrigées, `JJ/MM/AAAA` et autres non lus) ✅
 - [ ] **[NON TESTABLE ICI]** comparaison avec les valeurs que DuckDB rendait sur un vrai document de plusieurs centaines de milliers de lignes (DuckDB n'est plus dans le dépôt : la référence est le calcul indépendant de l'essai) ⬜
 - [ ] **[NON TESTABLE ICI]** ce que `worker-src 'self' blob:` (gardé volontairement) permet ou refuse chez GFS, avec et sans l'extension pdf.js ⬜
 
