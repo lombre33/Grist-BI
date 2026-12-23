@@ -7,8 +7,8 @@
       "en": "Overview"
     },
     "description": {
-      "fr": "Chiffres clés avec tendance, courbe, barres et anneau sur l’une de vos tables. Il lui faut une colonne de catégories.",
-      "en": "Key figures with trend, line, bars and donut on one of your tables. Needs a column of categories."
+      "fr": "Chiffres clés avec évolution, courbe, barres et anneau sur l’une de vos tables. Il lui faut une colonne de catégories.",
+      "en": "Key figures with change, line, bars and donut on one of your tables. Needs a column of categories."
     },
     "etiquettes": [
       {
@@ -38,8 +38,8 @@
       "en": "Trend over time"
     },
     "description": {
-      "fr": "Chiffre clé avec tendance, courbe, aire empilée par catégorie et barres par mois. Il lui faut une colonne de dates.",
-      "en": "Key figure with trend, line, stacked area by category and bars by month. Needs a column of dates."
+      "fr": "Chiffre clé avec évolution, courbe, aire empilée par catégorie et barres par mois. Il lui faut une colonne de dates.",
+      "en": "Key figure with change, line, stacked area by category and bars by month. Needs a column of dates."
     },
     "etiquettes": [
       {

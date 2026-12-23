@@ -28,8 +28,8 @@
   "en": "This feature needs Grist Factory Suite"
  },
  "ext.standalone.body": {
-  "fr": "« {feature} » fait partie de l’extension « {extension} », disponible quand Grist BI est ouvert dans Grist Factory Suite. Vos rapports ne changent pas.",
-  "en": "“{feature}” is part of the “{extension}” extension, available when Grist BI is open in Grist Factory Suite. Your reports do not change."
+  "fr": "« {feature} » fait partie de l’extension « {extension} », disponible quand Grist BI est ouvert dans Grist Factory Suite. Vos tableaux de bord ne changent pas.",
+  "en": "“{feature}” is part of the “{extension}” extension, available when Grist BI is open in Grist Factory Suite. Your dashboards do not change."
  },
  "chart.wordCloudNeedsExtension": {
   "fr": "Nuage de mots : l’extension « Nuage de mots » n’est pas encore ajoutée (Apps et extensions, dans Grist Factory Suite).",

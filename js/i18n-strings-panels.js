@@ -148,8 +148,8 @@
     'comments.submit': { fr: 'Ajouter', en: 'Add' },
     'comments.count': { fr: '{n} {n|commentaire|commentaires}', en: '{n} {n|comment|comments}' },
     'comments.noReport': {
-      fr: 'Commentaire ajouté, mais sans rapport : celui-ci n\'est pas encore enregistré. Changez quelque chose dans le tableau de bord, et les prochains commentaires y seront rattachés.',
-      en: 'Comment added, but without a report: this one isn\'t saved yet. Change something in the dashboard, and the next comments will be attached to it.'
+      fr: 'Commentaire ajouté, mais pas rattaché à ce tableau de bord, qui n’est pas encore enregistré. Changez quelque chose, et les prochains commentaires y seront rattachés.',
+      en: 'Comment added, but not attached to this dashboard, which isn\'t saved yet. Change something, and the next comments will be attached to it.'
     },
     'comments.tag.title': { fr: 'Taguer une personne', en: 'Tag a person' },
     'comments.tag.noAddress': { fr: "Cette personne n'a pas d'adresse connue : elle ne peut pas être taguée, rien n'a été écrit.", en: "This person has no known address, so they can't be tagged. Nothing was written." },
@@ -223,14 +223,14 @@
     'pbixImport.csvCreateFailed': { fr: 'Échec de la création de la table — voir la console (F12).', en: 'Failed to create the table — see the console (F12).' },
 
 
-    // --- Panneau latéral « Ajouter / Modifier une visualisation » (js/main.js ; audit UI/UX du
+    // --- Panneau latéral « Ajouter / Modifier une tuile » (js/main.js ; audit UI/UX du
     // 18/11/2026, lot 2). Les noms de type viennent de `tileForm.type.*`, les lignes des cartes de
     // `advice.*` (js/advice.js). ---
     'tilePanel.open': { fr: 'Ajouter', en: 'Add' },
-    'tilePanel.open.aria': { fr: 'Ajouter une visualisation', en: 'Add a visualization' },
-    'tilePanel.welcomeAdd': { fr: 'Ajouter une visualisation', en: 'Add a visualization' },
-    'tilePanel.title.add': { fr: 'Ajouter une visualisation', en: 'Add a visualization' },
-    'tilePanel.title.edit': { fr: 'Modifier la visualisation', en: 'Edit the visualization' },
+    'tilePanel.open.aria': { fr: 'Ajouter une tuile', en: 'Add a tile' },
+    'tilePanel.welcomeAdd': { fr: 'Ajouter une tuile', en: 'Add a tile' },
+    'tilePanel.title.add': { fr: 'Ajouter une tuile', en: 'Add a tile' },
+    'tilePanel.title.edit': { fr: 'Modifier la tuile', en: 'Edit the tile' },
     'tilePanel.close': { fr: 'Fermer', en: 'Close' },
     'tilePanel.choose.lead': { fr: 'Quelle question voulez-vous poser à vos données ?', en: 'What question do you want to ask your data?' },
     'tilePanel.recommended': { fr: 'Recommandé', en: 'Recommended' },
@@ -240,12 +240,12 @@
     'tilePanel.complete.lead': { fr: 'Ce que vos données permettent et que vos tuiles ne montrent pas encore.', en: 'What your data allows and your tiles do not show yet.' },
     'tilePanel.complete.added': { fr: '« {title} » est ajoutée.', en: '“{title}” was added.' },
     'tilePanel.complete.table': { fr: 'Dans la table « {table} »', en: 'In the “{table}” table' },
-    'tilePanel.complete.addAriaTable': { fr: 'Ajouter la visualisation « {title} » (table « {table} »)', en: 'Add the visualization “{title}” (“{table}” table)' },
+    'tilePanel.complete.addAriaTable': { fr: 'Ajouter la tuile « {title} » (table « {table} »)', en: 'Add the tile “{title}” (“{table}” table)' },
     'tilePanel.column.title': { fr: 'Que faire avec cette colonne ?', en: 'What can I do with this column?' },
     'tilePanel.column.label': { fr: 'Colonne', en: 'Column' },
     'tilePanel.column.table': { fr: 'Table', en: 'Table' },
     'tilePanel.column.tableLoading': { fr: 'Lecture de la table « {table} »…', en: 'Reading table “{table}”…' },
-    'tilePanel.column.tableScope': { fr: 'Les propositions portent sur la table « {table} » : seules les visualisations posées sur cette table comptent.', en: 'Suggestions are about table “{table}”: only visualizations placed on that table count.' },
+    'tilePanel.column.tableScope': { fr: 'Les propositions portent sur la table « {table} » : seules les tuiles posées sur cette table comptent.', en: 'Suggestions are about table “{table}”: only tiles placed on that table count.' },
     'tilePanel.column.tableFailed': { fr: 'La table « {table} » n\'a pas pu être lue : aucune colonne à proposer.', en: 'Table “{table}” could not be read: no column to suggest.' },
     'tilePanel.column.tableEmpty': { fr: 'La table « {table} » est vide : aucune colonne à proposer.', en: 'Table “{table}” is empty: no column to suggest.' },
     'tilePanel.column.placeholder': { fr: 'Choisir une colonne', en: 'Pick a column' },
@@ -264,8 +264,8 @@
     'tilePanel.join.add': { fr: 'Relier « {table} »', en: 'Link “{table}”' },
     'tilePanel.join.addAria': { fr: 'Relier la table « {table} » par la colonne « {column} »', en: 'Link the “{table}” table through the “{column}” column' },
     'tilePanel.join.done': {
-      fr: '« {table} » est reliée : ses colonnes ({axes}…) sont disponibles. Menu Données › « Joindre une autre table » pour la retirer.',
-      en: '“{table}” is linked: its columns ({axes}…) are now available. Data menu › “Join another table” to remove it.'
+      fr: '« {table} » est reliée : ses colonnes ({axes}…) sont disponibles. Menu Données › « Relier une autre table » pour la retirer.',
+      en: '“{table}” is linked: its columns ({axes}…) are now available. Data menu › “Link another table” to remove it.'
     },
     // « Compter les lignes liées » (js/advice-join.js, lot 4c) : d'autres lignes visent celles de la table de travail (une Référence, ou une liste qui les désigne).
     'advice.join.count.title': { fr: 'Nombre de lignes de « {table} » par ligne', en: 'Number of “{table}” rows per row' },
@@ -291,30 +291,30 @@
     // « Ajouter une page entière » (js/advice-pages.js) : les modèles de rapport proposés comme pages d'un tableau de bord déjà commencé.
     'advice.pages.title': { fr: 'Onglet « {page} »', en: '“{page}” tab' },
     'advice.pages.reason.overview': {
-      fr: '{n} nouvelles visualisations pour voir l\'ensemble d\'un coup d\'œil : {titles}',
-      en: '{n} new charts to see the big picture at a glance: {titles}'
+      fr: '{n} nouvelles tuiles pour voir l\'ensemble d\'un coup d\'œil : {titles}',
+      en: '{n} new tiles to see the big picture at a glance: {titles}'
     },
     'advice.pages.reason.evolution': {
-      fr: '{n} nouvelles visualisations pour suivre l\'évolution dans le temps : {titles}',
-      en: '{n} new charts to follow how things change over time: {titles}'
+      fr: '{n} nouvelles tuiles pour suivre l\'évolution dans le temps : {titles}',
+      en: '{n} new tiles to follow how things change over time: {titles}'
     },
     'advice.pages.reason.breakdown': {
-      fr: '{n} nouvelles visualisations pour voir comment le total se répartit : {titles}',
-      en: '{n} new charts to see how the total splits up: {titles}'
+      fr: '{n} nouvelles tuiles pour voir comment le total se répartit : {titles}',
+      en: '{n} new tiles to see how the total splits up: {titles}'
     },
     'tilePanel.pages.title': { fr: 'Ajouter un onglet entier', en: 'Add a whole tab' },
     'tilePanel.pages.lead': {
-      fr: 'Un ensemble de visualisations qui se complètent, dans un nouvel onglet.',
-      en: 'A set of charts that work together, in a new tab.'
+      fr: 'Un ensemble de tuiles qui se complètent, dans un nouvel onglet.',
+      en: 'A set of tiles that work together, in a new tab.'
     },
     'tilePanel.pages.add': { fr: 'Ajouter l’onglet', en: 'Add the tab' },
     'tilePanel.pages.addAria': {
-      fr: 'Ajouter l’onglet « {page} » ({n} visualisations)',
-      en: 'Add the “{page}” tab ({n} charts)'
+      fr: 'Ajouter l’onglet « {page} » ({n} tuiles)',
+      en: 'Add the “{page}” tab ({n} tiles)'
     },
     'tilePanel.pages.added': {
-      fr: 'Onglet « {page} » ajouté : {n} {n|visualisation|visualisations}.',
-      en: '“{page}” tab added: {n} {n|chart|charts}.'
+      fr: 'Onglet « {page} » ajouté : {n} {n|tuile|tuiles}.',
+      en: '“{page}” tab added: {n} {n|tile|tiles}.'
     },
     'tilePanel.column.found': { fr: '{n} {n|proposition|propositions} pour « {column} ».', en: '{n} {n|suggestion|suggestions} for “{column}”.' },
     'tilePanel.back': { fr: 'Changer de type', en: 'Change type' },
@@ -329,14 +329,14 @@
     'tileForm.error.thresholds': { fr: 'Le seuil orange doit être inférieur au seuil vert.', en: 'The orange threshold must be lower than the green one.' },
     'tileForm.error.thresholdsMax': { fr: 'Le seuil vert doit être supérieur à 0 et inférieur au seuil orange.', en: 'The green threshold must be above 0 and lower than the orange one.' },
     'tileForm.error.textRequired': { fr: 'Saisissez le texte à afficher.', en: 'Enter the text to display.' },
-    'tileForm.error.measureRequired': { fr: 'Choisissez la colonne à mesurer.', en: 'Choose the column to measure.' },
+    'tileForm.error.measureRequired': { fr: 'Choisissez la colonne des valeurs.', en: 'Choose the column of values.' },
     'tileForm.error.dimensionRequired': { fr: 'Choisissez la colonne de regroupement.', en: 'Choose the column to group by.' },
     'tileForm.error.measureYRequired': { fr: "Choisissez la colonne de l'axe Y.", en: 'Choose the Y-axis column.' },
     'tileForm.error.comboMeasureRequired': { fr: 'Choisissez la colonne de la courbe, ou passez en Pareto.', en: 'Choose the line column, or switch to Pareto.' },
     'tileForm.error.binsRange': { fr: 'Entrez un nombre entier de classes entre 2 et 60, ou laissez vide.', en: 'Enter a whole number of classes between 2 and 60, or leave empty.' },
     'tileForm.error.thresholdNumber': { fr: 'Le seuil doit être un nombre, ou laissez vide.', en: 'The threshold must be a number, or leave it empty.' },
     'tileForm.error.columnDimensionRequired': { fr: 'Choisissez la colonne qui forme les colonnes du tableau.', en: "Choose the column that forms the table's columns." },
-    'tileForm.error.seriesSameAsDimension': { fr: 'Choisissez une colonne différente de la dimension : une série par valeur de cette colonne.', en: 'Choose a column other than the dimension: one series per value of this column.' },
+    'tileForm.error.seriesSameAsDimension': { fr: 'Choisissez une autre colonne que celle de « Regrouper par » : une série par valeur de cette colonne.', en: 'Choose a column other than the one in “Group by”: one series per value of this column.' },
     'tileForm.error.radarAxisRequired': { fr: 'Ajoutez au moins un axe.', en: 'Add at least one axis.' },
 
     // --- État vide ---
@@ -408,9 +408,9 @@
     'views.toggle.aria': { fr: 'Vues — vue active : {name}', en: 'Views — current view: {name}' },
     'views.toggle.ariaModified': { fr: 'Vues — vue active : {name} (modifiée)', en: 'Views — current view: {name} (modified)' },
     'export.menu.aria': { fr: 'Exporter', en: 'Export' },
-    'blend.title': { fr: 'Joindre une autre table', en: 'Join another table' },
+    'blend.title': { fr: 'Relier une autre table', en: 'Link another table' },
     'emptyState.read.title': { fr: 'Cet onglet est vide', en: 'This tab is empty' },
-    'emptyState.read.text': { fr: 'Ajoutez une première visualisation pour le remplir.', en: 'Add a first visualization to fill it.' },
+    'emptyState.read.text': { fr: 'Ajoutez une première tuile pour le remplir.', en: 'Add a first tile to fill it.' },
 
     // --- Fenêtres de dialogue du kit (js/dialogs.js, audit UI/UX du 18/11/2026) : remplacent
     // window.prompt/confirm/alert, muets dans le cadre isolé de GFS (pas de `allow-modals`). ---
@@ -434,8 +434,8 @@
     'ext.pending.standalone': { fr: 'Pas encore : disponible dans {nom.suite}', en: 'Not yet: available in {nom.suite}' },
     'ext.standalone.title': { fr: 'Cette fonction demande {nom.suite}', en: 'This feature needs {nom.suite}' },
     'ext.standalone.body': {
-      fr: '« {feature} » fait partie de l’extension « {extension} », disponible quand Grist BI est ouvert dans {nom.suite}. Vos rapports ne changent pas.',
-      en: '“{feature}” is part of the “{extension}” extension, available when Grist BI is open in {nom.suite}. Your reports do not change.'
+      fr: '« {feature} » fait partie de l’extension « {extension} », disponible quand Grist BI est ouvert dans {nom.suite}. Vos tableaux de bord ne changent pas.',
+      en: '“{feature}” is part of the “{extension}” extension, available when Grist BI is open in {nom.suite}. Your dashboards do not change.'
     },
     'ext.standalone.how': { fr: 'Comment faire ?', en: 'Show me how' },
     'ext.standalone.steps.title': { fr: 'Ouvrir Grist BI dans {nom.suite}', en: 'Open Grist BI in {nom.suite}' },
@@ -486,8 +486,8 @@
     'tileTitle.table': { fr: 'Table : {columns}', en: 'Table: {columns}' },
     'tileTitle.wordCloud': { fr: 'Nuage de mots : {dimension}', en: 'Word cloud: {dimension}' },
     'tileTitle.cumulative': { fr: 'Cumul : {agg}({measure})', en: 'Running total: {agg}({measure})' },
-    'tileTitle.ytd': { fr: 'YTD : {agg}({measure})', en: 'YTD: {agg}({measure})' },
-    'tileTitle.yoy': { fr: 'Comparaison N-1 : {agg}({measure})', en: 'Year-over-year: {agg}({measure})' },
+    'tileTitle.ytd': { fr: 'Cumul depuis janvier : {agg}({measure})', en: 'Total since January: {agg}({measure})' },
+    'tileTitle.yoy': { fr: 'Comparé à l’année d’avant : {agg}({measure})', en: 'Compared with last year: {agg}({measure})' },
 
     // --- GFS (js/grist-api.js:nextNewReportName, consigne 007) : nom par défaut d'un nouveau
     // rapport, posé au premier enregistrement — seul cas où js/grist-api.js (normalement sans
@@ -499,12 +499,12 @@
     // parce qu'un nom a changé dans un autre onglet. (La fenêtre de mise à jour des noms elle-même est celle du kit : ses textes sont les siens.)
     'namesMerge.title': { fr: 'Réunir les deux jeux de noms ?', en: 'Merge the two sets of names?' },
     'namesMerge.message': {
-      fr: 'Des rapports sont rangés sous d\'anciens noms de colonnes. Ils seront copiés sous les nouveaux, seulement là où il n\'y a rien ({cells} {cells|valeur|valeurs}). Rien n\'est supprimé.',
-      en: 'Some reports are kept under old column names. They will be copied to the new ones, only where nothing is there ({cells} {cells|value|values}). Nothing is deleted.'
+      fr: 'Des tableaux de bord sont sous d\'anciens noms de colonnes. Ils seront copiés sous les nouveaux, seulement là où il n\'y a rien ({cells} {cells|valeur|valeurs}). Rien n\'est supprimé.',
+      en: 'Some dashboards are kept under old column names. They will be copied to the new ones, only where nothing is there ({cells} {cells|value|values}). Nothing is deleted.'
     },
     'namesMerge.confirm': { fr: 'Réunir', en: 'Merge' },
     'namesMerge.done': { fr: 'Les deux jeux de noms sont réunis.', en: 'The two sets of names are merged.' },
-    'namesMerge.failed': { fr: 'Impossible de réunir les noms pour l\'instant. Les rapports restent lisibles.', en: 'Could not merge the names for now. Reports stay readable.' },
+    'namesMerge.failed': { fr: 'Impossible de réunir les noms pour l\'instant. Les tableaux de bord restent lisibles.', en: 'Could not merge the names for now. Dashboards stay readable.' },
     'configNames.reload': { fr: 'Les noms des colonnes de ce document ont changé dans un autre onglet. Rechargez la page pour continuer à enregistrer.', en: 'The column names of this document were changed in another tab. Reload the page to keep saving.' },
   };
 });

@@ -118,7 +118,7 @@
 
   // Extensions de GFS (consigne 019, js/extensions.js) : reçoit le lien du kit résolu plus haut. Quand l'état d'une extension change
   // (GFS a répondu, ou la personne en ajoute/retire une pendant que l'app est ouverte), les tuiles qui en dépendent sont repeintes et
-  // les cartes de « Ajouter une visualisation » (grisées ou non) refaites. `store`/`render`/`renderTypeCards` sont définis plus bas :
+  // les cartes de « Ajouter une tuile » (grisées ou non) refaites. `store`/`render`/`renderTypeCards` sont définis plus bas :
   // l'abonné n'est appelé que bien après, jamais à l'exécution synchrone de ce bloc.
   GristBI.extensions.attach(S.gfsLinkReady);
 
@@ -466,7 +466,7 @@
 
   const cancelEditBtn = document.getElementById('cancel-edit');
 
-  // Panneau latéral « Ajouter / Modifier une visualisation » (lot 2 de l'audit UI/UX du 18/11/2026).
+  // Panneau latéral « Ajouter / Modifier une tuile » (lot 2 de l'audit UI/UX du 18/11/2026).
   const workspaceEl = document.getElementById('workspace');
 
   const tilePanel = document.getElementById('tile-panel');

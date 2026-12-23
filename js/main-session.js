@@ -274,7 +274,7 @@
 
   // Rejoint `currentPrimaryRows` (TOUJOURS les lignes brutes de la table de travail PRINCIPALE, jamais des
   // lignes déjà jointes, voir la déclaration de `currentPrimaryRows` plus haut) avec les tables jointes : le
-  // réglage manuel `blend` (« Joindre une autre table », s'il est complètement configuré — les 3 champs
+  // réglage manuel `blend` (« Relier une autre table », s'il est complètement configuré — les 3 champs
   // remplis, un blend partiel équivaut à "aucune jointure", plus simple et plus sûr qu'un état intermédiaire
   // à moitié appliqué) puis les jointures des colonnes Référence (`store.getState().joins`, js/table-graph.js :
   // une table liée par UNE Référence, jusqu'à deux sauts, toujours un LEFT JOIN sur `id`). Chaque table jointe
@@ -318,7 +318,7 @@
   }
 
   // Les lignes d'une table jointe, lues UNE fois tant qu'on reste sur la même table de travail (poser une 2e jointure ne relit pas la 1re) ;
-  // vidées au changement de table, au rechargement, et à chaque geste sur « Joindre une autre table ». Une table illisible (règle d'accès,
+  // vidées au changement de table, au rechargement, et à chaque geste sur « Relier une autre table ». Une table illisible (règle d'accès,
   // table disparue) vaut `null` et n'est pas gardée : la prochaine demande la relira.
   const joinTableCache = new Map();
   function loadJoinTable(tableId) {
@@ -664,7 +664,7 @@
     });
   }
 
-  // La ligne « Joindre une autre table », repliée, dit la table jointe (rien tant que la jointure n'est pas complète).
+  // La ligne « Relier une autre table », repliée, dit la table jointe (rien tant que la jointure n'est pas complète).
   function showBlendValue() { blendValueEl.textContent = (currentBlend && currentBlend.secondaryTableId) || ''; }
 
   // Relit les 3 comboboxes de blending et applique/persiste le résultat — appelé par les 3
@@ -687,7 +687,7 @@
 
   // Pose la jointure PROPOSÉE par le panneau (js/advice-join.js : `{ secondaryTableId, primaryColumn, secondaryColumn: 'id' }`, une colonne Référence
   // jointe sur le numéro de ligne de l'autre table) : elle s'AJOUTE aux jointures des Références (`store.setJoins`, js/table-graph.js:addJoin — sous un
-  // alias libre, la table elle-même quand c'est possible), puis `applyBlend`. Le réglage manuel « Joindre une autre table » n'est plus écrasé : plusieurs
+  // alias libre, la table elle-même quand c'est possible), puis `applyBlend`. Le réglage manuel « Relier une autre table » n'est plus écrasé : plusieurs
   // tables peuvent être reliées. Rend `true` quand les colonnes de l'autre table sont bien dans les lignes ; sinon la jointure est retirée aussitôt
   // (`applyBlend` a déjà dit l'échec) : jamais une jointure annoncée qui n'a pas eu lieu.
   async function linkTable(join) {

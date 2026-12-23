@@ -9,7 +9,7 @@
  *     « Effacer les filtres » s'écrit « Effacer », ses mots entiers restent son nom accessible et son infobulle) ;
  *  4. l'accueil d'un onglet vide (les suggestions d'abord, l'explication derrière « Comment ça marche ? », un vrai écran vide en Lecture dont
  *     le bouton fait passer en Édition et ouvre le panneau) ;
- *  5. les types d'abord dans le panneau « Ajouter une visualisation » (une carte par type sur une ligne, le conseil dans l'infobulle et pour un
+ *  5. les types d'abord dans le panneau « Ajouter une tuile » (une carte par type sur une ligne, le conseil dans l'infobulle et pour un
  *     lecteur d'écran, « Recommandé » = un point que la légende explique, les suggestions APRÈS les types).
  * (Le changement 3 attend GFS : rien n'est codé.)
  *
@@ -497,7 +497,7 @@ const MUTANTS = [
   ['deux gros boutons « Ajouter » avec les suggestions', 'css', '> #welcome-add { display: none; }', swap('> #welcome-add { display: none; }', '> #welcome-add { display: inline-flex; }')],
   ['deux cartes de suggestion par rangée', 'css', 'minmax(190px, 1fr)', swap('minmax(190px, 1fr)', 'minmax(260px, 1fr)')],
   ['le titre de l\'écran vide sans anglais', 'panels', '\'emptyState.read.title\': { fr: \'Cet onglet est vide\', en: \'This tab is empty\' }', swap('\'emptyState.read.title\': { fr: \'Cet onglet est vide\', en: \'This tab is empty\' }', '\'emptyState.read.title\': { fr: \'Cet onglet est vide\', en: \'\' }')],
-  ['une phrase d\'écran vide trop longue', 'panels', 'fr: \'Ajoutez une première visualisation pour le remplir.\'', swap('fr: \'Ajoutez une première visualisation pour le remplir.\'', 'fr: \'Passez en mode Édition, puis ajoutez une première visualisation pour le remplir.\'')],
+  ['une phrase d\'écran vide trop longue', 'panels', 'fr: \'Ajoutez une première tuile pour le remplir.\'', swap('fr: \'Ajoutez une première tuile pour le remplir.\'', 'fr: \'Passez en mode Édition, puis ajoutez une première tuile pour le remplir.\'')],
   ['l\'ancienne phrase de la Lecture revient', 'panels', '\'emptyState.read.title\':', swap('\'emptyState.read.title\':', '\'emptyState.readHint\': { fr: \'x\', en: \'x\' },\n    \'emptyState.read.title\':')],
   ['« Comment ça marche ? » sans texte', 'advice', '\'welcome.help\': {', swap('\'welcome.help\': {', '\'welcome.helpx\': {')],
   // 5. les types d'abord

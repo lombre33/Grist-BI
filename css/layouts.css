@@ -11,7 +11,7 @@
    - Les hauteurs restent FIXES (piège n°8) : `grid-auto-rows: 28px` et `grid-row: span N` donnent une hauteur qui ne dépend jamais du
      contenu du graphique (sinon boucle de redimensionnement). Une tuile n'y a donc pas son `height: 224px`, c'est la grille qui la donne.
    - Un agencement ne s'applique qu'au-dessus d'une LARGEUR DE ZONE (`@container ws`, la zone de travail et non la fenêtre : le panneau
-     « Ajouter une visualisation » en retire 400 px). En dessous, la grille d'origine reprend.
+     « Ajouter une tuile » en retire 400 px). En dessous, la grille d'origine reprend.
    - Les agencements posent leur propre trait, fond, ombre et coins : ils l'emportent (sélecteur à identifiant) sur le style global
      (css/dash-styles.css) et sur ses deux options — « Tuiles sans bordure » et « Tableau de bord uni » ne valent que pour la grille. Le style
      garde ses couleurs, ses polices et le traitement des graphiques ; seuls les cadres de tuile disparaissent.

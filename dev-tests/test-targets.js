@@ -131,8 +131,8 @@ function dataChecks(D) {
   eq([noTarget[1].pct, noTarget[1].side, noTarget[1].gap, noTarget[1].level], [null, null, null, null], 'catégorie sans objectif : ni pourcentage, ni écart, ni niveau');
 
   // ---- Export : la colonne d'écart suit le sens sans le changer (signée), tuile sans objectif inchangée ----------------------------------------------
-  eq(D.tileExportSheet({ id: 'k3', type: 'kpi', title: 'K3', measure: 'Montant', aggFn: 'sum' }, state), { name: 'K3', header: ['Mesure', 'Valeur'], rows: [['sum(Montant)', 3000]] }, 'carte sans objectif : export inchangé');
-  eq(D.tileExportSheet(Object.assign({}, kpi, { targetAgg: 'max' }), state).header, ['Mesure', 'Valeur', 'Objectif', '% de l’objectif', 'Écart à l’objectif']);
+  eq(D.tileExportSheet({ id: 'k3', type: 'kpi', title: 'K3', measure: 'Montant', aggFn: 'sum' }, state), { name: 'K3', header: ['Calcul', 'Valeur'], rows: [['sum(Montant)', 3000]] }, 'carte sans objectif : export inchangé');
+  eq(D.tileExportSheet(Object.assign({}, kpi, { targetAgg: 'max' }), state).header, ['Calcul', 'Valeur', 'Objectif', '% de l’objectif', 'Écart à l’objectif']);
   eq(D.tileExportSheet(Object.assign({}, prog, { targetAgg: 'max', targetDir: 'atMost' }), state).rows[0], ['Nord', 500, 1000, 50, -500], 'écart signé : valeur − objectif, quel que soit le sens');
 }
 
@@ -264,7 +264,7 @@ mutantData('Progression : le sens n\'atteint pas les lignes', 'const prog = targ
 mutantData('Progression : pas d\'écart par ligne', 'side: gap ? gap.side : null, gap: gap ? gap.gap : null', 'side: null, gap: null');
 mutantData('export Progression : cible agrégée comme la mesure', 'groupByAggregate(rows, tile.dimension, tile.targetColumn, targetAggOf(tile))', 'groupByAggregate(rows, tile.dimension, tile.targetColumn, tile.aggFn)');
 mutantData('export KPI : cible agrégée comme la mesure', 'aggregateSingle(rows, tile.targetColumn, targetAggOf(tile))', 'aggregateSingle(rows, tile.targetColumn, tile.aggFn)');
-mutantData('export : colonne d\'écart absente', "header: ['Mesure', 'Valeur', 'Objectif', '% de l’objectif', 'Écart à l’objectif']", "header: ['Mesure', 'Valeur', 'Objectif', '% de l’objectif']");
+mutantData('export : colonne d\'écart absente', "header: ['Calcul', 'Valeur', 'Objectif', '% de l’objectif', 'Écart à l’objectif']", "header: ['Calcul', 'Valeur', 'Objectif', '% de l’objectif']");
 mutantData('sens inconnu lu comme « ne pas dépasser »', "return tile && tile.targetDir === 'atMost' ? 'atMost' : 'atLeast';", "return tile && tile.targetDir ? 'atMost' : 'atLeast';");
 
 mutantSource('formulaire : sens toujours écrit', 'main', "tileData.targetDir = hasTarget && targetDir === 'atMost' ? 'atMost' : undefined;", "tileData.targetDir = hasTarget ? targetDir : undefined;");

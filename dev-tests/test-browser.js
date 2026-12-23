@@ -24,6 +24,7 @@
 const http = require('http');
 const fs = require('fs');
 const path = require('path');
+const { KEPT, retiredIn } = require('./lib/short-words.js');
 const os = require('os');
 
 let chromium;
@@ -494,7 +495,7 @@ async function scenario(browser, origin, { name, url, framed }) {
       if (!problems.some((p) => /Que faire|panneau fermé/.test(p))) verified.push('« Que faire avec cette colonne ? » : choix, phrase, ' + first.cards + ' cartes, un clic réel = une tuile, focus, fermeture');
     }
 
-    // 6. Le panneau « Ajouter une visualisation » (niveau 3 des suggestions) dans la vraie page, sous sa politique, avec de vrais clics : la liste
+    // 6. Le panneau « Ajouter une tuile » (niveau 3 des suggestions) dans la vraie page, sous sa politique, avec de vrais clics : la liste
     // « Pour compléter ce tableau de bord » apparaît après le calcul différé, les types qu'elle utilise portent le badge « Recommandé » (jamais une
     // carte grisée), « Ajouter » pose UNE tuile, la liste se recalcule et le focus reste dans le panneau, l'annonce est écrite.
     await frame.evaluate(() => {
@@ -591,7 +592,7 @@ async function scenario(browser, origin, { name, url, framed }) {
       });
       const wanted = JSON.stringify([{ alias: 'Clients', table: 'Clients', primaryColumn: 'Client', secondaryColumn: 'id' }]);
       if (JSON.stringify(second.joins) !== wanted) problems.push('« Analyser par nom » : jointures posées ' + JSON.stringify(second.joins) + ' au lieu de ' + wanted);
-      if (second.blend) problems.push('« Analyser par nom » : le réglage manuel « Joindre une autre table » a été écrasé/rempli (' + JSON.stringify(second.blend) + ')');
+      if (second.blend) problems.push('« Analyser par nom » : le réglage manuel « Relier une autre table » a été écrasé/rempli (' + JSON.stringify(second.blend) + ')');
       if (second.rows !== first.rows) problems.push('« Analyser par nom » : ' + first.rows + ' lignes avant, ' + second.rows + ' après (une jointure ne multiplie rien)');
       if (['Clients.Nom', 'Clients.Ville', 'Clients.Segment'].some((k) => second.keys.indexOf(k) === -1)) problems.push('« Analyser par nom » : colonnes jointes manquantes : ' + second.keys.join(', '));
       if (second.cards.length !== 1 || !/Personnes/.test(second.cards[0]) || second.sectionHidden || second.doneHidden || !/Clients/.test(second.done)) problems.push('« Analyser par nom » : la confirmation (Clients) et la carte restante (Personnes) ne sont pas là : ' + JSON.stringify({ cards: second.cards, sectionHidden: second.sectionHidden, done: second.done }));
@@ -2861,7 +2862,7 @@ function countFixture() {
 }
 
 /**
- * Lot 4c « colonnes de toutes les tables » (10/12/2026) : « Compter les lignes liées ». Dans le panneau « Ajouter une visualisation », quand d'autres lignes
+ * Lot 4c « colonnes de toutes les tables » (10/12/2026) : « Compter les lignes liées ». Dans le panneau « Ajouter une tuile », quand d'autres lignes
  * visent celles de la table de travail (une Référence qui les vise, ou une liste qui les désigne) et que leur nombre VARIE, une carte propose d'ajouter ce
  * nombre comme colonne. `Clients` est visée par `Commandes` (de 0 à 4 par client) et par `Retours` (toujours 2 : jamais proposé) ; sa liste `Favoris` désigne de 0
  * à 4 produits. Vrais gestes : un clic sur chaque carte, clic sur la croix de « Tables liées ».
@@ -4167,7 +4168,7 @@ function auditContrastInPage() {
  * UN SEUL mode de couleur (consigne GFS 035, 03/12/2026) : le choix de la personne (`data-theme` sur <html>), puis le mode de Grist
  * (`data-grist-appearance`, posé par le script d'API de Grist), puis le système (`prefers-color-scheme`). Avant, la feuille de style et le
  * rendu des graphiques ne lisaient que le système : avec une ambiance de GFS, dont les jetons suivent le mode de Grist, un Grist en sombre
- * sur un système en clair (ou l'inverse) mêlait les deux — 25 textes sur 74 sous 4,5:1 dans le panneau « Ajouter une visualisation ».
+ * sur un système en clair (ou l'inverse) mêlait les deux — 25 textes sur 74 sous 4,5:1 dans le panneau « Ajouter une tuile ».
  * Ce scénario rejoue les douze cas (Grist x système x choix), dans les deux sens, avec et sans les jetons d'une ambiance (ceux de Pop, que
  * GFS pose sur <html> d'après le mode de Grist), et mesure le contraste de chaque texte du panneau et des Réglages.
  */
@@ -4256,7 +4257,7 @@ async function modeScenario(browser, origin, { framed }) {
     else if (before === after) problems.push('graphique : la couleur des axes ne change pas quand Grist passe en sombre (« ' + before + ' »)');
     else verified.push('graphique redessiné quand Grist change de mode (axes ' + before + ' -> ' + after + ')');
 
-    // 3. Contraste (4,5:1) de chaque texte du panneau « Ajouter une visualisation » et des Réglages, Grist et système en désaccord, avec et sans ambiance.
+    // 3. Contraste (4,5:1) de chaque texte du panneau « Ajouter une tuile » et des Réglages, Grist et système en désaccord, avec et sans ambiance.
     const audit = () => frame.evaluate(auditContrastInPage);
     const paint = (tokens) => frame.evaluate((t) => {
       const root = document.documentElement;
@@ -4282,7 +4283,7 @@ async function modeScenario(browser, origin, { framed }) {
       const settings = await audit();
       await frame.click('#settings-close');
       await frame.waitForTimeout(300);
-      for (const [where, res] of [['panneau « Ajouter une visualisation »', panel], ['Réglages', settings]]) {
+      for (const [where, res] of [['panneau « Ajouter une tuile »', panel], ['Réglages', settings]]) {
         if (res.total < 20) problems.push(`${where} (${ambiance}, Grist ${grist}, système ${system}) : ${res.total} textes seulement, la mesure ne voit rien`);
         if (res.low.length) problems.push(`${where} (${ambiance}, Grist ${grist}, système ${system}) : ${res.low.length} texte(s) sous 4,5:1 : ${res.low.slice(0, 3).join(' ; ')}`);
       }
@@ -4299,7 +4300,7 @@ async function modeScenario(browser, origin, { framed }) {
 // Les formes d'une ambiance de GFS sur les fenêtres et le panneau (Lot 2 de « Aligner l'habillage sur GFS », 03/12/2026) : le filet (`--stripe`), la police
 // des titres, le bouton plein (`--fill`) et les arrondis (`--radius-lg`, `--radius-panel`, `--radius-btn`). Sans ambiance, rien ne change (les valeurs d'avant) ;
 // avec les jetons posés comme le fait le kit (en ligne sur <html>), les trois surfaces — Réglages (ce widget), fenêtre du kit (confirmation) et panneau
-// « Ajouter une visualisation » — les suivent. Ce que la feuille du kit (chargée APRÈS la nôtre) pourrait reprendre se lit ici sur le style CALCULÉ.
+// « Ajouter une tuile » — les suivent. Ce que la feuille du kit (chargée APRÈS la nôtre) pourrait reprendre se lit ici sur le style CALCULÉ.
 const SHAPE = {
   '--radius-lg': '18px', '--radius-panel': '16px', '--radius-btn': '999px',
   '--stripe': 'linear-gradient(90deg, #7549d2, #e0409a)', '--stripe-h': '3px',
@@ -4346,7 +4347,7 @@ async function shapeScenario(browser, origin, { framed }) {
         close: async () => { await frame.click('.pp-modal-actions button:not(.pp-modal-primary)'); await frame.waitForTimeout(250); },
         args: ['.pp-modal-box', '.pp-modal-header h2', '.pp-modal-actions button.pp-modal-primary', '.pp-modal-actions button:not(.pp-modal-primary)'],
       },
-      'panneau « Ajouter une visualisation »': { open: async () => { await frame.evaluate(() => { GristBI.openTilePanel({ step: 'choose' }); }); await frame.waitForTimeout(700); }, close: async () => { await frame.evaluate(() => { GristBI.closeTilePanel(false); }); }, args: ['.tile-panel', '.tile-panel-header h2', null, null] },
+      'panneau « Ajouter une tuile »': { open: async () => { await frame.evaluate(() => { GristBI.openTilePanel({ step: 'choose' }); }); await frame.waitForTimeout(700); }, close: async () => { await frame.evaluate(() => { GristBI.closeTilePanel(false); }); }, args: ['.tile-panel', '.tile-panel-header h2', null, null] },
     };
     const read = {};
     for (const phase of ['sans ambiance', 'avec ambiance']) {
@@ -4878,7 +4879,7 @@ async function targetBarsScenario(browser, origin, { framed }) {
  * Thème et couleurs (lot 3 de « Aligner l'habillage sur GFS », 03/12/2026) : les deux choix PERSONNELS de Réglages (Automatique / Clair / Sombre ; Grist Factory / Grist),
  * rejoués avec de vrais clics sur les vrais radios, puis la MATRICE des priorités face aux trois thèmes de Grist (`dev-tests/fixtures/grist-themes.json`, relevés dans
  * grist-static 0.1.6 ; ce que grist-plugin-api.js pose sur <html> est posé À LA MAIN comme il le fait : le faux Grist du dépôt ne le fait pas), et le contraste (4,5:1)
- * de chaque texte du panneau « Ajouter une visualisation », des Réglages, de l'écran principal et d'une fenêtre du kit dans chacun des thèmes.
+ * de chaque texte du panneau « Ajouter une tuile », des Réglages, de l'écran principal et d'une fenêtre du kit dans chacun des thèmes.
  * Hébergé par GFS (`hosted`), les couleurs « Grist » sont grisées et ne posent rien ; le thème, lui, vaut, et passe par le stockage de GFS.
  */
 const GRIST_THEMES = JSON.parse(fs.readFileSync(path.join(__dirname, 'fixtures', 'grist-themes.json'), 'utf8'));
@@ -5119,7 +5120,7 @@ async function gaugeHistScenario(browser, origin, { framed }) {
     if (reread.target !== String(targetFor(55)) || reread.max !== '100000') problems.push('Modifier : le formulaire relit ' + JSON.stringify(reread));
     await frame.evaluate(() => { GristBI.closeTilePanel(false); });
     const sheet = await frame.evaluate((id) => GristBI.data.tileExportSheet(GristBI.store.getState().tiles.find((tl) => tl.id === id), GristBI.store.getState()), saved.id);
-    if (sheet.header.join('|') !== 'Mesure|Valeur|Objectif|% de l’objectif|Écart à l’objectif') problems.push('export Excel : en-têtes de la jauge « ' + sheet.header.join('|') + ' »');
+    if (sheet.header.join('|') !== 'Calcul|Valeur|Objectif|% de l’objectif|Écart à l’objectif') problems.push('export Excel : en-têtes de la jauge « ' + sheet.header.join('|') + ' »');
     verified.push('« Modifier » relit objectif et bornes ; l\'export de la jauge ajoute Objectif, % de l\'objectif et Écart');
 
     // ---- L'histogramme et son seuil vertical -----------------------------------------------------------------------------------------------------------
@@ -5690,7 +5691,7 @@ async function appearanceScenario(browser, origin, { framed }) {
     // 8. Le contraste (4,5:1) de chaque texte : panneau, Réglages, écran principal et fenêtre du kit, dans chaque thème de Grist, dans son mode et dans l'autre.
     const surfaces = {
       'écran principal': { min: 8, open: async () => { await frame.evaluate(async () => { await GristBI.charts.whenSettled(); }); await frame.waitForTimeout(500); }, close: async () => {} },
-      'panneau « Ajouter une visualisation »': { min: 20, open: async () => { await frame.evaluate(() => { GristBI.openTilePanel({ step: 'choose' }); }); await frame.waitForTimeout(1000); }, close: async () => { await frame.evaluate(() => { GristBI.closeTilePanel(false); }); await frame.waitForTimeout(150); } },
+      'panneau « Ajouter une tuile »': { min: 20, open: async () => { await frame.evaluate(() => { GristBI.openTilePanel({ step: 'choose' }); }); await frame.waitForTimeout(1000); }, close: async () => { await frame.evaluate(() => { GristBI.closeTilePanel(false); }); await frame.waitForTimeout(150); } },
       'Réglages': { min: 20, open: async () => { await frame.click('#open-settings'); await frame.waitForSelector('#settings-modal .settings-modal-content', { state: 'visible' }); await unfoldAllSettings(frame); await frame.waitForTimeout(400); }, close: async () => { await frame.click('#settings-close'); await frame.waitForTimeout(150); } },
       'fenêtre du kit': { min: 3, open: async () => { await frame.evaluate(() => { GristBI.dialogs.confirm({ title: 'Supprimer cette vue ?', message: 'Cette action est définitive.', confirmLabel: 'Supprimer' }); }); await frame.waitForSelector('.pp-modal-box', { state: 'visible', timeout: 8000 }); await frame.waitForTimeout(300); }, close: async () => { await frame.click('.pp-modal-actions button:not(.pp-modal-primary)'); await frame.waitForTimeout(250); } },
     };
@@ -5858,10 +5859,10 @@ async function marqueScenario(browser, origin, { mode, white }) {
     await frame.click('#settings-close');
     // Retour en français (le reste du scénario lit les phrases françaises).
     await frame.evaluate(() => { GristBI.i18n.setLang('fr'); });
-    // Mode Édition : panneau « Ajouter une visualisation », fenêtre du grisé du nuage de mots, note des mots-clés.
+    // Mode Édition : panneau « Ajouter une tuile », fenêtre du grisé du nuage de mots, note des mots-clés.
     await frame.evaluate(() => { if (document.body.dataset.mode !== 'edit') document.getElementById('mode-toggle').click(); GristBI.openTilePanel({ step: 'choose' }); });
     await frame.waitForSelector('#tile-type-grid [data-type="wordcloud"]', { timeout: 5000 });
-    await scan('panneau « Ajouter une visualisation »');
+    await scan('panneau « Ajouter une tuile »');
     // Dans un faux GFS la demande d'extension part au courtier (pas de fenêtre du grisé) : le clic n'est joué que hors de GFS.
     let notice = null;
     if (mode !== 'hosted') {
@@ -5948,7 +5949,7 @@ async function appearanceHostedScenario(browser, origin) {
  *     rangée (jamais rognés sans rangée) ; au-dessus de 760 px rien ne s'empile ;
  *  2. la vue suivie, les filtres et « Effacer » tiennent sur une ligne ; « Mettre à jour » n'est plus sur la pastille mais reste dans le menu Vues ;
  *  3. un onglet vide : en Lecture une phrase et un bouton (qui passe en Édition et ouvre le panneau), en Édition trois suggestions entières ;
- *  4. le panneau « Ajouter une visualisation » montre d'abord les types (quatre par rangée, tous dans la fenêtre), puis les suggestions ; un type
+ *  4. le panneau « Ajouter une tuile » montre d'abord les types (quatre par rangée, tous dans la fenêtre), puis les suggestions ; un type
  *     recommandé porte un point et la raison en infobulle, la légende dit ce que veut dire le point.
  * Le document : une table `Ventes` et un rapport enregistré de trois onglets (le premier a deux tuiles, les deux autres sont vides).
  */
@@ -6157,13 +6158,13 @@ async function auditLot1Scenario(browser, origin, { framed }) {
     const c1 = await empty();
     if (c1.mode !== 'read') problems.push('l\'onglet vide devait d\'abord être vu en Lecture : ' + c1.mode);
     if (!c1.read || c1.readTitle !== 'Cet onglet est vide' || !c1.readText) problems.push(say('onglet vide en Lecture : la phrase « Cet onglet est vide » devait s\'afficher', c1));
-    if (!c1.addBox || c1.addText !== 'Ajouter une visualisation' || c1.addBox.bottom > c1.h || c1.addBox.right > c1.w || c1.addBox.left < 0) problems.push(say('onglet vide en Lecture : le bouton « Ajouter une visualisation » devait être entier dans la fenêtre', c1));
+    if (!c1.addBox || c1.addText !== 'Ajouter une tuile' || c1.addBox.bottom > c1.h || c1.addBox.right > c1.w || c1.addBox.left < 0) problems.push(say('onglet vide en Lecture : le bouton « Ajouter une tuile » devait être entier dans la fenêtre', c1));
     if (c1.suggestions || c1.help || c1.bigAdd) problems.push(say('onglet vide en Lecture : ni suggestions, ni aide, ni second bouton', c1));
     await contrast('onglet vide, Lecture');
     await frame.click('#empty-state-add');
     await settle(700);
     const c2 = await empty();
-    if (c2.mode !== 'edit' || !c2.panel || !c2.focusInPanel) problems.push(say('un vrai clic sur « Ajouter une visualisation » : passage en Édition, panneau ouvert, focus dans le panneau', c2));
+    if (c2.mode !== 'edit' || !c2.panel || !c2.focusInPanel) problems.push(say('un vrai clic sur « Ajouter une tuile » : passage en Édition, panneau ouvert, focus dans le panneau', c2));
     await frame.click('#tile-panel-close');
     await settle(450);
     await frame.evaluate(() => { window.scrollTo(0, 0); });
@@ -6814,7 +6815,7 @@ async function composantsScenario(browser, origin, { framed }) {
     await settle(700);
     await oneFill('Édition, onglet vide et ses suggestions', '', ['welcome-add-all']);
     await contrast('Édition, onglet vide');
-    if (lang === 'fr') verified.push('un seul bleu plein sur la page (Lecture : l\'action de l\'onglet vide ; Édition : « Ajouter » de la barre, puis « Ajouter ces visualisations » quand l\'accueil est là), en clair et en sombre');
+    if (lang === 'fr') verified.push('un seul bleu plein sur la page (Lecture : l\'action de l\'onglet vide ; Édition : « Ajouter » de la barre, puis « Ajouter ces tuiles » quand l\'accueil est là), en clair et en sombre');
 
     // --- 2. Le panneau d'ajout, au vrai clic ----------------------------------------------------------------------------------------------------
     await frame.evaluate(() => { GristBI.store.setCurrentPage('p_ventes'); window.scrollTo(0, 0); });
@@ -6829,7 +6830,7 @@ async function composantsScenario(browser, origin, { framed }) {
     await contrast('panneau d\'ajout, étape « Régler »');
     await frame.evaluate(() => { GristBI.closeTilePanel(false); });
     await settle(400);
-    if (lang === 'fr') verified.push('panneau d\'ajout : aucun bleu à l\'étape « Choisir », UN seul (« Ajouter la visualisation ») à l\'étape « Régler », « Ajouter » de la barre en teinte douce');
+    if (lang === 'fr') verified.push('panneau d\'ajout : aucun bleu à l\'étape « Choisir », UN seul (« Ajouter la tuile ») à l\'étape « Régler », « Ajouter » de la barre en teinte douce');
 
     // --- 3. Un menu et des fenêtres : une couche chacun -------------------------------------------------------------------------------------------
     await frame.click('#filter-toggle');
@@ -6882,7 +6883,7 @@ async function composantsScenario(browser, origin, { framed }) {
     const actual = (sel, props) => frame.evaluate(([s, ps]) => { const el = document.querySelector(s); if (!el) return null; const cs = getComputedStyle(el); const o = {}; ps.forEach((p) => { o[p] = cs[p]; }); return o; }, [sel, props]);
     const BTN = ['backgroundColor', 'color', 'borderRadius', 'fontSize', 'fontWeight', 'height'];
     const same = (what, a, b) => { if (!a) { problems.push(what + ' : élément introuvable'); return; } const diff = Object.keys(b).filter((k) => a[k] !== b[k]); if (diff.length) problems.push(say(what + ' : devait avoir les mesures d\'un élément neuf du kit (écart sur ' + diff.join(', ') + ')', diff.map((k) => [k, a[k], b[k]]))); };
-    same('bouton plein « Ajouter ces visualisations »', await actual('#welcome-add-all', BTN), reference.primary);
+    same('bouton plein « Ajouter ces tuiles »', await actual('#welcome-add-all', BTN), reference.primary);
     same('titre de section « Pour commencer »', await actual('#welcome-suggestions-body .welcome-title', ['fontSize', 'fontWeight', 'textTransform', 'letterSpacing', 'color']), reference.title);
     same('un onglet de page (inactif)', await actual('#page-tabs .page-tab:not(.active)', ['fontSize', 'fontWeight', 'color', 'paddingLeft', 'paddingRight', 'borderBottomWidth']), reference.tab);
     await frame.evaluate(() => { GristBI.store.setCurrentPage('p_ventes'); window.scrollTo(0, 0); });
@@ -6916,7 +6917,7 @@ async function composantsScenario(browser, origin, { framed }) {
 /**
  * Audit de l'interface, lot 4 « Les parcours » (23/12/2026), à 700 × 400, vraie souris et vrai clavier :
  *  1. les Réglages : deux groupes, une ligne par réglage qui dit ce qui est choisi, tout sur un écran ; une ligne se déplie au clavier, sa valeur suit le choix ;
- *  2. le menu Données : fermé, il tient sans défiler ; « Joindre une autre table » s'ouvre à la demande ; les lignes de menu ont la même hauteur partout ;
+ *  2. le menu Données : fermé, il tient sans défiler ; « Relier une autre table » s'ouvre à la demande ; les lignes de menu ont la même hauteur partout ;
  *  3. un nom vide (onglet, vue) rouvre la question avec sa raison, un commentaire vide se dit sous le champ ; « Annuler » est avant le bouton qui fait l'action ;
  *  4. aucun texte écrit par le code ne change au rendu suivant (le bouton de mode, les champs d'une tuile), en français et en anglais ;
  *  5. une ouverture lente s'explique au bout de trois secondes.
@@ -6994,8 +6995,8 @@ async function auditLot4Scenario(browser, origin, { framed }) {
     await contrast('menu Données');
     await frame.click('#blend-bar > summary');
     await settle(250);
-    same(await frame.evaluate(() => ['blend-secondary-table', 'blend-primary-column', 'blend-secondary-column'].map((id) => document.getElementById(id).getClientRects().length > 0)), [true, true, true], '« Joindre une autre table », un clic montre ses champs');
-    if (!(await menu('data-popover', '.fold-head')).inside) problems.push('« Joindre une autre table » déplié sort de la fenêtre');
+    same(await frame.evaluate(() => ['blend-secondary-table', 'blend-primary-column', 'blend-secondary-column'].map((id) => document.getElementById(id).getClientRects().length > 0)), [true, true, true], '« Relier une autre table », un clic montre ses champs');
+    if (!(await menu('data-popover', '.fold-head')).inside) problems.push('« Relier une autre table » déplié sort de la fenêtre');
     await frame.click('#blend-bar > summary');
     await key('Escape');
     await setMode('read');
@@ -7123,6 +7124,112 @@ async function auditLot4Scenario(browser, origin, { framed }) {
   return { problems, verified };
 }
 
+/**
+ * Audit de l'interface, mots courts (23/12/2026, changement 11) : ce que la personne lit à 700 × 400, en français ET en anglais. Les noms des types et des
+ * champs tiennent entiers, les champs portent les mots de la liste, aucun écran (texte, infobulle, nom accessible) ne reprend un mot retiré, et la légende
+ * d'un calcul dans le temps suit la langue (elle restait en français).
+ */
+const SHORT_LABELS = {
+  fr: {
+    bar: ['Regrouper par', 'Valeur', 'Calcul', 'Titre (facultatif)'],
+    pivot: ['Lignes', 'Colonnes', 'Valeur', 'Calcul', 'Titre (facultatif)'],
+    scatter: ['Regrouper par', 'Valeur X', 'Valeur Y', 'Calcul', 'Taille des bulles (facultatif)', 'Titre (facultatif)'],
+    combo: ['Courbe', 'Regrouper par', 'Valeur des barres', 'Calcul des barres', 'Valeur de la courbe (2e axe)', 'Calcul de la courbe', 'Titre (facultatif)'],
+  },
+  en: {
+    bar: ['Group by', 'Value', 'Calculation', 'Title (optional)'],
+    pivot: ['Rows', 'Columns', 'Value', 'Calculation', 'Title (optional)'],
+    scatter: ['Group by', 'X value', 'Y value', 'Calculation', 'Bubble size (optional)', 'Title (optional)'],
+    combo: ['Line', 'Group by', 'Bar value', 'Bar calculation', 'Line value (2nd axis)', 'Line calculation', 'Title (optional)'],
+  },
+};
+const SHORT_LEGENDS = { fr: { yoy: ['Valeur', 'Année d’avant'], ytd: ['Cumul depuis janvier'] }, en: { yoy: ['Value', 'Last year'], ytd: ['Total since January'] } };
+
+async function shortWordsScenario(browser, origin, { framed }) {
+  const problems = [];
+  const verified = [];
+  const kit = await openAuditPage(browser, origin, framed, problems);
+  const { context, settle, setMode, say } = kit;
+  const same = (seen, wanted, label) => { if (JSON.stringify(seen) !== JSON.stringify(wanted)) problems.push(label + ' : attendu ' + JSON.stringify(wanted) + ', vu ' + JSON.stringify(seen)); };
+  try {
+    const frame = await kit.start();
+    await setMode('edit');
+    // Tout ce que la page peut dire, caché compris : une phrase cachée se montrera un jour. Les textes gardés exprès (disposition « Rapport »…) sont retirés des phrases avant la recherche.
+    const spoken = (lang) => frame.evaluate(([keys]) => {
+      const kept = keys.map((k) => GristBI.i18n.t(k));
+      const texts = [];
+      const walk = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+      while (walk.nextNode()) { const parent = walk.currentNode.parentElement; if (parent && !/^(SCRIPT|STYLE)$/.test(parent.tagName)) texts.push(walk.currentNode.nodeValue); }
+      document.querySelectorAll('body *').forEach((el) => ['title', 'aria-label', 'placeholder', 'alt'].forEach((name) => { if (el.hasAttribute(name)) texts.push(el.getAttribute(name)); }));
+      return { texts: Array.from(new Set(texts.map((x) => x.replace(/\s+/g, ' ').trim()).filter(Boolean))), kept };
+    }, [Object.keys(KEPT)]).then((heard) => ({ total: heard.texts.length, found: heard.texts.filter((x) => retiredIn(heard.kept.reduce((left, one) => left.split(one).join('…'), x), lang)) }));
+    const listen = async (lang, where) => {
+      const heard = await spoken(lang);
+      if (heard.total < 200) problems.push(where + ' (' + lang + ') : trop peu de textes lus (' + heard.total + ')');
+      if (heard.found.length) problems.push(say(where + ' (' + lang + ') : mots retirés', heard.found.slice(0, 6)));
+    };
+
+    for (const lang of ['fr', 'en']) {
+      await frame.evaluate((l) => GristBI.i18n.setLang(l), lang);
+      await settle();
+      await listen(lang, 'tableau de bord');
+
+      // --- Les types : tous entiers -----------------------------------------------------------------------------------------------------------
+      await frame.click('#add-tile-open');
+      await frame.waitForFunction(() => document.querySelectorAll('#tile-type-grid .type-card').length > 0, null, { timeout: 8000 });
+      const cut = await frame.evaluate(() => {
+        const names = Array.from(document.querySelectorAll('#tile-type-grid .type-card-name'));
+        return { count: names.length, cut: names.filter((n) => n.scrollWidth > n.clientWidth + 1 || n.getBoundingClientRect().height > 22).map((n) => n.textContent.trim()) };
+      });
+      if (cut.count !== 23) problems.push(lang + ' : 23 types attendus, ' + cut.count + ' vus');
+      same(cut.cut, [], lang + ', noms de type coupés');
+      await listen(lang, 'choix du type');
+
+      // --- Les champs : les mots de la liste, entiers ------------------------------------------------------------------------------------------
+      for (const type of Object.keys(SHORT_LABELS[lang])) {
+        await frame.evaluate((x) => GristBI.openTilePanel({ step: 'configure', type: x }), type);
+        await settle(250);
+        const labels = await frame.evaluate(() => {
+          const advanced = document.getElementById('tile-advanced');
+          const seen = Array.from(document.querySelectorAll('#add-tile-form .field > label')).filter((el) => el.getClientRects().length && !(advanced && advanced.contains(el)));
+          return { names: seen.map((el) => (el.querySelector('span') || el).textContent.replace(/\s+/g, ' ').trim()), cut: seen.filter((el) => el.scrollWidth > el.clientWidth + 1).map((el) => el.textContent.trim()) };
+        });
+        same(labels.names, SHORT_LABELS[lang][type], lang + ', champs de « ' + type + ' »');
+        same(labels.cut, [], lang + ', ' + type + ', libellés coupés');
+        await listen(lang, 'réglage de « ' + type + ' »');
+      }
+      await frame.evaluate(() => GristBI.closeTilePanel(false));
+      await settle(200);
+    }
+    verified.push('types et champs entiers, mots de la liste, aucun mot retiré, fr et en');
+
+    // --- La légende d'un calcul dans le temps -----------------------------------------------------------------------------------------------------
+    await frame.evaluate(() => {
+      const { store } = GristBI;
+      const months = { Janvier: '01', 'Février': '02', Mars: '03' };
+      store.setRows(store.getState().rows.map((row, i) => ({ ...row, Jour: (2024 + (i % 2)) + '-' + months[row.Mois] + '-05' })));
+      ['yoy', 'ytd'].forEach((mode) => store.addTile({ id: 'time_' + mode, type: 'bar', title: 'Montant ' + mode, measure: 'Montant', aggFn: 'sum', measureMode: mode, dateColumn: 'Jour' }));
+    });
+    const drawn = () => frame.evaluate(() => Object.fromEntries(['yoy', 'ytd'].map((mode) => {
+      const instance = echarts.getInstanceByDom(document.querySelector('[data-tile-id="time_' + mode + '"] .tile-chart'));
+      const option = (instance && instance.getOption()) || {};
+      return [mode, (option.series || []).map((s) => s.name)];
+    })));
+    for (const lang of ['en', 'fr']) {
+      await frame.evaluate((l) => GristBI.i18n.setLang(l), lang);
+      const limit = Date.now() + 25000;
+      while (Date.now() < limit && JSON.stringify(await drawn()) !== JSON.stringify(SHORT_LEGENDS[lang])) await settle(300);
+      same(await drawn(), SHORT_LEGENDS[lang], lang + ', légende d\'un calcul dans le temps');
+    }
+    verified.push('légende d\'un calcul dans le temps dans la langue choisie');
+  } catch (e) {
+    problems.push('exception du scénario : ' + String(e.message || e).split('\n')[0].slice(0, 300));
+  } finally {
+    await context.close();
+  }
+  return { problems, verified };
+}
+
 (async () => {
   const server = await startServer();
   const origin = 'http://127.0.0.1:' + server.address().port;
@@ -7208,6 +7315,12 @@ async function auditLot4Scenario(browser, origin, { framed }) {
     if (process.env.TEST_BROWSER_ONLY === 'composants') {
       report('composants du kit (page directe, 700 × 400)', await composantsScenario(browser, origin, { framed: false }), { violations: 'aucune erreur de console' });
       report('composants du kit (cadre isolé, 700 × 400)', await composantsScenario(browser, origin, { framed: true }), { violations: 'aucune erreur de console' });
+      await browser.close(); server.close(); process.exit(failed ? 1 : 0);
+    }
+    // `TEST_BROWSER_ONLY=audit5` : seulement les mots courts de l'audit de l'interface (types, champs, légendes, fr et en). Jamais pour fusionner.
+    if (process.env.TEST_BROWSER_ONLY === 'audit5') {
+      report('audit de l\'interface, mots courts (page directe, 700 × 400)', await shortWordsScenario(browser, origin, { framed: false }), { violations: 'aucune erreur de console' });
+      report('audit de l\'interface, mots courts (cadre isolé, 700 × 400)', await shortWordsScenario(browser, origin, { framed: true }), { violations: 'aucune erreur de console' });
       await browser.close(); server.close(); process.exit(failed ? 1 : 0);
     }
     // `TEST_BROWSER_ONLY=audit4` : seulement le lot 4 de l'audit de l'interface (Réglages, menu Données, noms vides, ouverture lente). Jamais pour fusionner.
@@ -7339,6 +7452,8 @@ async function auditLot4Scenario(browser, origin, { framed }) {
     report('composants du kit (cadre isolé, 700 × 400)', await composantsScenario(browser, origin, { framed: true }), { violations: 'aucune erreur de console' });
     report('audit de l\'interface, lot 4 (page directe, 700 × 400) : Réglages sur un écran, menu Données sans défilement, noms et commentaires vides, ouverture lente', await auditLot4Scenario(browser, origin, { framed: false }), { violations: 'aucune erreur de console' });
     report('audit de l\'interface, lot 4 (cadre isolé, 700 × 400)', await auditLot4Scenario(browser, origin, { framed: true }), { violations: 'aucune erreur de console' });
+    report('audit de l\'interface, mots courts (page directe, 700 × 400) : types et champs entiers, aucun mot retiré, légendes dans la langue choisie', await shortWordsScenario(browser, origin, { framed: false }), { violations: 'aucune erreur de console' });
+    report('audit de l\'interface, mots courts (cadre isolé, 700 × 400)', await shortWordsScenario(browser, origin, { framed: true }), { violations: 'aucune erreur de console' });
     // Réglages > Thème et couleurs (lot 3 de « Aligner l'habillage sur GFS », 03/12/2026) : vrais clics, matrice des priorités face aux thèmes de Grist, contrastes, verrous.
     report('thème et couleurs (page directe) : vrais clics, rechargement, matrice des priorités, contrastes, verrou par un style', await appearanceScenario(browser, origin, { framed: false }), { violations: 'aucune erreur de console' });
     report('thème et couleurs (cadre isolé) : stockage fermé dit, mêmes jetons et contrastes', await appearanceScenario(browser, origin, { framed: true }), { violations: 'aucune erreur de console' });

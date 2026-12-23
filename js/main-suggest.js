@@ -1,5 +1,5 @@
 /*
- * Bootstrap de l'UI — les suggestions du panneau « Ajouter une visualisation » : « Pour compléter ce tableau de bord » (et les badges
+ * Bootstrap de l'UI — les suggestions du panneau « Ajouter une tuile » : « Pour compléter ce tableau de bord » (et les badges
  * « Recommandé »), « Analyser par nom plutôt que par numéro » (jointure d'une colonne Référence), « Ajouter une page entière » et « Que faire
  * avec cette colonne ? ». Suite de js/main-panel.js (coupé le 10/12/2026, audit `gwaudit` A-TAILLE-01 : un fichier ne dépasse pas 600
  * lignes de code) ; voir js/main.js pour la famille de fichiers. Chargé juste après js/main-panel.js.
@@ -232,7 +232,7 @@
 
   // « Analyser par nom plutôt que par numéro » (js/advice-join.js) : une colonne Référence de Grist ne contient que des numéros de ligne d'une autre
   // table ; si la relier apporte des axes (une ville, un segment, un nom), le panneau le propose, avec la phrase de ce qu'elle apporte. Un clic pose
-  // la jointure (`linkTable`, la même que « Joindre une autre table » du menu Données), puis les suggestions se recalculent sur les lignes jointes.
+  // la jointure (`linkTable`, la même que « Relier une autre table » du menu Données), puis les suggestions se recalculent sur les lignes jointes.
   // Il faut LIRE l'autre table (une lecture par table, au plus quatre) : rien n'est écrit tant que la lecture n'est pas revenue, et un résultat
   // périmé (panneau fermé, lignes changées, autre calcul) n'écrit rien (`joinToken`). Une jointure déjà posée = aucune proposition.
   let joinToken = 0;
