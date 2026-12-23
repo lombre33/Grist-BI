@@ -12,8 +12,8 @@
  * qu'elle n'existe pas, `isAvailable()` renvoie false — jamais un échec silencieux.
  *
  * `joinTextItems`/`joinPages`/`libraryFrom` sont pures et testables sous Node
- * (dev-tests/test-data.js) ; le chargement réel a besoin d'un navigateur et de GFS, comme le moteur
- * SQL de duckdb-engine.js.
+ * (dev-tests/test-data.js) ; le chargement réel a besoin d'un navigateur et de GFS, comme le chargement
+ * des extensions.
  */
 (function (global) {
   const GristBI = global.GristBI || (global.GristBI = {});

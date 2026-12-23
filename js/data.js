@@ -354,8 +354,8 @@
   }
 
   // Cœur de computeTrend, extrait pour être réutilisable sur un résultat de groupByAggregate déjà
-  // obtenu PAR N'IMPORTE QUEL MOYEN (JS pur ci-dessous, ou DuckDB-WASM côté js/charts.js pour un
-  // gros volume — voir computeGroupBy dans js/charts.js) : ne garde que les groupes dont la clé est
+  // obtenu PAR N'IMPORTE QUEL MOYEN (JS pur ci-dessous, ou un groupement déjà calculé par un
+  // appelant — voir computeGroupBy dans js/charts-core.js) : ne garde que les groupes dont la clé est
   // numérique (ex. Annee=2025/2026 ; une dimension texte comme "Mois" est ignorée plutôt que de
   // produire un delta absurde), et compare les deux plus grandes clés numériques trouvées. Retourne
   // null si la comparaison n'a pas de sens ici (moins de 2 groupes numériques présents - ex. déjà
@@ -376,21 +376,21 @@
   }
 
   // Tendance d'une carte KPI vs la période précédente : regroupe `rows` par `trendDimension` en JS
-  // pur (voir trendFromGroups ci-dessus pour la logique de comparaison elle-même, partagée avec le
-  // chemin DuckDB de js/charts.js pour un gros volume).
+  // pur (voir trendFromGroups ci-dessus pour la logique de comparaison elle-même, partagée avec les
+  // groupements déjà calculés par le rendu).
   function computeTrend(rows, trendDimension, measureCol, aggFn) {
     if (!trendDimension) return null;
     return trendFromGroups(groupByAggregate(rows, trendDimension, measureCol, aggFn));
   }
 
   // Libellé d'axe pour une période 'AAAA-MM-JJ' renvoyée par
-  // GristBI.duckdbEngine.timeSeriesMeasures (toujours le 1er du mois, voir sa doc) : 'AAAA-MM'
+  // GristBI.data.timeSeriesMeasures (toujours le 1er du mois, voir sa doc) : 'AAAA-MM'
   // seulement, format non ambigu/triable, sans dépendre d'une table de noms de mois localisés.
   function periodLabel(period) {
     return typeof period === 'string' ? period.slice(0, 7) : String(period);
   }
 
-  // Transforme le résultat de GristBI.duckdbEngine.timeSeriesMeasures en catégories/séries
+  // Transforme le résultat de GristBI.data.timeSeriesMeasures en catégories/séries
   // affichables, selon le mode choisi pour la tuile ('cumulative'/'ytd'/'yoy'). Pure (aucune
   // dépendance ECharts) pour rester testable sous Node comme le reste de ce module — charts.js ne
   // fait plus que mapper `series` sur des séries ECharts. 'yoy' (comparaison N-1) est la seule à
@@ -502,9 +502,9 @@
   // --- Séries multiples (`tile.seriesColumn`, barres/courbe/aire) --------------------------------
   // Une série par valeur distincte de la colonne « Séries », sur le même axe des catégories
   // (`tile.dimension`). Trois étapes pures, séparées pour que le rendu puisse faire passer CHAQUE
-  // série par DuckDB (js/charts.js:computeSeriesGroups) sans que ce fichier ne connaisse le moteur :
+  // série séparément (js/charts-core.js:computeSeriesGroups) sans que ce fichier ne connaisse le rendu :
   // `splitBySeries` (une série par valeur, ordre de première apparition — piège n°14), puis un
-  // `groupByAggregate` par série (JS ou DuckDB), puis `assembleSeries` qui aligne les séries sur les
+  // `groupByAggregate` par série, puis `assembleSeries` qui aligne les séries sur les
   // catégories. La colonne « Séries » ne concerne que les barres (hors mode mesure temporelle) et la
   // courbe/aire : le camembert, le treemap, l'entonnoir… n'ont qu'UNE série par nature.
   function isSeriesTile(tile) {
@@ -567,7 +567,7 @@
   //     barres), p. ex. le montant en barres et le nombre de commandes en courbe ;
   //   - 'pareto' : barres triées du plus grand au plus petit, courbe = part CUMULÉE du total en % (0 à 100),
   //     qui répond à « quelles catégories font 80 % du total ? ». Pas de seconde mesure.
-  // Fonctions pures : le rendu (js/charts.js) y passe des groupes obtenus par JS ou par DuckDB.
+  // Fonctions pures : le rendu (js/charts.js) y passe des groupes déjà calculés.
   function comboModeOf(tile) {
     return tile && tile.comboMode === 'pareto' ? 'pareto' : 'measure';
   }
@@ -712,11 +712,10 @@
   // critère d'ordre et non une valeur affichée. Rend `{ categories, series: [{ name, values }] }`.
   function assembleSeries(categories, perSeries, sortMode) {
     // Clés comparées en TEXTE (même règle que sameValue, piège n°7) : les catégories viennent du
-    // groupement de TOUTES les lignes, les séries de celui de leurs lignes seules — or l'un peut passer
-    // par DuckDB-WASM (au-delà du seuil de js/charts-core.js, relevé pour les essais seulement) et l'autre par le JS pur, et
-    // DuckDB rend une dimension entière (une année) en BigInt (2022n) là où le JS rend 2022 : un `Map`
-    // comparant 2022n et 2022 ne les confond jamais, et toute la série tombait à « pas de valeur » (une
-    // aire empilée par année plate à 0 sur un tableau de plus de 5 000 lignes). Un `null` garde sa
+    // groupement de TOUTES les lignes, les séries de celui de leurs lignes seules — or un groupement venu d'un autre
+    // moteur (DuckDB-WASM, retiré le 23/12/2026 ; bug réel n°34 avant) rendait une dimension entière (une année) en BigInt
+    // (2022n) là où le JS rend 2022 : un `Map` comparant 2022n et 2022 ne les confond jamais, et toute la série tombait à
+    // « pas de valeur ». On garde la règle : une clé de colonne numérique n'est jamais comparée telle quelle. Un `null` garde sa
     // propre clé, jamais celle de la chaîne « null ».
     const keyOf = (v) => (v === null || v === undefined ? '\u0000' : String(v));
     const lookups = perSeries.map((s) => new Map(s.groups.map((g) => [keyOf(g.dimension), g.value])));

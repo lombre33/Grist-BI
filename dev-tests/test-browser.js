@@ -9,7 +9,7 @@
  *  - toute violation de la politique (`securitypolicyviolation`), toute erreur de console (`EvalError` comprise), toute exception de page ;
  *  - toute requête qui échoue (sauf une réponse que la PAGE annule en cours de route, voir `isPageCancel`), toute réponse 4xx/5xx (un sous-module `kit/` vide en donne trois) ;
  *  - toute requête vers un autre site que `docs.getgrist.com` (l'API Grist) : rien d'autre ne doit sortir ;
- *  - `grist` indéfini, aucune ligne chargée, une tuile qui ne se dessine pas, DuckDB, ExcelJS ou les fenêtres du kit qui ne se chargent pas.
+ *  - `grist` indéfini, aucune ligne chargée, une tuile qui ne se dessine pas, ExcelJS ou les fenêtres du kit qui ne se chargent pas.
  * Il joue deux fois : en page directe puis dans un `<iframe sandbox="allow-scripts allow-downloads">` (le cadre de Grist et de GFS).
  * Il se prouve aussi capable d'échouer : une copie d'`index.html` SANS `'unsafe-eval'` doit être refusée par la même vérification.
  *
@@ -101,13 +101,12 @@ function bigSalesTable(n) {
 
 /**
  * Le calcul d'un tableau de plus de 5 000 lignes (30/11/2026, retour d'Antoine : « plusieurs secondes de « Calcul… » sur les tuiles quand
- * j'arrive sur le document de démo », 5 760 lignes) : DuckDB-WASM (34 Mo à télécharger, une copie CSV de toutes les colonnes à chaque calcul)
- * ne sert plus aux agrégations ordinaires. Dans la vraie page, sur 6 000 lignes :
- *  - les tuiles (barres, camembert, chiffre, tableau croisé, carte de chaleur) se dessinent SANS aucune requête vers le moteur (ni `.wasm`, ni
- *    worker, ni module) et sans jamais passer par « Calcul… » (`loadingInstances` reste vide) ;
+ * j'arrive sur le document de démo », 5 760 lignes) : DuckDB-WASM n'a plus servi aux agrégations ordinaires dès ce jour, puis a été retiré
+ * entièrement le 23/12/2026 (ses trois mesures de temps sont calculées en JS). Dans la vraie page, sur 6 000 lignes :
+ *  - les tuiles (barres, camembert, chiffre, tableau croisé, carte de chaleur) se dessinent SANS aucune requête vers un moteur (ni `.wasm`, ni
+ *    worker, ni module, ni dossier `vendor/duckdb`) et sans jamais passer par « Calcul… » (`loadingInstances` reste vide) ;
  *  - les valeurs sont celles du calcul de référence (`GristBI.data.groupByAggregate`) ;
- *  - baisser le seuil (`GristBI.charts.setDuckDbThreshold`, réservé aux essais) fait de nouveau passer le calcul par DuckDB, avec les MÊMES valeurs
- *    (le chemin DuckDB reste exercé : BigInt, repli) ; remonter le seuil le ramène au JS.
+ *  - `GristBI.duckdbEngine` n'existe plus et `GristBI.charts.setDuckDbThreshold` non plus (garde-fou : un retour du moteur serait vu).
  */
 async function volumeScenario(browser, origin) {
   const problems = [];
@@ -121,7 +120,7 @@ async function volumeScenario(browser, origin) {
   });
   const page = await context.newPage();
   const engineRequests = [];
-  page.on('request', (r) => { if (/\/vendor\/duckdb\/(duckdb-browser|duckdb-eh)/.test(r.url())) engineRequests.push(r.url().replace(origin, '')); });
+  page.on('request', (r) => { if (/duckdb|\.wasm(\?|$)|\.worker\.js/i.test(r.url())) engineRequests.push(r.url().replace(origin, '')); });
   page.on('console', (m) => { if (m.type() === 'error') problems.push('console : ' + m.text().slice(0, 240)); });
   page.on('pageerror', (e) => problems.push('exception de page : ' + String(e.message || e).slice(0, 240)));
   page.on('response', (r) => { if (r.status() >= 400) problems.push('réponse ' + r.status() + ' : ' + r.url().replace(origin, '')); });
@@ -158,19 +157,12 @@ async function volumeScenario(browser, origin) {
     if (drawn.canvases < 3) problems.push('graphiques dessinés : ' + drawn.canvases + ' au lieu de 3 (barres, camembert, carte de chaleur)');
     if (!/\d/.test(drawn.kpi)) problems.push('le chiffre clé est vide : ' + JSON.stringify(drawn.kpi.slice(0, 60)));
     if (drawn.pivotCells < 4) problems.push('tableau croisé sans cellule : ' + drawn.pivotCells);
-    const engine = await page.evaluate(() => ({ ready: GristBI.duckdbEngine.isReady(), masks: GristBI.charts.getInstance('v-bar').getOption ? 0 : 0 }));
-    if (engine.ready || engineRequests.length) problems.push('DuckDB a été sollicité pour 6 000 lignes : prêt = ' + engine.ready + ', requêtes ' + JSON.stringify(engineRequests));
-    else verified.push('6 000 lignes : barres, camembert, chiffre clé, tableau croisé et carte de chaleur dessinés, valeurs de référence, aucune requête vers le moteur SQL');
+    const engine = await page.evaluate(() => ({ engine: typeof GristBI.duckdbEngine, threshold: typeof GristBI.charts.setDuckDbThreshold, series: typeof GristBI.data.timeSeriesMeasures }));
+    if (engine.engine !== 'undefined' || engine.threshold !== 'undefined') problems.push('le moteur DuckDB est revenu : GristBI.duckdbEngine ' + engine.engine + ', setDuckDbThreshold ' + engine.threshold);
+    if (engine.series !== 'function') problems.push('GristBI.data.timeSeriesMeasures manque (mesures Cumul/YTD/N-1 en JS)');
+    if (engineRequests.length) problems.push('un moteur ou un binaire a été demandé pour 6 000 lignes : ' + JSON.stringify(engineRequests));
+    else verified.push('6 000 lignes : barres, camembert, chiffre clé, tableau croisé et carte de chaleur dessinés, valeurs de référence, aucune requête vers un moteur SQL ni un binaire wasm');
 
-    // Le chemin DuckDB reste exercé : seuil baissé -> même résultat, par le moteur.
-    await page.evaluate(() => { GristBI.charts.setDuckDbThreshold(5000); GristBI.store.updateTile('v-bar', { title: 'v-bar (DuckDB)' }); });
-    await page.waitForFunction(() => GristBI.duckdbEngine.isReady(), null, { timeout: 30000 }).catch(() => problems.push('seuil baissé : DuckDB n\'a pas été sollicité'));
-    await page.evaluate(() => GristBI.charts.whenSettled(30000));
-    await page.waitForTimeout(500);
-    const viaEngine = await bars();
-    if (!viaEngine || JSON.stringify(viaEngine) !== JSON.stringify(reference)) problems.push('seuil baissé, barres par DuckDB : ' + JSON.stringify(viaEngine) + ' au lieu de ' + JSON.stringify(reference));
-    else verified.push('seuil baissé à 5 000 (réservé aux essais) : le moteur est chargé et rend les mêmes barres');
-    await page.evaluate(() => { GristBI.charts.setDuckDbThreshold(); });
   } catch (e) {
     problems.push('essai interrompu : ' + String((e && e.message) || e).slice(0, 240));
   } finally {
@@ -295,12 +287,13 @@ function startServer() {
 
 /**
  * Une requête qui « échoue » n'est pas toujours une panne. `net::ERR_ABORTED` avec une réponse déjà reçue veut dire que la PAGE a fermé
- * le flux avant sa fin (lecteur annulé) : DuckDB-WASM lit son binaire (34 Mo) par `fetch` -> `pipeThrough` -> `WebAssembly.instantiateStreaming`
- * et V8 peut lâcher le flux dès que le module est compilé, avant d'avoir lu le marqueur de fin. Selon la machine (vu sur Windows, Chromium 1243 :
- * un seul GET de `duckdb-eh.wasm`, annulé ~0,4 s plus tard, alors que DuckDB répond) l'annulation tombe avant ou après la fin du flux : un faux
- * défaut une fois sur deux. Une vraie panne reste un défaut : réponse jamais arrivée (connexion refusée, coupée), blocage par la politique
+ * le flux avant sa fin (lecteur annulé) : DuckDB-WASM (retiré le 23/12/2026) lisait son binaire (34 Mo) par `fetch` -> `pipeThrough` ->
+ * `WebAssembly.instantiateStreaming` et V8 pouvait lâcher le flux dès que le module était compilé, avant d'avoir lu le marqueur de fin. Selon la
+ * machine (vu sur Windows, Chromium 1243 : un seul GET de `duckdb-eh.wasm`, annulé ~0,4 s plus tard, alors que DuckDB répondait) l'annulation
+ * tombait avant ou après la fin du flux : un faux défaut une fois sur deux. Le moteur a disparu, le gestionnaire reste (toute lecture en flux
+ * d'un gros fichier, bibliothèque à la demande comprise, peut être annulée de même) et il est rejoué à coup sûr sur un fichier de l'app. Une vraie panne reste un défaut : réponse jamais arrivée (connexion refusée, coupée), blocage par la politique
  * (`net::ERR_BLOCKED_BY_CSP`, et la violation est relevée à part), 4xx/5xx (relevés par l'événement `response`). Et si la ressource manque
- * vraiment, les vérifications de ce qu'elle porte (DuckDB, ExcelJS, kit, tuiles) échouent à leur tour.
+ * vraiment, les vérifications de ce qu'elle porte (ExcelJS, kit, tuiles) échouent à leur tour.
  */
 function isPageCancel(errorText, wasAnswered) {
   return errorText === 'net::ERR_ABORTED' && wasAnswered === true;
@@ -409,14 +402,15 @@ async function scenario(browser, origin, { name, url, framed }) {
     if (drawn.tableRows < 2) problems.push('table plate sans ligne');
     verified.push(drawn.tiles + ' tuiles, ' + drawn.canvases + ' graphiques');
 
-    // 3. Ce que la politique pourrait refuser sans bruit : DuckDB (wasm + Worker blob:), ExcelJS (chargeur), fenêtres du kit.
+    // 3. Ce que la politique pourrait refuser sans bruit : ExcelJS (chargeur), fenêtres du kit.
     const loaded = await frame.evaluate(async () => {
       const out = {};
+      // Les trois mesures de temps (Cumul / YTD / N-1) se calculent en JS dans la page, sous la même politique (ni `wasm-unsafe-eval` ni worker).
       try {
-        await GristBI.duckdbEngine.init();
-        const groups = await GristBI.duckdbEngine.groupByAggregate(GristBI.store.getState().rows, 'Region', 'Montant', 'sum');
-        out.duckdb = groups.length;
-      } catch (e) { out.duckdbError = String((e && e.message) || e).slice(0, 200); }
+        const monthly = [['2024-01-15', 10], ['2024-02-20', 5], ['2025-01-10', 7]].map(([d, v]) => ({ Date: d, Montant: v }));
+        const series = GristBI.data.timeSeriesMeasures(monthly, 'Date', 'Montant', 'sum');
+        out.timeSeries = series.map((p) => p.period + ':' + p.cumulative + ':' + p.ytd + ':' + p.previousYear).join('|');
+      } catch (e) { out.timeSeriesError = String((e && e.message) || e).slice(0, 200); }
       try {
         await GristBI.loader.script({ src: 'js/vendor/exceljs/exceljs.min.js' });
         out.exceljs = typeof window.ExcelJS;
@@ -426,8 +420,8 @@ async function scenario(browser, origin, { name, url, framed }) {
       } catch (e) { out.kitError = String((e && e.message) || e).slice(0, 200); }
       return out;
     });
-    if (loaded.duckdb !== 4) problems.push('DuckDB : ' + (loaded.duckdbError || 'groupes ' + loaded.duckdb));
-    else verified.push('DuckDB');
+    if (loaded.timeSeries !== '2024-01-01:10:10:null|2024-02-01:15:15:null|2025-01-01:22:7:10') problems.push('mesures de temps en JS : ' + (loaded.timeSeriesError || loaded.timeSeries));
+    else verified.push('mesures de temps en JS');
     if (loaded.exceljs !== 'object') problems.push('ExcelJS : ' + (loaded.exceljsError || loaded.exceljs));
     else verified.push('ExcelJS');
     if (loaded.kit !== 'object') problems.push('kit/ (fenêtres, `git submodule update --init`) : ' + (loaded.kitError || loaded.kit));
@@ -437,7 +431,7 @@ async function scenario(browser, origin, { name, url, framed }) {
     // machine, pour prouver que le gestionnaire la relève (note) sans la compter comme une panne.
     const notesBefore = notes.length;
     await frame.evaluate(async () => {
-      const reader = (await fetch('js/vendor/duckdb/duckdb-eh.wasm')).body.getReader();
+      const reader = (await fetch('js/vendor/exceljs/exceljs.min.js')).body.getReader();
       await reader.read();
       await reader.cancel();
     });
@@ -7474,8 +7468,8 @@ async function shortWordsScenario(browser, origin, { framed }) {
     // `TEST_BROWSER_QUICK=1` : seulement les deux scénarios ci-dessus (page directe, cadre isolé), pour travailler une étape sans rejouer le reste. Jamais pour fusionner.
     if (process.env.TEST_BROWSER_QUICK) { await browser.close(); server.close(); process.exit(failed ? 1 : 0); }
 
-    // Le calcul d'un tableau de plus de 5 000 lignes : plus de DuckDB pour les agrégations ordinaires (30/11/2026).
-    report('6 000 lignes : calcul dans la page, sans le moteur SQL ; chemin DuckDB exercé en baissant le seuil', await volumeScenario(browser, origin), { violations: 'aucune erreur de console' });
+    // Le calcul d'un tableau de plus de 5 000 lignes : en JS, DuckDB retiré (30/11/2026 pour les agrégations, 23/12/2026 pour tout).
+    report('6 000 lignes : calcul dans la page, sans moteur SQL ni binaire wasm', await volumeScenario(browser, origin), { violations: 'aucune erreur de console' });
 
     // Règle S8 : le relais des appels bloqués. Hébergée : « relais actif » puis, pour ce que la politique bloque, l'HÔTE seul. Seule : rien. Sans la ligne : rien.
     const relayText = (r) => JSON.stringify(r.messages);

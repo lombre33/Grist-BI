@@ -58,7 +58,7 @@
     return Number.isInteger(n) ? n : Number(n.toPrecision(14));
   }
 
-  // Valeur reçue (nombre, BigInt de DuckDB au-delà de 5 000 lignes, chaîne numérique) -> nombre fini ou null.
+  // Valeur reçue (nombre, BigInt, chaîne numérique) -> nombre fini ou null.
   function toNumber(v) {
     if (v == null || v === '') return null;
     const n = typeof v === 'bigint' ? Number(v) : Number(v);

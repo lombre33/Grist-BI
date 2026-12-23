@@ -241,6 +241,9 @@ sur une autre table, restauration persistée.
 
 ### `js/duckdb-engine.js` — fondation moteur SQL DuckDB-WASM (Roadmap Tier 2, Node pour la logique pure, Playwright pour le chargement/SQL réels)
 
+> **Retiré le 23/12/2026 (choix d'Antoine, voir HYPOTHESES.md, point 42)** : `js/duckdb-engine.js`, `js/vendor/duckdb/`, `apache-arrow/`, `flatbuffers/` et `tslib/` n'existent plus. Les entrées ci-dessous sont gardées comme HISTOIRE (un bug réel n'est jamais retiré, seulement adapté) ; ce qui les remplace est la section « `GristBI.data.timeSeriesMeasures` » plus bas, et `dev-tests/test-time-series.js`.
+
+
 Servi via un petit serveur HTTP local (`http.createServer`, sans dépendance ajoutée), PAS `file://` :
 `import()` dynamique de module ES (utilisé pour charger `duckdb-browser.mjs`) est bloqué par CORS
 sur une origine `file://` (`"null"`), contrairement aux scripts classiques du reste de ce projet.
@@ -257,6 +260,8 @@ sur une origine `file://` (`"null"`), contrairement aux scripts classiques du re
 - [x] `pivotTable` (nouveau 2026-10-21) — résultats identiques à `js/data.js:pivotTable` sur le jeu de test de charge réel (47 040 lignes) : mêmes `rowKeys`/`colKeys` (ordre de 1re apparition), même `grandTotal`, et TOUTES les cellules identiques une par une (pas seulement les totaux) 🌐
 
 ### `js/duckdb-engine.js` + `js/data.js` + `js/charts.js` + `js/main.js` — mesures façon DAX simplifié : Cumul/YTD/Comparaison N-1 (Roadmap Tier 2, Node pour la logique pure, Playwright pour le SQL/le formulaire/le rendu réels)
+
+> **Le SQL est remplacé depuis le 23/12/2026 par `GristBI.data.timeSeriesMeasures` (JavaScript pur)** : mêmes colonnes de sortie, mêmes cas limites, voir la nouvelle section plus bas. Les cases `duckdbEngine.timeSeriesMeasures` ci-dessous se lisent maintenant « `data.timeSeriesMeasures` » et sont rejouées par `dev-tests/test-time-series.js`.
 
 1re feature à consommer réellement le moteur DuckDB-WASM (voir HYPOTHESES.md). Même contrainte de
 service HTTP local que la section précédente (`import()` dynamique bloqué par CORS sur `file://`).
@@ -304,6 +309,8 @@ Un faux `grist.docApi` garde chaque lecture en attente ; l'essai répond à tout
 - [ ] **[NON TESTABLE ICI]** le gain réel sur un document hébergé (latence de `docApi` réelle) et l'ordre de réponse de plusieurs `fetchTable` en vol dans un vrai Grist ⬜
 
 ### `js/duckdb-engine.js` + `js/charts.js` — DuckDB-WASM pour TOUTE agrégation au-delà d'un seuil (Roadmap Tier 2, Node pour la logique pure, Playwright pour le seuil/le rendu réels)
+
+> **Retiré le 23/12/2026** : plus de seuil (`useDuckDb`, `setDuckDbThreshold`, `DUCKDB_ROW_THRESHOLD` n'existent plus), toute agrégation est en JavaScript. Le scénario « 6 000 lignes » de `dev-tests/test-browser.js` vérifie maintenant qu'AUCUNE requête vers un moteur SQL ni un `.wasm` ne part, que `GristBI.duckdbEngine` et `GristBI.charts.setDuckDbThreshold` n'existent pas, et que les tuiles se dessinent avec les mêmes valeurs.
 
 Même contrainte de service HTTP local que les deux sections précédentes. Seuil : `DUCKDB_ROW_THRESHOLD`
 dans `js/charts-core.js` (`useDuckDb(rows)`) — **5 000 lignes du 21/10/2026 au 30/11/2026, 5 000 000
@@ -1777,6 +1784,23 @@ décisions d'Antoine (logo/Crédits/GPL accepté, Manrope refusé, bilingue dép
 75. **La légende d'un calcul dans le temps restait en français dans l'interface anglaise** [BUG RÉEL, trouvé en changeant les mots de l'interface (audit de l'interface, changement 11, 23/12/2026), présent depuis la livraison des calculs dans le temps, corrigé le même jour] ✅ `js/data.js:measureSeriesForTile` rendait les noms de série écrits en français (« Cumul », « Cumul annuel (YTD) », « Valeur », « N-1 ») et `js/charts-extra.js:renderMeasureChart` les posait tels quels dans la légende et l'infobulle, quelle que soit la langue. Le calcul rend maintenant aussi la CLÉ du texte (`labelKey`), que l'écran traduit ; les fichiers exportés gardent le français, comme tous leurs en-têtes. Tests : `dev-tests/test-interface-audit-5.js` (la clé existe pour chaque série, la légende passe par elle) et `TEST_BROWSER_ONLY=audit5` (légende d'une vraie tuile lue en fr puis en) ; tous deux vus échouer avec la légende figée.
 
 70. **Un refus de GFS à « Ajouter l'extension » ne se disait nulle part, et une personne qui n'avait pas la bonne extension restait sans issue** [BUG RÉEL, trouvé en lisant la consigne GFS 039 « jamais d'impasse » puis en jouant le geste, 10/12/2026] : `GristBI.extensions.requestInstall` avalait toute erreur du kit (`GFS_REFUSE` d'un GFS qui ne permet pas l'appel, `GFS_INCONNU` d'un GFS plus ancien, pas de réponse) et rendait `'inactive'`, comme si la demande avait été prise : la carte de type grisée et le bouton de la tuile ne faisaient alors RIEN d'écrit ni de visible (une phrase « l'extension n'est pas encore ajoutée » restait là, sans autre issue). Même défaut pour le choix d'une personne à taguer qui échoue (écrit en console seulement). Corrigé : `requestInstall` rend `'refused'` pour tout échec autre que l'annulation de la personne (`GFS_ANNULE`, rien à dire), et l'app ouvre la fenêtre `ext.install.failed.*` qui envoie vers « Apps et extensions » ; `choosePerson` en échec propose « Réessayer ». Test : `dev-tests/test-browser.js`, scénario « jamais d'impasse : hosted » (faux GFS qui répond à `installer` d'après une file : succès = aucune fenêtre, `GFS_ANNULE` = aucune fenêtre, `GFS_REFUSE` en français et en anglais, `GFS_INCONNU` = la fenêtre qui nomme « Apps et extensions »), plus `node dev-tests/test-dead-ends.js` (`requestInstall` : seule l'annulation ne se dit pas ; la carte de type, le bouton de la tuile et la fenêtre des mots-clés disent un refus) et `node dev-tests/test-data.js` (`'refused'` après un rejet simple, `'inactive'` après `GFS_ANNULE`). **Jamais vu avec le vrai GFS** : ce qu'il répond à `installer` n'est pas relevé (`HYPOTHESES.md` point 30).
+
+### `js/data-tiles.js` — `GristBI.data.timeSeriesMeasures` (23/12/2026 : les mesures de temps sans moteur SQL, Node pour tout, Playwright pour la page)
+
+Remplace le SQL de `js/duckdb-engine.js:timeSeriesMeasures` (retiré). Essai : `node dev-tests/test-time-series.js` (211 vérifications, **17 versions fautives vues sur 17**), comparé à un calcul INDÉPENDANT écrit dans l'essai (boucles et `Map`, jamais le code testé).
+
+- [x] Période mensuelle `AAAA-MM-01` : deux lignes du même mois s'additionnent ; ordre des périodes = ordre chronologique, pas d'apparition ✅
+- [x] `cumulative` : somme courante, valeur NÉGATIVE comprise ; `ytd` : repart de zéro à chaque nouvelle année pendant que `cumulative` continue ✅
+- [x] `previousYear` : retrouvé PAR CLÉ (même mois, année précédente), jamais par position ; `null` quand le mois n'existe pas, `0` quand il vaut vraiment 0 ✅
+- [x] Agrégats : `sum`, `avg` (= somme / nombre de lignes, pas de valeurs lues), `count` (toutes les lignes datées, même sans nombre), `min`/`max` (numériques seulement), agrégat inconnu = somme ✅
+- [x] Dates : seule une chaîne ISO stricte `AAAA-MM-JJ` compte ; une ligne dont la date ne s'analyse pas est ignorée, jamais lue comme une autre date ✅
+- [x] Cellule de mesure vide, texte ou `NaN` : ignorée, jamais lue comme 0 ; une chaîne numérique (`'12'`) ne compte pas ✅
+- [x] Entrées : tableau vide -> `[]` ; un nom de colonne vide ou qui n'est pas un texte LÈVE (comme l'ancien garde-fou d'identifiant SQL) ✅
+- [x] 120 000 lignes en moins de deux secondes ✅
+- [x] Plus aucun appel au moteur dans le code (`useDuckDb`, `setDuckDbThreshold`, `VENDOR_BASE_URL`, `duckdbEngine`) : l'essai lit chaque fichier de `js/` ✅
+- [x] 🌐 Vrai `index.html`, page directe ET cadre isolé : aucune requête `duckdb`/`.wasm`/`arrow`, une tuile en mode mesure (Cumul) se dessine et son résultat est lu, 0 erreur de console, 6 000 lignes calculées dans la page ✅
+- [ ] **[NON TESTABLE ICI]** comparaison avec les valeurs que DuckDB rendait sur un vrai document de plusieurs centaines de milliers de lignes (DuckDB n'est plus dans le dépôt : la référence est le calcul indépendant de l'essai) ⬜
+- [ ] **[NON TESTABLE ICI]** ce que `worker-src 'self' blob:` (gardé volontairement) permet ou refuse chez GFS, avec et sans l'extension pdf.js ⬜
 
 ## Cas explicitement NON testables depuis ce sandbox (voir `HYPOTHESES.md`)
 

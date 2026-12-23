@@ -5,7 +5,7 @@
  * Ce fichier est un MODULE ES déclaré par `index.html` (`<script type="module" src="js/relais-securite.js">`), AVANT `js/modules.js` :
  * les modules s'évaluent dans l'ordre de la page, donc le relais écoute avant que le reste ne démarre (une violation d'avant ne serait
  * pas vue). Il est à part de `js/modules.js` pour une raison : si `kit/` manque (sous-module non initialisé, réseau), seul CE module
- * échoue ; `js/modules.js` s'évalue quand même et DuckDB, les fenêtres et l'ambiance gardent leur repli. Il ne fait rien d'autre que
+ * échoue ; `js/modules.js` s'évalue quand même et les fenêtres et l'ambiance gardent leur repli. Il ne fait rien d'autre que
  * l'import, et ne passe pas par `GristBI.loader` : ce n'est pas du code chargé à la demande, c'est une ligne de la page.
  *
  * Ce que fait le kit : quand le widget est hébergé par GFS (`gfs=<n>` dans l'adresse de son cadre), il écoute `securitypolicyviolation`

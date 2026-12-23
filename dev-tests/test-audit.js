@@ -70,7 +70,7 @@ console.log('OK SECURITY.md');
 {
   const sources = read('js/vendor/SOURCES.md');
   const rows = sources.split('\n').filter((l) => /^\|\s*`[a-z@-]+\/`\s*\|/.test(l));
-  assert.ok(rows.length >= 8, 'le tableau liste les bibliothèques : ' + rows.length);
+  assert.ok(rows.length >= 2, 'le tableau liste les bibliothèques (ECharts, ExcelJS ; DuckDB-WASM et ses dépendances retirés le 23/12/2026) : ' + rows.length);
   let checked = 0;
   rows.forEach((line) => {
     const cells = line.split('|').map((c) => c.trim().replace(/`/g, ''));
@@ -86,15 +86,15 @@ console.log('OK SECURITY.md');
     assert.strictEqual(crypto.createHash('sha256').update(fs.readFileSync(found)).digest('hex'), sha, 'js/vendor/' + dir + ' ' + base + ' : empreinte différente de SOURCES.md');
     checked++;
   });
-  assert.ok(checked >= 6, 'au moins six fichiers vérifiés : ' + checked);
+  assert.ok(checked >= 2, 'ECharts et ExcelJS vérifiés : ' + checked);
+  assert.ok(!/\bduckdb\b|apache-arrow|flatbuffers|tslib/i.test(sources.split('## Ce qui n\'est pas dans cette liste')[0].split('| Dossier |')[1] || ''), 'SOURCES.md ne liste plus DuckDB-WASM ni ses dépendances (retirés le 23/12/2026)');
+  for (const gone of ['duckdb', 'apache-arrow', 'flatbuffers', 'tslib']) assert.ok(!fs.existsSync(path.join(root, 'js/vendor', gone)), 'js/vendor/' + gone + ' n\'existe plus');
   console.log('OK js/vendor/SOURCES.md — ' + checked + ' empreintes');
 }
 
 // --- Code tiers sans compilation de code à la volée (C-XSS-03, bloquant pour l'outil) ---
 {
-  const arrowValid = read('js/vendor/apache-arrow/builder/valid.mjs');
   const echarts = require('./patch-echarts.js');
-  assert.ok(!/new Function\(|[^.\w]Function\(/.test(arrowValid.replace(/\/\/.*$/gm, '').replace(/\/\*[\s\S]*?\*\//g, '')), 'apache-arrow/builder/valid.mjs : aucun constructeur Function dans le code');
   assert.deepStrictEqual(echarts.remaining(fs.readFileSync(echarts.FILE, 'utf8')), [], 'echarts.min.js : modifications en place (node dev-tests/patch-echarts.js)');
   // Le correctif d'ECharts est idempotent et ne touche pas un fichier déjà modifié.
   const once = fs.readFileSync(echarts.FILE, 'utf8');
@@ -103,20 +103,7 @@ console.log('OK SECURITY.md');
   const sample = 'x._geoJSON=j(i=e)?"undefined"!=typeof JSON&&JSON.parse?JSON.parse(i):new Function("return ("+i+");")():i;t.version="9.9.9"';
   assert.ok(/JSON\.parse\(i\):i;t\.version/.test(echarts.patch(sample)) && !/new Function/.test(echarts.patch(sample)));
   assert.ok(echarts.patch(sample).startsWith('/*! Apache ECharts 9.9.9 '));
-  console.log('OK code tiers — ni new Function dans valid.mjs ni dans echarts.min.js, correctif d\'ECharts idempotent');
+  console.log('OK code tiers — pas de new Function dans echarts.min.js, correctif d\'ECharts idempotent');
 }
 
-// --- Apache Arrow : isValid() garde le contrat de l'original (module ES : import dynamique) ---
-(async () => {
-  const { pathToFileURL } = require('url');
-  const { createIsValidFunction } = await import(pathToFileURL(path.join(root, 'js/vendor/apache-arrow/builder/valid.mjs')).href);
-  const all = createIsValidFunction([null, 'N/A', NaN, 0, 10n, undefined]);
-  assert.deepStrictEqual([null, 'N/A', NaN, 0, -0, 10n, undefined].map((x) => all(x)), [false, false, false, false, false, false, false]);
-  assert.deepStrictEqual([1, 'n/a', '', 11n, false, {}, 'null'].map((x) => all(x)), [true, true, true, true, true, true, true]);
-  assert.strictEqual(createIsValidFunction([])('x'), true);
-  assert.strictEqual(createIsValidFunction(undefined)(null), true);
-  assert.strictEqual(createIsValidFunction([NaN])(NaN), false);
-  assert.strictEqual(createIsValidFunction([NaN])(0), true);
-  console.log('OK apache-arrow createIsValidFunction — valeurs nulles, NaN, 0/-0, bigint, listes vides');
-  console.log('\nTous les garde-fous de l\'audit gwaudit sont passés.');
-})().catch((e) => { console.error(e); process.exitCode = 1; });
+console.log('\nTous les garde-fous de l\'audit gwaudit sont passés.');

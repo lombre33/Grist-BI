@@ -3,7 +3,7 @@
  *
  * Avant ce fichier, huit endroits du widget chargeaient du code à l'exécution, chacun à sa façon :
  * quatre `createElement('script')` (ExcelJS, PptxGenJS, pdf.js, les extensions de GFS) et quatre
- * `import()` d'un module dont l'adresse était calculée (le kit de GFS, DuckDB-WASM). Un code qui se
+ * `import()` d'un module dont l'adresse était calculée (le kit de GFS, DuckDB-WASM, retiré depuis). Un code qui se
  * charge ne se lisait donc nulle part en entier, et chaque site avait ses propres vérifications.
  * Désormais deux portes, et rien d'autre :
  *

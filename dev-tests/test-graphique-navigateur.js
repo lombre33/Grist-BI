@@ -23,7 +23,6 @@ const ROOT = path.join(__dirname, '..');
 const MESURES = process.env.MESURES === '1';
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.wasm': 'application/wasm', '.webp': 'image/webp', '.png': 'image/png', '.jpg': 'image/jpeg', '.svg': 'image/svg+xml' };
 const N_PARITE = 3000;
-const N_DUCKDB = 8000;
 
 // Une table `Ventes` déterministe (même résultat à chaque lancement) au format colonnaire de `fetchTable`.
 function tableVentes(n) {
@@ -95,8 +94,6 @@ const TUILES = [
   ['cascade d\'un solde qui passe sous zéro (hausses puis baisses)', { type: 'waterfall', dimension: 'Mois', measure: 'Solde', aggFn: 'sum' }],
   ['cascade d\'un solde négatif dès le premier mois', { type: 'waterfall', dimension: 'Mois', measure: 'Perte', aggFn: 'sum' }],
 ];
-// Les tuiles rejouées avec l'agrégation par DuckDB côté Grist BI : barres, séries, pile, courbe, aire, camembert, les bulles à une couleur par produit, puis les barres + courbe, les Pareto, l'entonnoir, la cascade, un histogramme (qui reste en JS côté Grist BI : un calcul à tout volume) et les quatre radars.
-const TUILES_DUCKDB = [0, 3, 4, 5, 6, 8, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 25, 26, 27, 28, 29, 30];
 
 // Ce que la page exécute : tout y vit (le module, ECharts, le harnais de Grist BI).
 const DANS_LA_PAGE = {};
@@ -250,7 +247,7 @@ async function parite(page, tuiles, titre, echecs) {
         const base = `/tmp/parite-${nom.replace(/\W+/g, '_')}`;
         fs.writeFileSync(`${base}-bi.png`, Buffer.from(c.urlBI.split(',')[1], 'base64'));
         fs.writeFileSync(`${base}-module.png`, Buffer.from(c.urlModule.split(',')[1], 'base64'));
-        const bigint = (_k, v) => (typeof v === 'bigint' ? Number(v) : v); // DuckDB rend des BigInt : sans cela le compte rendu d'un échec lève lui-même
+        const bigint = (_k, v) => (typeof v === 'bigint' ? Number(v) : v); // un BigInt (un moteur SQL en rendait) fait lever le compte rendu d'un échec lui-même : on le ramène à un nombre
         console.error(JSON.stringify(r.optionBI, bigint).slice(0, 500), '\n', JSON.stringify(r.optionModule, bigint).slice(0, 500));
       }
     }
@@ -280,7 +277,7 @@ const ms = (x) => `${x.toFixed(1)} ms`;
   const echecs = [];
   const erreurs = [];
   try {
-    // Parité avec le calcul en JS pur des deux côtés (seuil de DuckDB à 5 millions de lignes), puis avec Grist BI qui agrège par DuckDB-WASM (seuil ramené à 5 000), le module restant en JS pur.
+    // Parité avec le calcul en JS pur des deux côtés (DuckDB-WASM, que Grist BI appelait au-delà de 5 000 lignes puis de 5 millions, est retiré depuis le 23/12/2026 : il n'y a plus qu'un chemin de calcul).
     const page = await ouvrirHarnais(navigateur, base, N_PARITE, erreurs);
     await parite(page, TUILES, `${N_PARITE} lignes, JS`, echecs);
     const rss0 = rssRendu();
@@ -317,12 +314,6 @@ const ms = (x) => `${x.toFixed(1)} ms`;
       }
     }
     await page.context().close();
-    // Chemin DuckDB de Grist BI : depuis le 30/11/2026 le seuil de bascule est à 5 millions de lignes (le JS est plus rapide à tout volume mesuré), on le
-    // ramène donc à 5 000 pour que ce chemin reste exercé ; le module reste en JS pur ; les images doivent être les mêmes.
-    const grand = await ouvrirHarnais(navigateur, base, N_DUCKDB, erreurs);
-    await grand.evaluate(() => window.GristBI.charts.setDuckDbThreshold(5000));
-    await parite(grand, TUILES.filter((_, i) => TUILES_DUCKDB.includes(i)), `${N_DUCKDB} lignes, DuckDB côté Grist BI`, echecs);
-    await grand.context().close();
     if (erreurs.length) { echecs.push(`erreurs de page : ${erreurs.slice(0, 3).join(' | ')}`); console.error(erreurs.join('\n')); }
   } finally {
     await navigateur.close();

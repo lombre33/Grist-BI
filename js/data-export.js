@@ -2,7 +2,7 @@
  * Export tabulaire des tuiles : `tileExportKind`/`tileExportSheet` (une feuille d'export par tuile, mêmes agrégats que le rendu),
  * noms de feuille Excel (`sanitizeSheetName`), et les classeurs (`buildWorkbookSheets`, `buildWorkbookSheetsAsync`,
  * `buildExportPagesAsync`, `measureExportSheet`). Pur JS, sans DOM ni API Grist, testable sous Node (dev-tests/test-data.js) ;
- * le calcul DuckDB des mesures Cumul/YTD/N-1 est INJECTÉ par js/export.js, jamais importé ici.
+ * le calcul des mesures Cumul/YTD/N-1 est INJECTÉ par js/export.js, jamais importé ici.
  *
  * Ce fichier est la suite de js/data.js (coupé le 10/12/2026, audit `gwaudit` A-TAILLE-01 : un fichier ne dépasse pas 600 lignes
  * de code), au même titre que js/data-tiles.js et js/data-cards.js : il reçoit de js/data.js les fonctions communes dont il se sert
@@ -103,10 +103,9 @@
       bodyRows.push(['Total'].concat(pivot.colTotals, [pivot.grandTotal]));
       return { name: title, header, rows: bodyRows };
     }
-    // Mode de calcul temporel (voir GristBI.duckdbEngine.timeSeriesMeasures) : ce calcul est
-    // ASYNCHRONE (une vraie requête SQL DuckDB-WASM), alors que cette fonction est volontairement
-    // PURE/synchrone (testable sous Node, voir plus haut) — impossible de produire les vraies
-    // valeurs Cumul/YTD/N-1 ici. Un appel direct et synchrone sur une tuile en mode mesure (plus
+    // Mode de calcul temporel (voir GristBI.data.timeSeriesMeasures) : le calcul est INJECTÉ par l'appelant
+    // (voir measureExportSheet), cette fonction est volontairement sans dépendance — impossible de produire
+    // les vraies valeurs Cumul/YTD/N-1 ici. Un appel direct et synchrone sur une tuile en mode mesure (plus
     // aucun dans ce dépôt depuis que `buildWorkbookSheetsAsync` ci-dessous gère ce cas à part, mais
     // gardé pour tout futur appelant direct) retombe donc sur ce texte explicite plutôt qu'un export
     // silencieusement incohérent (sans cette branche, `dimension` serait vide et produirait une
@@ -345,7 +344,7 @@
 
   // Variante async de tileExportSheet, pour UNE tuile Barres en mode de calcul temporel
   // (Cumul/YTD/N-1) : contrairement au reste de ce fichier (volontairement pur/synchrone), ce cas
-  // a besoin d'une vraie requête SQL DuckDB-WASM (voir GristBI.duckdbEngine.timeSeriesMeasures) —
+  // a besoin du calcul injecté (voir GristBI.data.timeSeriesMeasures) —
   // c'était la limite assumée documentée plus haut (tileExportSheet renvoyait un texte explicite à
   // la place des valeurs). `computeMeasureSeries(tile, rows)` est INJECTÉ par l'appelant (voir
   // buildWorkbookSheetsAsync ci-dessous) plutôt qu'importé directement ici : ce module reste sans
@@ -355,7 +354,7 @@
   // measureSeriesForTile/renderMeasureChart (js/charts.js) : une colonne "Période" puis une colonne
   // par série (Cumul, ou Valeur+N-1 pour 'yoy'), valeur manquante (N-1 sans donnée) en chaîne vide
   // plutôt que `null` dans la cellule Excel — même convention que pivotTable/tileExportSheet
-  // ci-dessus pour "aucune donnée". Un échec du calcul (DuckDB indisponible, erreur SQL) retombe
+  // ci-dessus pour "aucune donnée". Un échec du calcul (colonne illisible, erreur) retombe
   // sur un message explicite PAR TUILE plutôt que de faire échouer tout le classeur — les autres
   // feuilles du classeur restent exportées normalement.
   async function measureExportSheet(tile, state, computeMeasureSeries) {

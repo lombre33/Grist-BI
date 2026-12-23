@@ -10,9 +10,10 @@ Teste `js/data.js` (agrégations, filtrage, tendance, échappement HTML), `js/st
 filtres croisés cumulables, drill-down, réorganisation, bookmarks, ajout/suppression/édition de
 tuile), `js/demo-data.js` (jeu de données de test de charge, cohérence avec les tuiles par défaut —
 fixture de test Node pure, plus chargée par `index.html`/`dev-tests/harness.html`, voir plus bas),
-`js/combobox.js` (filtrage/surlignage) et `js/duckdb-engine.js` (échappement CSV/validation des
-noms de colonne — la logique pure seulement, voir plus bas pour le moteur SQL réel) sans navigateur
-ni API Grist.
+et `js/combobox.js` (filtrage/surlignage) sans navigateur ni API Grist. Les trois mesures de temps
+(Cumul, YTD, N-1 : `js/data-tiles.js:timeSeriesMeasures`, en JS pur depuis le retrait de DuckDB-WASM,
+23/12/2026) ont leur essai à part : `node dev-tests/test-time-series.js` (211 vérifications recomptées
+par une boucle indépendante, 17 versions fautives vues sur 17).
 
 ## Rangement des pages des tables internes (Node, aucune dépendance)
 
@@ -63,7 +64,7 @@ l'élément `<script>` qu'il pose (sur un faux document), le registre de modules
 `document.write` ni `.open(` à argument (`windowOpen` est évalué dans un `vm` : `javascript:`, `data:`, `file:` n'ouvrent rien). Le chargement RÉEL
 se vérifie dans un navigateur, dans un `<iframe sandbox="allow-scripts allow-downloads">` servi AVEC `Access-Control-Allow-Origin` (les modules
 sont chargés en CORS depuis l'origine opaque du cadre ; `http-server` sans `--cors` fait échouer `js/modules.js`) : trois exports, une extension à
-bonne et à fausse empreinte, les refus, DuckDB au-delà de 5 000 lignes, la fenêtre du kit. **Pourquoi `js/modules.js` existe** : un `import()` écrit
+bonne et à fausse empreinte, les refus, 6 000 lignes calculées dans la page (aucun moteur ni binaire demandé), la fenêtre du kit. **Pourquoi `js/modules.js` existe** : un `import()` écrit
 dans un script CLASSIQUE n'a pas d'adresse de base dans ce cadre (« The base URL is about:blank »), alors qu'écrit dans un module il se résout ;
 un essai fait seulement dans une page directe ne voit pas ce défaut (`CLAUDE.md` §7 piège n°49).
 
@@ -85,9 +86,9 @@ TEST_BROWSER_QUICK=1 NODE_PATH=$(npm root -g) node dev-tests/test-browser.js    
 proxy de l'environnement de développement le refuse, 403 : à faire depuis un poste qui y accède). Il joue deux fois, en page directe puis dans un `<iframe sandbox="allow-scripts allow-downloads">`, et **échoue** sur :
 
 - une erreur de console (`EvalError` comprise), une exception de page, une violation de politique (`securitypolicyviolation`) ;
-- une requête échouée ou une réponse 4xx/5xx (un dossier `kit/` vide, c'est-à-dire un sous-module non récupéré, en donne trois : `git submodule update --init`). **Seule exception** : une réponse que la PAGE annule en cours de route (`net::ERR_ABORTED` avec une réponse déjà reçue : DuckDB-WASM lâche le flux de son `.wasm` après compilation, selon la machine) est relevée (« remarque ») mais n'est pas un défaut ; l'essai la rejoue lui-même à chaque lancement pour prouver que le tri la voit, et six cas de tri sont figés (refus de connexion, `ERR_BLOCKED_BY_CSP`, réponse jamais arrivée… restent des défauts) ;
+- une requête échouée ou une réponse 4xx/5xx (un dossier `kit/` vide, c'est-à-dire un sous-module non récupéré, en donne trois : `git submodule update --init`). **Seule exception** : une réponse que la PAGE annule en cours de route (`net::ERR_ABORTED` avec une réponse déjà reçue : DuckDB-WASM, retiré le 23/12/2026, lâchait le flux de son `.wasm` après compilation, selon la machine ; le tri reste, rejoué sur un fichier de l'app) est relevée (« remarque ») mais n'est pas un défaut ; l'essai la rejoue lui-même à chaque lancement pour prouver que le tri la voit, et six cas de tri sont figés (refus de connexion, `ERR_BLOCKED_BY_CSP`, réponse jamais arrivée… restent des défauts) ;
 - une requête vers un autre site que `docs.getgrist.com` ;
-- `grist` indéfini, aucune ligne chargée, une tuile qui ne se dessine pas (barres, camembert, chiffre, table plate), DuckDB (init + une agrégation), ExcelJS ou les fenêtres du kit qui ne se chargent pas.
+- `grist` indéfini, aucune ligne chargée, une tuile qui ne se dessine pas (barres, camembert, chiffre, table plate), les mesures de temps en JS, ExcelJS ou les fenêtres du kit qui ne se chargent pas.
 
 **Windows** : `.gitattributes` force LF (sinon `core.autocrlf=true` fait échouer `test-data.js` sur `harness.html` et `test-audit.js` sur les empreintes de `js/vendor/`). Dans un clone fait avant : `git rm --cached -r . && git reset --hard` (efface les modifications non committées), ou le recloner.
 
@@ -120,13 +121,13 @@ node dev-tests/test-csp.js
 ```
 
 La balise `<meta http-equiv="Content-Security-Policy">` d'`index.html` : une seule, dans `<head>`, avant toute balise de script, de feuille ou de style ; les directives exactes
-(`default-src 'none'`, `script-src` = `'self'` + `'unsafe-eval'` (REQUIS : `grist-plugin-api.js` de Grist s'exécute par `eval`) + `'wasm-unsafe-eval'` + `https:` + une empreinte, jamais `'unsafe-inline'`/joker/`data:`/`blob:`/`http:`, `form-action 'none'`, `worker-src 'self' blob:`) ;
-**l'empreinte de l'`importmap` recalculée sur son texte réel** (retoucher l'`importmap` sans changer l'empreinte empêche DuckDB de se charger, et le widget retombe en silence sur le calcul JS) ; aucun
+(`default-src 'none'`, `script-src` = `'self'` + `'unsafe-eval'` (REQUIS : `grist-plugin-api.js` de Grist s'exécute par `eval`) + deux adresses entières (l'API de Grist, PptxGenJS chez jsDelivr), jamais `'unsafe-inline'`/`'wasm-unsafe-eval'`/`https:` ouvert/joker/`data:`/`blob:`/`http:`, `form-action 'none'`, `worker-src 'self' blob:` gardé : pdf.js, l'extension de GFS, peut lancer un Worker) ;
+**aucun script en ligne** (l'`importmap` de DuckDB, seul script en ligne, a disparu avec lui le 23/12/2026, et son empreinte avec) ; aucun
 `on…=`, `javascript:`, `<style>` ni `<iframe>` ; `frame-ancestors`/`report-uri`/`sandbox` absents (ignorés dans une balise `<meta>`). Ce que la politique laisse passer ou bloque se mesure dans un navigateur :
 
 - **Servir avec `Access-Control-Allow-Origin: *`** et ouvrir `index.html` (faux `grist` posé par la route, comme pour le chargeur) en page directe puis dans un
   `<iframe sandbox="allow-scripts allow-downloads">` ; écouter `securitypolicyviolation` (`document.addEventListener`, ajouté par `page.addInitScript`) et attendre 0 violation sur le parcours : 22 types de tuile,
-  DuckDB au-delà de 5 000 lignes (Worker `blob:`, `.wasm`), fenêtre du kit, menus, exports Excel / PPTX (vraie bibliothèque servie à la place de jsDelivr, `context.route()`) / PDF, extension à bonne puis à fausse empreinte.
+  6 000 lignes calculées dans la page, fenêtre du kit, menus, exports Excel / PPTX (vraie bibliothèque servie à la place de jsDelivr, `context.route()`) / PDF, extension à bonne puis à fausse empreinte.
 - **Prouver que la politique bloque** : `page.evaluate` de Playwright CONTOURNE la politique (`eval` y paraît permis) — la sonde doit être un fichier SERVI par le site (`/__probe.js`, `<script src>`) qui tente `eval`, `new Function`,
   un script et un gestionnaire en ligne, et lit `securitypolicyviolation`. Mesuré le 18/11 : `eval`/`new Function` bloqués, depuis le 19/11 permis exprès (`'unsafe-eval'`, voir plus haut) ; script et gestionnaire en ligne toujours bloqués.
 - Piège : une extension de GFS d'essai se sert par `context.route('https://gfs.test/…')` avec `access-control-allow-origin: *` (sinon l'empreinte `integrity` refuse la réponse).
@@ -194,13 +195,11 @@ téléchargements `/_stub/api/docs/stub/attachments/<id>/download` avec de vrais
 `--disable-features=PrivateNetworkAccessForNavigations,PrivateNetworkAccessForWorkers,PrivateNetworkAccessSendPreflights,PrivateNetworkAccessRespectPreflightResults,BlockInsecurePrivateNetworkRequests,LocalNetworkAccessChecks`.
 
 Ouvrir `dev-tests/harness.html` directement dans un navigateur (double-clic) : pas de build, pas de
-serveur requis pour l'essentiel des tests. **Exception : `js/duckdb-engine.js`** (moteur SQL
-DuckDB-WASM, voir ROADMAP.md Tier 2) utilise `import()` dynamique de module ES, bloqué par CORS sur
-`file://` (origine `"null"`) — les tests qui l'exercent réellement (`duckdb-engine-test.js`, dans le
-scratchpad de développement, pas committé ici) servent le dépôt via un petit serveur HTTP local
-(`http.createServer` de Node, sans dépendance) plutôt que `file://`. Rien de spécifique n'est requis
-pour l'usage normal du widget : ce moteur est chargé PARESSEUX (jamais au démarrage), voir sa
-documentation en tête de fichier.
+serveur requis pour l'essentiel des tests. **Exception : `js/modules.js`** (le kit : ambiance,
+fenêtres, lien avec GFS) est un module ES, bloqué par CORS sur `file://` (origine `"null"`) : le
+chargeur le dit (`LOADER_FAILED`) et chaque appelant prend son repli ; un essai qui l'exerce
+réellement sert le dépôt par un petit serveur HTTP local (`http.createServer` de Node, sans
+dépendance) plutôt que `file://`, comme `test-browser.js`.
 
 **Ce que ce mock NE prouve PAS** : le comportement réel de `grist.docApi` dans un vrai document
 Grist (voir `HYPOTHESES.md` à la racine, section "Points à valider en conditions réelles").

@@ -11,7 +11,7 @@
   const { t } = GristBI.i18n;
   // Le seuil vertical d'un histogramme : charts-targets.js, chargé APRÈS ce fichier (résolu à l'appel).
   const addHistogramThreshold = (...args) => parts.addHistogramThreshold(...args);
-  const { CATEGORICAL_PALETTE, useDuckDb, bumpSeq, chartTheme, computePivot, finalizeOption, fmtFor, getOrCreateChartInstance, isStale, measureText, numericGrid } = parts;
+  const { bumpSeq, chartTheme, computePivot, finalizeOption, fmtFor, getOrCreateChartInstance, isStale, measureText, numericGrid } = parts;
 
   // Clic sur une case de la carte de chaleur : filtre de la ligne ET de la colonne (js/data.js:cellFilterToggles décide lesquels).
   function toggleCellFilters(tile, rowValue, colValue) {
@@ -160,7 +160,7 @@
     }
   }
 
-  // Carte de chaleur (type 'heatmap') : le MÊME calcul que le tableau croisé (`computePivot`, DuckDB au-delà du seuil), dessiné en cases
+  // Carte de chaleur (type 'heatmap') : le MÊME calcul que le tableau croisé (`computePivot`), dessiné en cases
   // colorées plutôt qu'en chiffres — pour repérer d'un coup d'œil où une mesure se concentre (jour × heure, région × produit).
   // Une case = (ligne, colonne) ; une intersection sans donnée reste VIDE (jamais la couleur du minimum : « pas de ligne » n'est pas
   // « la plus petite valeur »). Dégradé séquentiel d'une seule teinte (`tile.palette` : bleu/orange/vert/gris, sinon bleu), légende
@@ -168,11 +168,8 @@
   // l'infobulle — la couleur n'est jamais le seul porteur de la valeur. Clic = filtre sur la ligne ET la colonne (handleTileClick).
   async function renderHeatmap(tile, rows, state, instance) {
     const seq = bumpSeq(tile.id);
-    const usingDuckDb = useDuckDb(rows);
-    if (usingDuckDb) instance.showLoading('default', { text: t('chart.computing'), color: CATEGORICAL_PALETTE[0], maskColor: 'rgba(255, 255, 255, 0.6)' });
     const pivot = await computePivot(rows, tile.dimension, tile.columnDimension, tile.measure, tile.aggFn);
     if (isStale(tile.id, seq) || instance.isDisposed()) return; // rendu plus récent pour cette tuile entre-temps
-    instance.hideLoading();
     const range = heatRange(pivot.cells);
     instance.__grid = { rowKeys: pivot.rowKeys, colKeys: pivot.colKeys };
     if (!pivot.rowKeys.length || !pivot.colKeys.length || !range) {
@@ -580,10 +577,8 @@
   }
 
   // Tuile bar avec un mode de calcul temporel ('cumulative'/'ytd'/'yoy', voir ROADMAP.md "Mesures
-  // façon DAX simplifié") : contrairement à toutes les autres tuiles, ce chemin de rendu est
-  // ASYNCHRONE (le calcul passe par GristBI.duckdbEngine.timeSeriesMeasures, une vraie requête SQL
-  // DuckDB-WASM) — la seule tuile de ce widget dont le rendu ne se termine pas de façon synchrone
-  // dans le même tick que l'appel à renderTile. Pas de dimension/drill-down ici : l'axe est TOUJOURS
+  // façon DAX simplifié") : le calcul est `GristBI.data.timeSeriesMeasures` (JS pur, une passe sur les lignes ;
+  // DuckDB-WASM, qui le faisait en SQL, a été retiré le 23/12/2026). Pas de dimension/drill-down ici : l'axe est TOUJOURS
   // le mois calculé depuis `tile.dateColumn` (voir data.js:measureSeriesForTile), donc le fil
   // d'Ariane est masqué comme pour KPI/gauge.
   async function renderMeasureChart(tile, rows, container) {
@@ -597,25 +592,22 @@
     }
     const instance = getOrCreateChartInstance(tile.id, el);
 
-    // Capturé AVANT l'attente asynchrone : seul le dernier appel lancé pour CETTE tuile doit
-    // appliquer son résultat (voir la doc de renderSeq plus haut) — un filtre posé, une tuile
-    // éditée/supprimée pendant le calcul SQL ne doivent pas faire apparaître un résultat périmé.
+    // Capturé AVANT le calcul : seul le dernier appel lancé pour CETTE tuile doit appliquer son
+    // résultat (voir la doc de renderSeq plus haut) — une tuile éditée ou supprimée entre-temps ne
+    // doit pas faire apparaître un résultat périmé.
     const seq = bumpSeq(tile.id);
-    instance.showLoading('default', { text: t('chart.computing'), color: CATEGORICAL_PALETTE[0], maskColor: 'rgba(255, 255, 255, 0.6)' });
 
     let timeSeries;
     try {
-      timeSeries = await GristBI.duckdbEngine.timeSeriesMeasures(rows, tile.dateColumn, tile.measure, tile.aggFn);
+      timeSeries = GristBI.data.timeSeriesMeasures(rows, tile.dateColumn, tile.measure, tile.aggFn);
     } catch (e) {
-      console.error('[GristBI] échec du calcul de la mesure temporelle (DuckDB)', e);
+      console.error('[GristBI] échec du calcul de la mesure temporelle', e);
       if (isStale(tile.id, seq) || instance.isDisposed()) return; // périmé/tuile supprimée entre-temps
-      instance.hideLoading();
       const freshEl = container.querySelector(`[data-tile-id="${tile.id}"] .tile-chart`);
       if (freshEl) freshEl.textContent = t('chart.measureFailed');
       return;
     }
     if (isStale(tile.id, seq) || instance.isDisposed()) return; // périmé/tuile supprimée entre-temps
-    instance.hideLoading();
 
     const { categories, series } = measureSeriesForTile(tile.measureMode, timeSeries);
     const palette = paletteColors(tile.palette);
