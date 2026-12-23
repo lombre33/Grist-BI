@@ -367,14 +367,15 @@ const antoine = () => world([
   {
     const data = require('../js/data.js');
     const i18n = require('../js/i18n.js');
-    function boot(withPlan = true) {
+    // `search` = la requête de l'adresse du cadre (`?gfs=3` : hébergé par GFS), `transform` = une faute volontaire sur le code du pont (les essais « en GFS » plus bas).
+    function boot(withPlan = true, search = '', transform = (src) => src) {
       const warnings = [];
-      const sandbox = { console: { error() {}, log() {}, warn: (...a) => warnings.push(a.join(' ')) }, setTimeout: (fn) => { fn(); return 0; }, URL, location: { href: SELF } };
+      const sandbox = { console: { error() {}, log() {}, warn: (...a) => warnings.push(a.join(' ')) }, setTimeout: (fn) => { fn(); return 0; }, URL, location: { href: SELF + search, search } };
       sandbox.window = sandbox;
       vm.runInNewContext(read('dev-tests', 'grist-stub.js'), sandbox);
       sandbox.GristBI = { data, i18n, state: { DEFAULT_PAGE_ID: 'page_default' }, configNames: require('../js/config-names.js') };
       if (withPlan) vm.runInNewContext(read('js', 'internal-pages.js'), sandbox);
-      vm.runInNewContext(readApi(), sandbox);
+      vm.runInNewContext(transform(readApi()), sandbox);
       return { sandbox, api: sandbox.GristBI.api, warnings };
     }
     const fetch = async (sb, t) => plain(await sb.grist.docApi.fetchTable(t));
@@ -452,6 +453,91 @@ const antoine = () => world([
       assert.deepStrictEqual(warnings, []);
     }
     console.log('OK rangement — vrai grist-api.js sur le faux Grist : les trois créations rangent, appels sérialisés, erreurs attrapées (un avertissement), module absent toléré');
+
+    // Dans GFS (consigne GFS 044, 23/12/2026) : GFS range lui-même les pages des tables internes ; l'app ne lit ni `_grist_Pages`, ni `_grist_Views_section`, ni `_grist_Tables` pour ranger, ne
+    // pose aucune action et ne dit rien. Hors de GFS, le rangement est celui d'avant (les blocs ci-dessus). « Hébergé » = `gfs=<n>` dans l'adresse du cadre (règle de `kit/js/host.js`).
+    const HOSTED = '?gfs=3';
+    // Joue le scénario d'un document qui porte les trois tables internes (pages à la racine, que le rangement aurait rangées) et rend ce que l'app a lu et écrit pour ranger.
+    async function hostedRun(search, transform) {
+      const { sandbox, api, warnings } = boot(true, search, transform);
+      await sandbox.grist.docApi.applyUserActions([['AddTable', 'Ventes', [{ id: 'A', type: 'Text' }]], ['AddTable', CONFIG, [{ id: 'TableId', type: 'Text' }]], ['AddTable', COMMENTS, [{ id: 'TableId', type: 'Text' }]]]);
+      const reads = [];
+      const writes = [];
+      const realFetch = sandbox.grist.docApi.fetchTable;
+      const realApply = sandbox.grist.docApi.applyUserActions;
+      sandbox.grist.docApi.fetchTable = async (t) => { reads.push(t); return realFetch(t); };
+      sandbox.grist.docApi.applyUserActions = async (a) => { writes.push(a); return realApply(a); };
+      const result = await api.organizeInternalPages();
+      sandbox.grist.docApi.fetchTable = realFetch; // l'arbre ci-dessous se relit APRÈS : ses propres lectures ne comptent pas
+      sandbox.grist.docApi.applyUserActions = realApply;
+      return { result, reads, writes, warnings, tree: await treeOfStub(sandbox), sandbox, api };
+    }
+    {
+      const away = await hostedRun('');
+      assert.ok(away.result && away.result.actions.length === 2, 'hors de GFS le rangement est celui d\'avant (deux écritures)');
+      assert.deepStrictEqual(away.reads.filter((t) => /^_grist_(Pages|Views_section)$/.test(t)).sort(), ['_grist_Pages', '_grist_Views_section'], 'hors de GFS il lit bien l\'arbre des pages');
+      assert.strictEqual(away.tree, `Ventes\n${CONFIG}\n  ${COMMENTS}`);
+
+      for (const search of [HOSTED, '?x=1&gfs=12', '?gfs=3&marque=0', '?gfs=0', '?lang=fr&gfs=123456']) {
+        const inGfs = await hostedRun(search);
+        assert.strictEqual(inGfs.result, null, `${search} : le rangement ne fait rien`);
+        assert.deepStrictEqual(inGfs.reads.filter((t) => /^_grist_/.test(t)), [], `${search} : aucune lecture d'une table système (_grist_Pages, _grist_Views_section, _grist_Tables…)`);
+        assert.deepStrictEqual(inGfs.writes, [], `${search} : aucune action`);
+        assert.deepStrictEqual(inGfs.warnings, [], `${search} : aucun avertissement non plus`);
+        assert.strictEqual(inGfs.tree, `Ventes\n${CONFIG}\n${COMMENTS}`, `${search} : les pages restent où Grist les a mises (c'est GFS qui range)`);
+      }
+      // Ce qui ressemble à `gfs=` sans en être : le rangement reste le nôtre (jamais une page non rangée par une adresse qui n'est pas celle de GFS).
+      for (const search of ['?gfs=', '?gfs=x', '?gfs=1x', '?gfs=1234567', '?xgfs=3', '?gfs', '?marque=0&gfs=-1', '?notgfs=3']) {
+        const run = await hostedRun(search);
+        assert.ok(run.result && run.result.actions.length === 2, `${search} : pas hébergé, le rangement est celui d'avant`);
+      }
+      // Les trois créations, dans GFS : aucune ne lit ni n'écrit l'arbre des pages (le rangement n'est jamais déclenché, ni après la création de la configuration, ni du démarrage, ni de la sonde).
+      {
+        const { sandbox, api, warnings } = boot(true, HOSTED);
+        await sandbox.grist.docApi.applyUserActions([['AddTable', 'Ventes', [{ id: 'A', type: 'Text' }]]]);
+        const reads = [];
+        const realFetch = sandbox.grist.docApi.fetchTable;
+        sandbox.grist.docApi.fetchTable = async (t) => { reads.push(t); return realFetch(t); };
+        await api.saveConfig('Ventes', [{ id: 'page_default', name: 'Page 1', tiles: [] }], 'page_default', [], null);
+        await api.loadOrCreateComments();
+        await api.getCurrentUserEmail();
+        await api.organizeInternalPages();
+        assert.deepStrictEqual(reads.filter((t) => t === '_grist_Pages' || t === '_grist_Views_section'), [], 'création de Config, des commentaires et de la sonde : aucune lecture de _grist_Pages ni de _grist_Views_section');
+        assert.strictEqual(await treeOfStub(sandbox), `Ventes\n${CONFIG}\n${COMMENTS}\n${PROBE}`, 'les trois pages sont restées à la racine');
+        assert.deepStrictEqual(warnings, []);
+      }
+      // Ce que la personne ou GFS a déjà rangé n'est jamais touché non plus (rien n'est lu, rien n'est écrit).
+      // Fautes volontaires : chacune doit être VUE par le scénario ci-dessus.
+      const mutants = [
+        ['aucune garde (le rangement part dans GFS)', (src) => src.replace('if (hostedByGfs()) return null;', '')],
+        ['garde toujours fausse', (src) => src.replace('if (hostedByGfs()) return null;', 'if (false) return null;')],
+        ['garde sur le seul `?gfs=3` exact (autre ordre des paramètres)', (src) => src.replace('/[?&]gfs=', '/^[?]gfs=')],
+        ['numéro de contrat non vérifié (`gfs=x` pris pour GFS)', (src) => src.replace('gfs=\\d{1,6}', 'gfs=')],
+        ['numéro de contrat trop long accepté', (src) => src.replace('\\d{1,6}', '\\d+')],
+        ['garde lue sur la page parente seulement', (src) => src.replace('global.location && global.location.search', 'global.parent && global.parent.location && global.parent.location.search')],
+        ['garde posée APRÈS les lectures', (src) => src.replace('      if (hostedByGfs()) return null;\n', '').replace('      const result = GristBI.internalPages.plan', '      if (hostedByGfs()) return null;\n      const result = GristBI.internalPages.plan')],
+        ['rangement hors de GFS cassé aussi', (src) => src.replace('function hostedByGfs() {', 'function hostedByGfs() { return true;')]
+      ];
+      const seen = [];
+      for (const [name, transform] of mutants) {
+        let caught = false;
+        try {
+          for (const search of [HOSTED, '?x=1&gfs=12']) {
+            const check = await hostedRun(search, transform);
+            if (check.result !== null || check.reads.some((t) => /^_grist_/.test(t)) || check.writes.length > 0 || check.tree !== `Ventes\n${CONFIG}\n${COMMENTS}`) caught = true;
+          }
+          for (const search of ['', '?gfs=x', '?gfs=1234567']) {
+            const outside = await hostedRun(search, transform);
+            if (!(outside.result && outside.result.actions.length === 2)) caught = true;
+          }
+        } catch (e) { caught = true; }
+        seen.push([name, caught]);
+      }
+      assert.ok(mutants.every(([, tr]) => tr(readApi()) !== readApi()), 'chaque faute volontaire change bien le code');
+      const missed = seen.filter(([, c]) => !c).map(([n]) => n);
+      assert.deepStrictEqual(missed, [], 'fautes volontaires non vues : ' + missed.join(' ; '));
+      console.log(`OK rangement dans GFS — aucune lecture de _grist_Pages ni de _grist_Views_section, aucune action, aucun avertissement ; hors de GFS comme avant ; ${mutants.length} fautes volontaires vues sur ${mutants.length}`);
+    }
   }
 
   // --- 13. Câblage ------------------------------------------------------------------------------------------------------------------------
