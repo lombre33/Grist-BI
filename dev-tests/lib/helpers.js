@@ -22,7 +22,7 @@ const readCharts = () => CHARTS_FILES.map((f) => read('js', f)).join('\n');
 const MAIN_FILES = ['main-core.js', 'main-fields.js', 'main-form.js', 'main-panel.js', 'main-suggest.js', 'main-filters.js', 'main-dialogs.js', 'main-tile-menu.js', 'main-render.js', 'main-tables.js', 'main-session.js', 'main.js'];
 const readMain = () => MAIN_FILES.map((f) => read('js', f)).join('\n');
 
-// Le panneau « Ajouter une visualisation » : js/main-panel.js (choix du type, réglages, aperçu) et js/main-suggest.js (ses suggestions) se lisent ensemble.
+// Le panneau « Ajouter une tuile » : js/main-panel.js (choix du type, réglages, aperçu) et js/main-suggest.js (ses suggestions) se lisent ensemble.
 const readPanel = () => ['main-panel.js', 'main-suggest.js'].map((f) => read('js', f)).join('\n');
 
 // Idem pour `js/grist-api.js` : le pont vers Grist est coupé en trois fichiers (le cœur, les commentaires, ce que le widget demande à l'hôte, voir son

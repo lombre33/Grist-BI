@@ -3,7 +3,7 @@
  *   node dev-tests/test-interface-audit-4.js
  *
  *  - changement 13 : les Réglages en deux groupes (« Pour moi », « Pour ce document »), une ligne par réglage qui dit ce qui est choisi ;
- *  - changement 14 : le menu Données replié (« Joindre une autre table », « Tables liées »), des lignes de menu de même hauteur ;
+ *  - changement 14 : le menu Données replié (« Relier une autre table », « Tables liées »), des lignes de menu de même hauteur ;
  *  - changement 16 : un nom vide rouvre la question avec sa raison, un commentaire vide se dit sous le champ, une connexion lente s'explique, « Annuler »
  *    avant le bouton qui fait l'action, et aucun texte écrit par le code n'est repris par la traduction de la page (le bouton de mode disait le mauvais mot).
  * La question avant de supprimer une tuile (changement 15) est jouée par `dev-tests/test-interface-audit-2.js`, avec le menu de la tuile.
@@ -290,7 +290,7 @@ const MUTANTS = [
   ['les lignes n\'ont plus la même hauteur', 'css', 'gap: 12px; min-height: 38px;', 'gap: 12px;'],
   ['une valeur longue pousse la ligne', 'css', 'text-align: right; text-overflow: ellipsis; white-space: nowrap; font-size: 12.5px;', 'text-align: right; white-space: nowrap; font-size: 12.5px;'],
   // Menu Données
-  ['« Joindre une autre table » est déplié d\'office', 'html', '<details id="blend-bar" class="fold edit-only">', '<details id="blend-bar" class="fold edit-only" open>'],
+  ['« Relier une autre table » est déplié d\'office', 'html', '<details id="blend-bar" class="fold edit-only">', '<details id="blend-bar" class="fold edit-only" open>'],
   ['« Joindre » se montre en Lecture', 'html', '<details id="blend-bar" class="fold edit-only">', '<details id="blend-bar" class="fold">'],
   ['les tables liées ne sont plus nommées', 'session', "joinsValueEl.textContent = joins.map((j) => j.alias).join(', ');", ''],
   ['la table jointe n\'est plus dite', 'session', "blendValueEl.textContent = (currentBlend && currentBlend.secondaryTableId) || '';", "blendValueEl.textContent = '';"],

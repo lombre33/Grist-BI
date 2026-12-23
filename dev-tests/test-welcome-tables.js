@@ -129,7 +129,7 @@ async function glueChecks(source) {
     same(m.calls.length, 1, 'les autres tables sont demandées une fois');
     ok(typeof m.calls[0].isStale === 'function' && m.calls[0].state.rows === rows && m.calls[0].lang === 'fr', 'avec l\'état, la langue et un test de péremption');
     ok(m.cards.children.slice(0, 3).every((li) => !li.extra) && m.cards.children.slice(3).every((li) => li.extra), 'trois cartes d\'emblée, les autres repliées');
-    same(m.nodes['welcome-add-all'].textContent, 'Ajouter ces 3 visualisations', '« Ajouter ces 3 » avant l\'arrivée des autres tables');
+    same(m.nodes['welcome-add-all'].textContent, 'Ajouter ces 3 tuiles', '« Ajouter ces 3 » avant l\'arrivée des autres tables');
     ok(m.nodes['welcome-more'].hidden === false, '« Voir d\'autres suggestions » existe déjà (les suggestions repliées de la table de travail)');
     const firstThree = m.cards.children.slice(0, 3);
     const sixth = m.cards.children[5];
@@ -144,11 +144,11 @@ async function glueChecks(source) {
     ok(/data-suggestion="6"/.test(m.cards.children[6].html) && /data-suggestion="8"/.test(m.cards.children[8].html), 'leur rang continue celui de la table de travail');
     ok(/Dans la table « Clients »/.test(m.cards.children[6].html) && /Dans la table « Activite »/.test(m.cards.children[8].html), 'chaque carte dit sa table');
     ok(!/welcome-card-table/.test(m.cards.children[0].html), 'une carte de la table de travail ne dit aucune table');
-    ok(/aria-label="Ajouter la visualisation « Pour commencer » \(table « Clients »\)"/.test(m.cards.children[6].html), 'le bouton dit la table');
-    ok(/aria-label="Ajouter la visualisation « Pour commencer »"/.test(m.cards.children[0].html), 'celui de la table de travail ne la dit pas');
+    ok(/aria-label="Ajouter la tuile « Pour commencer » \(table « Clients »\)"/.test(m.cards.children[6].html), 'le bouton dit la table');
+    ok(/aria-label="Ajouter la tuile « Pour commencer »"/.test(m.cards.children[0].html), 'celui de la table de travail ne la dit pas');
     ok(m.previews.some((p) => Array.isArray(p.rows) && p.rows[0] && p.rows[0].marker === 'Clients'), 'l\'aperçu d\'une carte d\'une autre table est dessiné avec SES lignes');
     ok(m.previews.some((p) => p.rows === rows), 'celui de la table de travail avec les siennes');
-    same(m.nodes['welcome-add-all'].textContent, 'Ajouter ces 3 visualisations', '« Ajouter ces N » ne compte que les trois premières');
+    same(m.nodes['welcome-add-all'].textContent, 'Ajouter ces 3 tuiles', '« Ajouter ces N » ne compte que les trois premières');
 
     // --- Un clic sur une carte d'une autre table pose une tuile qui lit cette table ----------------------------------------------------------------
     const click = (index) => m.cards.fire('click', { target: { closest: () => ({ dataset: { suggestion: String(index) } }) } });
@@ -239,7 +239,7 @@ async function glueChecks(source) {
     await tick();
     same(m.cards.children.length, 3, 'trois cartes');
     ok(m.cards.children.every((li) => !li.extra), 'toutes d\'emblée (la table de travail en a moins de trois)');
-    ok(m.nodes['welcome-add-all'].hidden === false && m.nodes['welcome-add-all'].textContent === 'Ajouter ces 3 visualisations', '« Ajouter ces 3 » apparaît');
+    ok(m.nodes['welcome-add-all'].hidden === false && m.nodes['welcome-add-all'].textContent === 'Ajouter ces 3 tuiles', '« Ajouter ces 3 » apparaît');
     ok(m.nodes['welcome-more'].hidden === true, 'rien à déplier');
   }
   {
@@ -327,10 +327,10 @@ async function glueChecks(source) {
   assertNamesTable(['welcome.table', 'welcome.addAriaTable'], ok);
   i18n.setLang('fr');
   same(i18n.t('welcome.table', { table: 'Clients' }), 'Dans la table « Clients »');
-  same(i18n.t('welcome.addAriaTable', { title: 'Barres', table: 'Clients' }), 'Ajouter la visualisation « Barres » (table « Clients »)');
+  same(i18n.t('welcome.addAriaTable', { title: 'Barres', table: 'Clients' }), 'Ajouter la tuile « Barres » (table « Clients »)');
   i18n.setLang('en');
   same(i18n.t('welcome.table', { table: 'Clients' }), 'In the “Clients” table');
-  same(i18n.t('welcome.addAriaTable', { title: 'Bars', table: 'Clients' }), 'Add the visualization “Bars” (“Clients” table)');
+  same(i18n.t('welcome.addAriaTable', { title: 'Bars', table: 'Clients' }), 'Add the tile “Bars” (“Clients” table)');
   i18n.setLang('fr');
   ok(/\.welcome-card-table\s*\{/.test(css), 'la ligne de la table est stylée');
   console.log('OK câblage — welcomeOtherTables (un tableau de bord vide, 4 au plus, lignes de la table), rappel branché, fr/en, style');

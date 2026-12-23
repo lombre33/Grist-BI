@@ -87,9 +87,9 @@
       if ((tile.type === 'kpi' || tile.type === 'gauge') && (tile.targetColumn || tile.target != null)) {
         const target = tile.targetColumn ? aggregateSingle(rows, tile.targetColumn, targetAggOf(tile)) : tile.target;
         const prog = targetProgress(value, target, tile.goodPct, tile.warnPct);
-        return { name: title, header: ['Mesure', 'Valeur', 'Objectif', '% de l’objectif', 'Écart à l’objectif'], rows: [row.concat([finiteNumber(target) == null ? '' : finiteNumber(target), prog ? Math.round(prog.pct * 10) / 10 : '', signedGap(value, target)])] };
+        return { name: title, header: ['Calcul', 'Valeur', 'Objectif', '% de l’objectif', 'Écart à l’objectif'], rows: [row.concat([finiteNumber(target) == null ? '' : finiteNumber(target), prog ? Math.round(prog.pct * 10) / 10 : '', signedGap(value, target)])] };
       }
-      return { name: title, header: ['Mesure', 'Valeur'], rows: [row] };
+      return { name: title, header: ['Calcul', 'Valeur'], rows: [row] };
     }
     if (tile.type === 'pivot' || tile.type === 'heatmap') {
       // Même grille que le rendu (js/charts.js:renderPivot) : une ligne "Total" et une colonne
@@ -111,7 +111,7 @@
     // silencieusement incohérent (sans cette branche, `dimension` serait vide et produirait une
     // seule ligne "undefined" trompeuse au lieu des vraies valeurs affichées à l'écran).
     if (tile.type === 'bar' && tile.measureMode && tile.measureMode !== 'brut') {
-      return { name: title, header: ['Info'], rows: [['Export non disponible pour les tuiles avec un mode de calcul temporel (Cumul/YTD/N-1) — voir GristBI.data.buildWorkbookSheetsAsync.']] };
+      return { name: title, header: ['Info'], rows: [['Export non disponible pour les tuiles avec un mode de calcul dans le temps — voir GristBI.data.buildWorkbookSheetsAsync.']] };
     }
     // Comparaison élève/moyenne du groupe filtré (tile.radarEntityColumn/radarEntityValue/
     // radarCompareAverage, voir js/charts.js) : lignes de l'entité choisie, calculées une seule fois
@@ -367,7 +367,7 @@
       const bodyRows = categories.map((cat, i) => [cat].concat(series.map((s) => (s.data[i] == null ? '' : s.data[i]))));
       return { name: title, header, rows: bodyRows };
     } catch (e) {
-      return { name: title, header: ['Info'], rows: [['Échec du calcul de la mesure temporelle (Cumul/YTD/N-1) — voir la console du navigateur.']] };
+      return { name: title, header: ['Info'], rows: [['Échec du calcul dans le temps : voir la console du navigateur.']] };
     }
   }
 

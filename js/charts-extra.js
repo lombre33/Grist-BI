@@ -619,7 +619,7 @@
       tooltip: { trigger: 'axis', valueFormatter: (v) => (mf.format(v) || '–') },
       xAxis: { type: 'category', data: categories },
       yAxis: { type: 'value', axisLabel: { formatter: mf.axis } },
-      series: series.map((s) => ({ type: 'bar', name: s.label, data: s.data }))
+      series: series.map((s) => ({ type: 'bar', name: t(s.labelKey), data: s.data }))
     };
     finalizeOption(option, instance);
     instance.setOption(option, true);

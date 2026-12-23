@@ -1,5 +1,5 @@
 /*
- * Bootstrap de l'UI — panneau « Ajouter une visualisation » : choix du type, réglages, aperçu vivant, conseil. Voir js/main.js.
+ * Bootstrap de l'UI — panneau « Ajouter une tuile » : choix du type, réglages, aperçu vivant, conseil. Voir js/main.js.
  * Les suggestions du panneau (« Pour compléter », jointure d'une colonne Référence, page entière, « Que faire avec cette colonne ? ») sont
  * dans js/main-suggest.js (coupé le 10/12/2026, audit `gwaudit` A-TAILLE-01).
  */
@@ -39,7 +39,7 @@
   });
 
   // =============================================================================================
-  // Panneau latéral « Ajouter / Modifier une visualisation » (audit UI/UX du 18/11/2026, lot 2)
+  // Panneau latéral « Ajouter / Modifier une tuile » (audit UI/UX du 18/11/2026, lot 2)
   // ---------------------------------------------------------------------------------------------
   // Deux étapes dans un même panneau : « Choisir » (une carte par type, avec la ligne de
   // js/advice.js:adviceForType) puis « Régler » (le formulaire d'avant, mêmes ids, options avancées

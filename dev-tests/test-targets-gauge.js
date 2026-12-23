@@ -85,9 +85,9 @@ function dataChecks(D) {
   const rows = [];
   ['Nord', 'Sud'].forEach((r, i) => { for (let k = 0; k < 4; k++) rows.push({ Region: r, Montant: 100 * (i + 1), Cible: k ? null : 5000 }); });
   const state = { rows, activeFilters: [], advancedFilters: [], drillIns: {}, comments: [], pages: [] };
-  eq(D.tileExportSheet(gaugeTile({ target: 1200 }), state), { name: 'G', header: ['Mesure', 'Valeur', 'Objectif', '% de l’objectif', 'Écart à l’objectif'], rows: [['sum(Montant)', 1200, 1200, 100, 0]] }, 'jauge à objectif saisi : objectif, %, écart');
+  eq(D.tileExportSheet(gaugeTile({ target: 1200 }), state), { name: 'G', header: ['Calcul', 'Valeur', 'Objectif', '% de l’objectif', 'Écart à l’objectif'], rows: [['sum(Montant)', 1200, 1200, 100, 0]] }, 'jauge à objectif saisi : objectif, %, écart');
   eq(D.tileExportSheet(gaugeTile({ target: undefined, targetColumn: 'Cible', targetAgg: 'max' }), state).rows, [['sum(Montant)', 1200, 5000, 24, -3800]], 'jauge à colonne d’objectifs (Max : une seule fois, pas 4 x 5 000)');
-  eq(D.tileExportSheet(gaugeTile({ target: undefined }), state), { name: 'G', header: ['Mesure', 'Valeur'], rows: [['sum(Montant)', 1200]] }, 'sans objectif : exactement l’export d’avant');
+  eq(D.tileExportSheet(gaugeTile({ target: undefined }), state), { name: 'G', header: ['Calcul', 'Valeur'], rows: [['sum(Montant)', 1200]] }, 'sans objectif : exactement l’export d’avant');
   eq(D.tileExportSheet({ id: 'k', type: 'kpi', title: 'K', measure: 'Montant', aggFn: 'sum', target: 1200 }, state).header.length, 5, 'la carte chiffre clé exporte toujours son objectif');
 }
 

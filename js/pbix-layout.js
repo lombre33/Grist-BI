@@ -298,7 +298,7 @@
         // pourraient toutes deux matcher le premier champ non-mesure trouvé) ; les autres types
         // n'ont en pratique qu'un seul champ non-mesure candidat, la position suffit.
         const field = (needsColumnDimension && fieldByRole(visual.fields, 'Rows')) || dimensionFields[0];
-        if (!field) missingFields.push('(dimension manquante dans le visuel)');
+        if (!field) missingFields.push('(colonne de « Regrouper par » manquante dans le visuel)');
         else {
           dimension = matchColumn(field, availableColumnIds, columnKeyIndex);
           if (!dimension) missingFields.push(field.displayName || field.property);
@@ -308,11 +308,11 @@
       let columnDimension = null;
       if (needsColumnDimension) {
         const fieldCol = fieldByRole(visual.fields, 'Columns');
-        if (!fieldCol) missingFields.push('(dimension colonne manquante dans le visuel)');
+        if (!fieldCol) missingFields.push('(« Colonnes » manquant dans le visuel)');
         else {
           columnDimension = matchColumn(fieldCol, availableColumnIds, columnKeyIndex);
           if (!columnDimension) missingFields.push(fieldCol.displayName || fieldCol.property);
-          else if (dimension && columnDimension === dimension) missingFields.push('(dimension colonne identique à la dimension ligne)');
+          else if (dimension && columnDimension === dimension) missingFields.push('(« Lignes » et « Colonnes » identiques)');
         }
       }
 
@@ -320,7 +320,7 @@
       const measureField = (needsSecondMeasure && fieldByRole(visual.fields, 'X'))
         || (needsColumnDimension && fieldByRole(visual.fields, 'Values'))
         || measureFields[0] || dimensionFields[needsDimension ? 1 : 0];
-      if (!measureField) missingFields.push('(mesure manquante dans le visuel)');
+      if (!measureField) missingFields.push('(valeur manquante dans le visuel)');
       else {
         measure = matchColumn(measureField, availableColumnIds, columnKeyIndex);
         if (!measure) missingFields.push(measureField.displayName || measureField.property);
@@ -329,7 +329,7 @@
       let measureY = null;
       if (needsSecondMeasure) {
         const fieldY = fieldByRole(visual.fields, 'Y') || measureFields[1];
-        if (!fieldY) missingFields.push('(2e mesure manquante dans le visuel)');
+        if (!fieldY) missingFields.push('(2e valeur manquante dans le visuel)');
         else {
           measureY = matchColumn(fieldY, availableColumnIds, columnKeyIndex);
           if (!measureY) missingFields.push(fieldY.displayName || fieldY.property);
