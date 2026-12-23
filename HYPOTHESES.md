@@ -4939,6 +4939,16 @@ Suite de « ok pour tout go » d'Antoine. Ce lot couvre les changements 7, 9 et 
 
 **Pas vérifié** : voir « Points à valider en conditions réelles », point 38.
 
+## Audit de l'interface, lot 3 « Des mots courts », changement 12 (23/12/2026)
+
+Suite de « ok pour tout go » d'Antoine. L'audit avait lu 949 textes et en avait trouvé treize de plus de 200 signes ; le plus long (454) était celui de la fenêtre du nuage de mots grisé. Le changement 11 (un seul mot par chose) attend la réponse d'Antoine sur la liste des mots : il n'est pas dans ce lot.
+
+**Ce qui change.** Les treize textes tiennent en 200 signes au plus, en français et en anglais : deux résumés de lignes liées, l'erreur de l'export PowerPoint, la bio des Crédits, le bandeau des graphiques non chargés, le commentaire d'un rapport pas encore enregistré, trois textes de l'import, la phrase d'un document sans table, la fenêtre du grisé, le refus d'une extension et la réunion des noms de colonnes. Les deux messages d'erreur ne citent plus d'adresse ni de fichier (la console les garde). **La fenêtre d'une fonction grisée tient en deux temps** : ce que la fonction demande, avec « Comment faire ? » et « Fermer » ; puis la marche à suivre.
+
+**Choix pris sans carte (à dire à Antoine)** : (a) la marche à suivre demande un clic de plus ; (b) les messages courts qui disent « voir la console (F12) » restent (hors de ce que l'audit proposait) ; (c) la phrase de la fenêtre du grisé coupe en deux le texte proposé par le guide des apps de GFS (dit dans `GFS-ETAT.md`, « Impasses »).
+
+**Pas vérifié** : un vrai Grist, GFS, un lecteur d'écran sur les deux fenêtres qui se suivent.
+
 ## Prochaines étapes suggérées
 
 1. ~~Installer ce widget dans un vrai document Grist de test~~ — fait ; ECharts vendorisé

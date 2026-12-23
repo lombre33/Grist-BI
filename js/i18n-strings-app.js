@@ -87,12 +87,12 @@
       en: 'This summary cannot be added: at most {max} summaries per linked table.',
     },
     'joins.pick.doneChildren': {
-      fr: 'Lignes de « {tables} » résumées pour chaque ligne, toutes les lignes de la table comprises : les filtres du tableau de bord ne s\'y appliquent pas. Pour retirer le résumé : menu des données, en haut, rubrique « Tables liées ».',
-      en: 'Rows of “{tables}” summarized for each row, counting every row of that table: the dashboard filters do not apply to them. To remove the summary: data menu at the top, “Linked tables”.',
+      fr: 'Résumé des lignes de « {tables} » ajouté. Il compte toutes les lignes : les filtres du tableau de bord ne s\'y appliquent pas. Pour le retirer : menu des données, « Tables liées ».',
+      en: 'Summary of the “{tables}” rows added. It counts every row: the dashboard filters do not apply to it. To remove it: data menu, “Linked tables”.'
     },
     'joins.pick.doneList': {
-      fr: 'Lignes de « {tables} » résumées pour chaque liste de la ligne, doublons comptés une fois : les filtres du tableau de bord ne s\'y appliquent pas. Pour retirer le résumé : menu des données, en haut, rubrique « Tables liées ».',
-      en: 'Rows of “{tables}” summarized for each row\'s list, a duplicate counted once: the dashboard filters do not apply to them. To remove the summary: data menu at the top, “Linked tables”.',
+      fr: 'Résumé des lignes de « {tables} » ajouté, un doublon compté une fois. Les filtres du tableau de bord ne s\'y appliquent pas. Pour le retirer : menu des données, « Tables liées ».',
+      en: 'Summary of the “{tables}” rows added, a duplicate counted once. The dashboard filters do not apply to it. To remove it: data menu, “Linked tables”.'
     },
     'joins.pick.done': {
       fr: 'Table « {tables} » reliée. Pour la délier : menu des données, en haut, rubrique « Tables liées ».',
@@ -138,8 +138,8 @@
     'export.header.filters': { fr: 'Filtres actifs', en: 'Active filters' },
     'export.pptx.failed': { fr: "Échec de l'export PPTX — voir la console (F12).", en: 'PPTX export failed — see the console (F12).' },
     'export.pptx.networkError': {
-      fr: "Échec de l'export PPTX — PptxGenJS est chargé à la demande depuis cdn.jsdelivr.net (pas vendorisé dans ce dépôt, voir CLAUDE.md) : vérifiez votre connexion, ou qu'un pare-feu ne bloque pas ce site. Détail dans la console (F12).",
-      en: 'PPTX export failed — PptxGenJS is loaded on demand from cdn.jsdelivr.net (not vendored in this repo, see CLAUDE.md): check your connection, or whether a firewall blocks that site. Details in the console (F12).',
+      fr: 'L\'export PowerPoint n\'a pas pu télécharger un fichier dont il a besoin. Vérifiez votre connexion, puis réessayez. Si rien ne change, votre réseau bloque peut-être ce téléchargement.',
+      en: 'The PowerPoint export could not download a file it needs. Check your connection, then try again. If nothing changes, your network may be blocking the download.'
     },
 
     // --- Panneau Réglages (logo/Crédits/licence GPL v3, PR #7 ; langue, remplace le bouton de
@@ -320,8 +320,8 @@
     'settings.credits.license': { fr: 'Licence', en: 'License' },
     'settings.credits.bio': { fr: 'Bio', en: 'Bio' },
     'settings.credits.bioText': {
-      fr: '{nom.marque} conçoit des widgets libres pour Grist. Dashboard BI en est un : croiser vos données Grist dans des tableaux de bord multi-tuiles avec cross-filtering et drill-down, directement dans Grist.',
-      en: '{nom.marque} builds free and open-source widgets for Grist. Dashboard BI is one of them: cross-reference your Grist data in multi-tile dashboards with cross-filtering and drill-down, directly inside Grist.',
+      fr: '{nom.marque} conçoit des widgets libres pour Grist. Celui-ci réunit vos données dans des tableaux de bord dont les tuiles se filtrent entre elles.',
+      en: '{nom.marque} builds free and open-source widgets for Grist. This one brings your data together in dashboards whose tiles filter each other.'
     },
 
     // --- Filtres avancés ---
@@ -358,8 +358,8 @@
 
     // --- Bandeau d'avertissement ECharts ---
     'warning.echarts': {
-      fr: "La bibliothèque de graphiques (ECharts, <code>js/vendor/echarts/echarts.min.js</code>) n'a pas pu être chargée : les cartes KPI fonctionnent, mais les tuiles barres/camembert resteront vides. Ouvrez la console du navigateur (F12 → Console / Réseau) pour voir pourquoi.",
-      en: 'The charting library (ECharts, <code>js/vendor/echarts/echarts.min.js</code>) could not be loaded: KPI cards still work, but bar/pie tiles will stay empty. Open the browser console (F12 → Console / Network) to see why.',
+      fr: 'Les graphiques n\'ont pas pu être chargés : leurs tuiles restent vides, les autres marchent. Rechargez la page ; si rien ne change, prévenez la personne qui a installé ce widget.',
+      en: 'The charts could not be loaded: their tiles stay empty, the others still work. Reload the page; if nothing changes, tell the person who installed this widget.'
     },
 
     // --- Bandeau d'avertissement : rapport partagé en lecture seule (consigne GFS 012) ---
