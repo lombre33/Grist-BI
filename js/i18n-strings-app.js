@@ -111,10 +111,12 @@
       fr: 'Supprimer l’onglet « {name} » et toutes ses tuiles ?',
       en: 'Delete tab “{name}” and all its tiles?',
     },
+    'pages.name.required': { fr: 'Le nom est vide : écrivez un nom pour cet onglet.', en: 'The name is empty: write a name for this tab.' },
     'pages.new.prompt': { fr: 'Nom du nouvel onglet :', en: 'Name of the new tab:' },
 
     // --- Vues sauvegardées (bookmarks) ---
     'bookmarks.save': { fr: 'Sauvegarder la vue actuelle', en: 'Save current view' },
+    'bookmarks.save.required': { fr: 'Le nom est vide : écrivez un nom pour cette vue.', en: 'The name is empty: write a name for this view.' },
     'bookmarks.save.prompt': { fr: 'Nom de la vue à sauvegarder :', en: 'Name of the view to save:' },
     'bookmarks.exportExcel': { fr: 'Exporter en Excel', en: 'Export to Excel' },
     'bookmarks.exportPdf': { fr: 'Exporter en PDF', en: 'Export to PDF' },
@@ -151,6 +153,10 @@
     'windows.keep.keywords': { fr: 'Le travail est en cours. La croix l’arrête et ferme.', en: 'The work is in progress. The cross stops it and closes.' },
     'windows.keep.import': { fr: 'Ce fichier n’est pas encore importé. La croix ferme sans l’importer.', en: 'This file is not imported yet. The cross closes without importing it.' },
     'windows.keep.importing': { fr: 'La table est en cours de création. La croix ferme la fenêtre, la création continue.', en: 'The table is being created. The cross closes the window, the creation goes on.' },
+    'settings.group.me': { fr: 'Pour moi', en: 'For me' },
+    'settings.group.me.note': { fr: 'sans effet pour les autres personnes', en: 'no effect on other people' },
+    'settings.group.doc': { fr: 'Pour ce document', en: 'For this document' },
+    'settings.group.doc.note': { fr: 'pour toutes les personnes', en: 'for everyone' },
     'settings.language.title': { fr: 'Langue', en: 'Language' },
     'settings.language.fr': { fr: 'Français', en: 'French' },
     'settings.language.en': { fr: 'Anglais', en: 'English' },
@@ -239,6 +245,9 @@
       fr: 'Choisissez l’onglet du tableau de bord sur lequel cette vue de Grist s’ouvre, pour tous ceux qui y arrivent. C’est le widget qui l’enregistre dans le document : rien à enregistrer dans Grist.',
       en: 'Choose the dashboard tab this Grist view opens on, for everyone who arrives on it. The widget saves it in the document itself: nothing to save in Grist.'
     },
+    // La ligne repliée des Réglages : quelques mots, le détail est dessous.
+    'opening.value.none': { fr: 'Aucun onglet choisi', en: 'No tab chosen' },
+    'opening.value.stale': { fr: 'Onglet disparu', en: 'Tab gone' },
     'opening.status.none': {
       fr: 'Aucun onglet choisi : le widget s’ouvre sur le dernier onglet utilisé.',
       en: 'No tab chosen: the widget opens on the last tab used.'

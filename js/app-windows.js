@@ -17,7 +17,7 @@
 })(typeof self !== 'undefined' ? self : this, function (root) {
   'use strict';
 
-  const FOCUSABLE = 'a[href], button, input:not([type="hidden"]), select, textarea, [tabindex]';
+  const FOCUSABLE = 'a[href], button, input:not([type="hidden"]), select, textarea, summary, [tabindex]';
 
   /*
    * Où doit aller Tab dans une fenêtre de `count` éléments atteignables, le focus étant sur le `index`-ième (-1 : ailleurs, sur le voile ou sur le cadre) ?
@@ -35,6 +35,11 @@
   let pressedOn = null; // l'élément sur lequel le bouton de la souris s'est enfoncé
 
   const isShown = (node) => Boolean(node && node.getClientRects().length); // caché ou retiré de la page : aucun rectangle
+  // Le contenu d'un <details> fermé garde un rectangle (Chromium le masque sans le retirer), mais Tab n'y va pas : seule sa première ligne s'atteint.
+  const isFolded = (node) => {
+    const fold = node.closest('details:not([open])');
+    return Boolean(fold) && fold.firstElementChild !== node;
+  };
   const entryOf = (modal) => windows.find((w) => w.modal === modal) || null;
   const topWindow = () => windows.filter((w) => !w.modal.hidden).pop() || null;
 
@@ -42,7 +47,7 @@
   const kitWindowOpen = () => Array.from(document.querySelectorAll('.pp-modal')).some((el) => root.getComputedStyle(el).display !== 'none');
 
   function focusables(content) {
-    return Array.from(content.querySelectorAll(FOCUSABLE)).filter((el) => !el.disabled && el.tabIndex >= 0 && isShown(el) && root.getComputedStyle(el).visibility !== 'hidden');
+    return Array.from(content.querySelectorAll(FOCUSABLE)).filter((el) => !el.disabled && el.tabIndex >= 0 && isShown(el) && !isFolded(el) && root.getComputedStyle(el).visibility !== 'hidden');
   }
 
   function clearNote(win) {

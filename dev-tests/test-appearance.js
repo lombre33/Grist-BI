@@ -319,7 +319,7 @@ function checkSources(src, strings) {
   });
 
   // Les Réglages : trois thèmes, deux couleurs, la phrase du verrou, la phrase du stockage refusé ; identique en Lecture et en Édition.
-  const section = (src.index.match(/<div class="settings-section settings-appearance"[\s\S]*?<p class="settings-hint" id="settings-appearance-unsaved"[^>]*>/) || [''])[0];
+  const section = (src.index.match(/<details class="settings-section fold settings-appearance"[\s\S]*?<p class="settings-hint" id="settings-appearance-unsaved"[^>]*>/) || [''])[0];
   ok('index.html : la section d\'apparence existe', section.length > 0);
   ['system', 'light', 'dark'].forEach((v) => ok('index.html : radio du thème « ' + v + ' »', section.includes('name="settings-theme" value="' + v + '"')));
   ['factory', 'grist'].forEach((v) => ok('index.html : radio des couleurs « ' + v + ' »', section.includes('name="settings-palette" value="' + v + '"')));
@@ -464,7 +464,7 @@ mutateSource('le jumeau sombre « Grist » change de valeur', 'css', '--accent-s
 mutateSource('les neutres de Grist lus quel que soit le mode', 'css', ':root[data-palette="grist"][data-grist-appearance="light"]:not([data-theme="dark"]):where(:not([data-dash-style])) {\n  --bg:', ':root[data-palette="grist"]:where(:not([data-dash-style])) {\n  --bg:');
 mutateSource('un style de tableau de bord pose data-palette', 'dash', '.settings-appearance-grid {', ':root[data-palette="grist"] .settings-appearance-grid {');
 mutateSource('la section n\'est plus nommée', 'index', 'aria-labelledby="settings-theme-title"', '');
-mutateSource('la section passe en Édition seulement', 'index', '<div class="settings-section settings-appearance"', '<div class="settings-section settings-appearance edit-only"');
+mutateSource('la section passe en Édition seulement', 'index', '<details class="settings-section fold settings-appearance"', '<details class="settings-section fold settings-appearance edit-only"');
 mutateSource('le radio « Grist » disparaît', 'index', 'name="settings-palette" value="grist"', 'name="settings-palette" value="gris"');
 mutateSource('l\'essai n\'est plus lancé', 'runAll', ' test-appearance', '');
 mutateStrings('« Automatique » devient « Système »', (s) => { s['appearance.theme.system'].fr = 'Système'; });

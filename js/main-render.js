@@ -138,10 +138,26 @@
   // bord est vide » seraient faux, la table n'est pas encore prête.
   S.dashboardReady = false;
 
+  // Une attente courte ne s'explique pas (« Connexion… » suffit) ; au-delà, la phrase dit ce qui se passe (audit du 23/12/2026, changement 16 :
+  // 13 s de « Connexion… » mesurées dans GFS sur un document neuf). La garde elle-même ne se raccourcit pas (CLAUDE.md §7, pièges n°1 et n°59).
+  const SLOW_CONNECTION_MS = 3000;
+  let slowTimer = null;
+  let connectionIsSlow = false;
+
+  function watchSlowConnection(waiting) {
+    if (waiting && !slowTimer) {
+      slowTimer = setTimeout(() => { connectionIsSlow = true; renderConnectionStatus(store.getState()); }, SLOW_CONNECTION_MS);
+    } else if (!waiting && slowTimer) {
+      clearTimeout(slowTimer);
+      slowTimer = null;
+      connectionIsSlow = false;
+    }
+  }
+
   function connectionMessage() {
     if (S.connectionState === 'noTables') return t('status.noTables');
     if (S.connectionState === 'failed') return t('status.connectionFailed');
-    return t('status.connecting');
+    return t(connectionIsSlow ? 'status.connecting.slow' : 'status.connecting');
   }
 
   // Texte COURT de la pastille « Données » tant qu'aucune table n'est connectée (la phrase complète
@@ -165,6 +181,7 @@
   // alors (css/style.css), il reste celui de la connexion et du bloc de la Lecture.
   function renderConnectionStatus(state) {
     const connected = Boolean(S.currentTableId) && S.dashboardReady;
+    watchSlowConnection(!connected && S.connectionState !== 'noTables' && S.connectionState !== 'failed');
     dataPillNameEl.textContent = S.currentTableId ? S.currentTableId : connectionShortMessage();
     rowCountEl.textContent = connected ? t('status.rowCount', { n: state.rows.length }) : '';
     welcomeHelpEl.hidden = !connected;
@@ -471,11 +488,10 @@
       tab.addEventListener('dblclick', async () => {
         if (S.mode !== 'edit') return;
         const page = pages.find((p) => p.id === pageId);
-        const answer = await GristBI.dialogs.prompt({
+        const name = await GristBI.dialogs.prompt({
           title: t('pages.rename.title'), label: t('pages.rename.prompt'),
-          value: page ? page.name : '', confirmLabel: t('pages.rename.confirm')
+          value: page ? page.name : '', confirmLabel: t('pages.rename.confirm'), emptyMessage: t('pages.name.required')
         });
-        const name = (answer || '').trim();
         if (name) store.renamePage(pageId, name);
       });
     });
@@ -709,11 +725,11 @@
   viewChipLeaveBtn.addEventListener('click', () => store.leaveBookmark());
 
   saveBookmarkBtn.addEventListener('click', async () => {
-    const answer = await GristBI.dialogs.prompt({
-      title: t('bookmarks.save.title'), label: t('bookmarks.save.prompt'), confirmLabel: t('bookmarks.save.confirm')
+    const name = await GristBI.dialogs.prompt({
+      title: t('bookmarks.save.title'), label: t('bookmarks.save.prompt'), confirmLabel: t('bookmarks.save.confirm'),
+      emptyMessage: t('bookmarks.save.required')
     });
-    const name = (answer || '').trim();
-    if (!name) return; // annulé ou vide
+    if (!name) return; // annulé
     store.saveBookmark('bm_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), name);
   });
 
@@ -772,11 +788,10 @@
     (e) => t(e && e.code === GristBI.exportPptx.LOAD_ERROR_CODE ? 'export.pptx.networkError' : 'export.pptx.failed')));
 
   addPageBtn.addEventListener('click', async () => {
-    const answer = await GristBI.dialogs.prompt({
+    const name = await GristBI.dialogs.prompt({
       title: t('pages.new.title'), label: t('pages.new.prompt'),
-      value: `Page ${store.getState().pages.length + 1}`, confirmLabel: t('pages.new.confirm')
+      value: `Page ${store.getState().pages.length + 1}`, confirmLabel: t('pages.new.confirm'), emptyMessage: t('pages.name.required')
     });
-    const name = (answer || '').trim();
     if (name) store.addPage(name);
   });
 

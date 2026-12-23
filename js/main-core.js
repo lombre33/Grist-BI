@@ -600,6 +600,11 @@
 
   const joinsListEl = document.getElementById('joins-list');
 
+  // Ce que disent les deux lignes repliées du menu Données : la table jointe, les tables liées
+  const blendValueEl = document.getElementById('blend-value');
+
+  const joinsValueEl = document.getElementById('joins-value');
+
   const joinsNoteEl = document.getElementById('joins-note');
 
   const pageTabsEl = document.getElementById('page-tabs');
@@ -745,7 +750,7 @@
     addDrillLevelBtn, addPageBtn, addRadarAxisBtn, addTileForm, addTileOpenBtn, advancedDetailsEl,
     advancedFilterBadgesEl, advancedFilterForm, aggField, aggLabel, aggSelect, aggSizeField, aggSizeSelect, aggYField,
     aggYSelect, areaCheckbox, areaField, binsField, binsInput, thresholdField, thresholdInput, blendPrimaryColumnInput, blendSecondaryColumnInput,
-    blendSecondaryTableInput, joinsBarEl, joinsListEl, joinsNoteEl, tileLinkNoteEl, filterLinkNoteEl, filterTableField, filterTablesEl, filterTableNoteEl, tableField, tableInput, tableNoteEl, cancelEditBtn, chipsRowEl, chooseStepEl, clearFilterBtn, columnDimensionField,
+    blendSecondaryTableInput, blendValueEl, joinsBarEl, joinsListEl, joinsNoteEl, joinsValueEl, tileLinkNoteEl, filterLinkNoteEl, filterTableField, filterTablesEl, filterTableNoteEl, tableField, tableInput, tableNoteEl, cancelEditBtn, chipsRowEl, chooseStepEl, clearFilterBtn, columnDimensionField,
     columnDimensionLabel, columnDimensionSelect, comboModeField, comboModeSelect, commentAuthorInput,
     commentAuthorNote, commentForm, commentTextInput, commentsCloseBtn, commentsEmptyEl, commentsListEl,
     commentsModal, commentsModalTileEl, configureStepEl, csvImportColumnsEl, csvImportConfirmEl,

@@ -97,6 +97,7 @@
     commentsEmptyEl.hidden = comments.length > 0;
   }
 
+  let clearCommentErrors = () => {}; // posée avec le formulaire, en bas de ce fichier
   function openCommentsModal(tile) {
     commentsModalTileId = tile.id;
     commentsModalTileEl.textContent = GristBI.i18n.tileTitle(tile);
@@ -112,6 +113,7 @@
     }
     commentAuthorNote.hidden = !S.detectedUserEmail;
     commentTextInput.value = '';
+    clearCommentErrors();
     renderCommentsModal();
     GristBI.appWindows.open(commentsModal, { focus: commentTextInput });
   }
@@ -491,11 +493,36 @@
   // déclenche notify(). Le nom est mémorisé pour la prochaine fois, le texte est vidé mais le
   // panneau reste ouvert (plusieurs commentaires à la suite sans le rouvrir).
   if (commentForm) {
+    const commentAuthorErrorEl = document.getElementById('comment-author-error');
+    const commentTextErrorEl = document.getElementById('comment-text-error');
+
+    // Un champ vide se dit sous le champ, comme dans le formulaire d'une tuile (audit du 23/12/2026, changement 16) : « Ajouter » ne reste plus sans effet.
+    function showCommentFieldError(input, errorEl, shown) {
+      errorEl.hidden = !shown;
+      if (shown) { input.setAttribute('aria-invalid', 'true'); input.setAttribute('aria-describedby', errorEl.id); }
+      else { input.removeAttribute('aria-invalid'); input.removeAttribute('aria-describedby'); }
+    }
+
+    function checkCommentField(input, errorEl) {
+      const missing = !input.value.trim();
+      showCommentFieldError(input, errorEl, missing);
+      return !missing;
+    }
+
+    // Ce qu'on tape répond au reproche : il part avec la première lettre, et ne revient pas quand on rouvre la fenêtre.
+    const forgetAuthorError = () => showCommentFieldError(commentAuthorInput, commentAuthorErrorEl, false);
+    const forgetTextError = () => showCommentFieldError(commentTextInput, commentTextErrorEl, false);
+    commentAuthorInput.addEventListener('input', forgetAuthorError);
+    commentTextInput.addEventListener('input', forgetTextError);
+    clearCommentErrors = () => { forgetAuthorError(); forgetTextError(); };
+
     async function submitComment() {
       if (!commentsModalTileId) return;
       const author = commentAuthorInput.value.trim();
       const text = commentTextInput.value.trim();
-      if (!author || !text) return;
+      const authorOk = checkCommentField(commentAuthorInput, commentAuthorErrorEl);
+      const textOk = checkCommentField(commentTextInput, commentTextErrorEl);
+      if (!authorOk || !textOk) { (authorOk ? commentTextInput : commentAuthorInput).focus(); return; }
       // Pas la peine de mémoriser en localStorage un auteur qui n'a jamais été retapé à la main
       // (voir openCommentsModal) : ça resterait un nom figé par la détection automatique d'une
       // session passée, jamais relu tant que detectedUserEmail reste disponible de toute façon.

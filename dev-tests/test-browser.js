@@ -302,6 +302,23 @@ function isPageCancel(errorText, wasAnswered) {
 }
 
 /** Joue une page et rend la liste des défauts (vide = tout va bien) et un résumé de ce qui a été vérifié. */
+/* Les Réglages sont repliés, une ligne par réglage : une personne clique la ligne (un vrai clic) avant de toucher ce qu'elle contient. */
+async function unfoldSetting(frame, name) {
+  const id = 'settings-' + name + '-section';
+  if (!(await frame.evaluate((i) => document.getElementById(i).open, id))) await frame.click('#' + id + ' > summary');
+}
+
+/* Tout déplier d'un coup, pour MESURER chaque texte ou chaque zone de clic des Réglages (jamais pour jouer un geste). */
+async function unfoldAllSettings(frame) {
+  await frame.evaluate(() => { document.querySelectorAll('#settings-modal details').forEach((d) => { d.open = true; }); });
+}
+
+/* « Tables liées » (menu Données) est repliée, avec leur nombre sur la ligne : un vrai clic la déplie. */
+async function unfoldJoins(frame) {
+  await frame.waitForSelector('#joins-bar > summary', { state: 'visible', timeout: 5000 }).catch(() => {});
+  if (!(await frame.evaluate(() => document.getElementById('joins-bar').open))) await frame.click('#joins-bar > summary');
+}
+
 async function scenario(browser, origin, { name, url, framed }) {
   const problems = [];
   const context = await browser.newContext({ viewport: { width: 1280, height: 900 } });
@@ -614,6 +631,7 @@ async function scenario(browser, origin, { name, url, framed }) {
         GristBI.store.addTile({ id: 'seed-join', type: 'bar', title: 'Par ville', dimension: 'Clients.Ville', measure: 'Montant', aggFn: 'sum' });
         document.getElementById('data-pill').click();
       });
+      await unfoldJoins(frame);
       await frame.waitForSelector('#joins-list .views-item-delete[data-alias="Clients"]', { state: 'visible', timeout: 5000 }).catch(() => {});
       await frame.click('#joins-list .views-item-delete[data-alias="Clients"]');
       await frame.waitForTimeout(500);
@@ -1690,6 +1708,7 @@ async function birthScenario(browser, origin, { framed }) {
 
     // Un VRAI geste : le menu Réglages, un style choisi par un clic sur sa carte (le rapport change, donc s'enregistre).
     await frame.click('#open-settings');
+    await unfoldSetting(frame, 'style');
     await frame.waitForSelector('label.style-option[data-style-id="editorial"]', { state: 'visible', timeout: 8000 });
     const beforeGesture = await seen(frame);
     if (beforeGesture.writes.length) problems.push('un menu ouvert n\'est pas un geste : écritures sur BI_Dashboard_Config : ' + JSON.stringify(beforeGesture.writes));
@@ -1763,8 +1782,8 @@ async function savedScenario(browser, origin, { framed }) {
   });
   const writesOf = (frame) => frame.evaluate(() => ({ writes: (window.__gristStubConfigWrites || []).map((w) => ({ kind: w.kind, start: w.start, end: w.end, refused: w.refused, style: w.style })), concurrentMax: window.__gristStubConfigConcurrentMax || 0 }));
   const pickStyle = async (frame, id) => {
-    const already = await frame.evaluate((styleId) => { const el = document.querySelector('label.style-option[data-style-id="' + styleId + '"]'); return Boolean(el) && el.getClientRects().length > 0; }, id);
-    if (!already) await frame.click('#open-settings'); // la fenêtre des Réglages reste ouverte d'un geste à l'autre
+    if (await frame.evaluate(() => document.getElementById('settings-modal').hidden)) await frame.click('#open-settings'); // la fenêtre des Réglages reste ouverte d'un geste à l'autre
+    await unfoldSetting(frame, 'style');
     await frame.waitForSelector('label.style-option[data-style-id="' + id + '"]', { state: 'visible', timeout: 8000 });
     await frame.click('label.style-option[data-style-id="' + id + '"]');
   };
@@ -2593,6 +2612,7 @@ async function childSummaryScenario(browser, origin, { framed }) {
     step = 'Tables liées';
     // « Tables liées » : la ligne dit la colonne qui lie les lignes ; retirer le résumé que la tuile lit est REFUSÉ, puis accepté sans elle.
     await frame.evaluate(() => { GristBI.closeTilePanel(false); document.getElementById('data-pill').click(); });
+    await unfoldJoins(frame);
     await frame.waitForSelector('#joins-list .views-item-delete[data-alias="Ventes"]', { state: 'visible', timeout: 5000 }).catch(() => {});
     const listedJoins = await frame.evaluate(() => Array.from(document.querySelectorAll('#joins-list .joins-item')).map((li) => li.textContent.replace(/\s+/g, ' ').trim()));
     if (listedJoins.length !== 1 || listedJoins[0].indexOf('Ventes') !== 0 || listedJoins[0].indexOf(labels.via) === -1) problems.push('« Tables liées » : « ' + listedJoins.join(' | ') + ' » (attendu « Ventes … ' + labels.via + ' »)');
@@ -2784,6 +2804,7 @@ async function listSummaryScenario(browser, origin, { framed }) {
 
     step = 'Tables liées';
     await frame.evaluate(() => { GristBI.closeTilePanel(false); document.getElementById('data-pill').click(); });
+    await unfoldJoins(frame);
     await frame.waitForSelector('#joins-list .views-item-delete[data-alias="Produits"]', { state: 'visible', timeout: 5000 }).catch(() => {});
     const listedJoins = await frame.evaluate(() => Array.from(document.querySelectorAll('#joins-list .joins-item')).map((li) => li.textContent.replace(/\s+/g, ' ').trim()));
     if (listedJoins.length !== 1 || listedJoins[0].indexOf('Produits') !== 0 || listedJoins[0].indexOf(labels.via) === -1) problems.push('« Tables liées » : « ' + listedJoins.join(' | ') + ' » (attendu « Produits … ' + labels.via + ' »)');
@@ -2982,6 +3003,7 @@ async function countCardScenario(browser, origin, { framed }) {
     step = 'retrait';
     // Retirer un comptage (la croix de « Tables liées », rien ne le lit) le rend à la liste des propositions.
     await frame.evaluate(() => { GristBI.closeTilePanel(false); document.getElementById('data-pill').click(); });
+    await unfoldJoins(frame);
     await frame.waitForSelector('#joins-list .views-item-delete[data-alias="Commandes"]', { state: 'visible', timeout: 5000 }).catch(() => {});
     await frame.click('#joins-list .views-item-delete[data-alias="Commandes"]');
     const gone = await frame.waitForFunction(() => GristBI.store.getState().joins.length === 1 && !('Commandes.COUNT(*)' in GristBI.store.getState().rows[0]) && 'Produits.COUNT(*)' in GristBI.store.getState().rows[0], null, { timeout: 8000 }).then(() => true, () => false);
@@ -3130,14 +3152,15 @@ async function openingScenario(browser, origin, { mode }) {
     if (!edit) problems.push('le widget ne déclare pas onEditOptions à grist.ready (le bouton « Ouvrir la configuration » de Grist)');
     else {
       await frame.evaluate(() => window.__gristStubReadySettings.onEditOptions());
-      const shown = await frame.evaluate(() => !document.getElementById('settings-modal').hidden);
-      if (!shown) problems.push('onEditOptions n\'ouvre pas les Réglages');
+      const shown = await frame.evaluate(() => ({ open: !document.getElementById('settings-modal').hidden, unfolded: document.getElementById('settings-opening-section').open }));
+      if (!shown.open || !shown.unfolded) problems.push('onEditOptions n\'ouvre pas les Réglages sur « Ouverture de cette vue » dépliée : ' + JSON.stringify(shown));
       else { verified.push('onEditOptions ouvre les Réglages'); await closeSettings(frame); }
     }
     const before = await sectionRows(frame);
 
     if (mode === 'denied') {
       await openSettings(frame);
+      await unfoldSetting(frame, 'opening');
       await frame.click('#opening-set');
       await frame.waitForFunction(() => /./.test(document.getElementById('opening-note').textContent) && !/Recherche|Looking/.test(document.getElementById('opening-note').textContent), null, { timeout: 15000 });
       const note = await frame.evaluate(() => ({ text: document.getElementById('opening-note').textContent, want: GristBI.i18n.t('opening.error.denied'), status: document.getElementById('opening-status').textContent }));
@@ -3158,6 +3181,7 @@ async function openingScenario(browser, origin, { mode }) {
     await openSettings(frame);
     const label = await frame.evaluate(() => document.getElementById('opening-set').textContent);
     if (!/Analyse/.test(label)) problems.push('le bouton ne dit pas la page : « ' + label + ' »');
+    await unfoldSetting(frame, 'opening');
     await frame.click('#opening-set');
     await frame.waitForFunction(() => /Analyse/.test(document.getElementById('opening-status').textContent) && document.querySelector('.page-tab[data-opening]'), null, { timeout: 20000 });
     const set = await opened(frame);
@@ -3197,6 +3221,7 @@ async function openingScenario(browser, origin, { mode }) {
 
     // (4) « Retirer ».
     await openSettings(frame);
+    await unfoldSetting(frame, 'opening');
     await frame.click('#opening-clear');
     await frame.waitForFunction(() => !document.querySelector('.page-tab[data-opening]') && document.getElementById('opening-clear').hidden, null, { timeout: 20000 });
     const cleared = await sectionRows(frame);
@@ -4232,6 +4257,7 @@ async function modeScenario(browser, origin, { framed }) {
       const panel = await audit();
       await frame.evaluate(() => { GristBI.closeTilePanel(false); });
       await frame.click('#open-settings');
+      await unfoldAllSettings(frame);
       await frame.waitForTimeout(700);
       const settings = await audit();
       await frame.click('#settings-close');
@@ -5467,6 +5493,7 @@ async function appearanceScenario(browser, origin, { framed }) {
       const r = el.getBoundingClientRect();
       return { shown: r.width > 0 && r.height > 0, title: (document.getElementById('settings-appearance-title') || {}).textContent, radios: el.querySelectorAll('input[type="radio"]').length };
     });
+    await unfoldSetting(frame, 'appearance');
     if (!section || !section.shown || section.radios !== 5) problems.push('la section d\'apparence n\'est pas affichée avec ses 5 radios : ' + JSON.stringify(section));
     let checked = await checkedValues();
     if (checked.theme !== 'system' || checked.palette !== 'factory') problems.push('au départ, les radios cochés sont ' + JSON.stringify(checked) + ' au lieu d\'Automatique / Grist Factory');
@@ -5529,6 +5556,7 @@ async function appearanceScenario(browser, origin, { framed }) {
       });
       await frame.click('#open-settings');
       await frame.waitForSelector('#settings-modal .settings-modal-content', { state: 'visible' });
+      await unfoldSetting(frame, 'appearance');
       checked = await checkedValues();
       if (checked.theme !== 'dark' || checked.palette !== 'grist') problems.push('après le rechargement, les radios cochés sont ' + JSON.stringify(checked));
       verified.push('rechargement : les deux choix sont relus et posés par le script de l\'en-tête, avant le <body>');
@@ -5627,7 +5655,7 @@ async function appearanceScenario(browser, origin, { framed }) {
     const surfaces = {
       'écran principal': { min: 8, open: async () => { await frame.evaluate(async () => { await GristBI.charts.whenSettled(); }); await frame.waitForTimeout(500); }, close: async () => {} },
       'panneau « Ajouter une visualisation »': { min: 20, open: async () => { await frame.evaluate(() => { GristBI.openTilePanel({ step: 'choose' }); }); await frame.waitForTimeout(1000); }, close: async () => { await frame.evaluate(() => { GristBI.closeTilePanel(false); }); await frame.waitForTimeout(150); } },
-      'Réglages': { min: 20, open: async () => { await frame.click('#open-settings'); await frame.waitForSelector('#settings-modal .settings-modal-content', { state: 'visible' }); await frame.waitForTimeout(400); }, close: async () => { await frame.click('#settings-close'); await frame.waitForTimeout(150); } },
+      'Réglages': { min: 20, open: async () => { await frame.click('#open-settings'); await frame.waitForSelector('#settings-modal .settings-modal-content', { state: 'visible' }); await unfoldAllSettings(frame); await frame.waitForTimeout(400); }, close: async () => { await frame.click('#settings-close'); await frame.waitForTimeout(150); } },
       'fenêtre du kit': { min: 3, open: async () => { await frame.evaluate(() => { GristBI.dialogs.confirm({ title: 'Supprimer cette vue ?', message: 'Cette action est définitive.', confirmLabel: 'Supprimer' }); }); await frame.waitForSelector('.pp-modal-box', { state: 'visible', timeout: 8000 }); await frame.waitForTimeout(300); }, close: async () => { await frame.click('.pp-modal-actions button:not(.pp-modal-primary)'); await frame.waitForTimeout(250); } },
     };
     const contrastCases = [];
@@ -5854,6 +5882,7 @@ async function appearanceHostedScenario(browser, origin) {
     }));
     if (!ui.disabled.every(Boolean) || ui.disabled.length !== 2) problems.push('hébergé : les radios des couleurs ne sont pas grisés : ' + JSON.stringify(ui.disabled));
     if (!ui.note || !/GFS/.test(ui.note)) problems.push('hébergé : la phrase du verrou ne nomme pas GFS : ' + JSON.stringify(ui.note));
+    await unfoldSetting(frame, 'appearance');
     if (ui.theme !== 'dark') problems.push('hébergé : le radio du thème n\'est pas sur « Sombre » : ' + ui.theme);
     // Le thème, lui, vaut : « Clair » part chez GFS (`stockage.ecrire`), « Automatique » retire la clé (valeur null).
     await frame.click('label:has(input[name="settings-theme"][value="light"])');
@@ -6302,7 +6331,27 @@ async function auditLot2Scenario(browser, origin, { framed }) {
     await key('Escape');
     await setLang('fr');
     // Supprimer (la dernière entrée) : le focus va à la tuile qui reste, puis au bouton « Ajouter » quand il n'y en a plus.
-    const remove = async (id) => { await frame.focus('.tile[data-tile-id="' + id + '"] .tile-more'); await key('Enter', 'End', 'Enter'); await settle(); };
+    // La question d'abord : « Annuler » a le focus (un Entrée distrait ne supprime rien), Tab va à « Supprimer ».
+    const question = () => frame.evaluate(() => {
+      const box = document.getElementById('pp-dialog-modal');
+      const shown = !!box && getComputedStyle(box).display !== 'none';
+      return { shown, text: shown ? box.textContent.replace(/\s+/g, ' ').trim() : '', focus: (document.activeElement.textContent || '').trim() };
+    });
+    const askRemove = async (id) => {
+      await frame.focus('.tile[data-tile-id="' + id + '"] .tile-more');
+      await key('Enter', 'End', 'Enter');
+      for (let i = 0; i < 30 && !(await question()).shown; i += 1) await settle(100);
+      const q = await question();
+      const title = await frame.evaluate((tileId) => document.querySelector('.tile[data-tile-id="' + tileId + '"] .tile-title').textContent.trim(), id);
+      if (!q.shown || !q.text.includes('Supprimer la tuile « ' + title + ' » ? Ses réglages seront perdus. Vos données ne changent pas.') || q.focus !== 'Annuler') problems.push(say('supprimer ' + id + ' : la question et « Annuler » en premier', { q, title }));
+    };
+    const remove = async (id) => { await askRemove(id); await key('Tab', 'Enter'); await settle(); if ((await question()).shown) problems.push('supprimer ' + id + ' : la question est restée ouverte'); };
+    await askRemove('t1');
+    await contrast('question avant de supprimer');
+    await key('Enter');
+    await settle();
+    if ((await question()).shown || (await header('t1')).order.join() !== 't1,t2') problems.push('supprimer puis « Annuler » : la question fermée et les deux tuiles gardées');
+    await expectFocus('t1 tile-more.edit-only', 'suppression annulée');
     const kept = await frame.evaluate(() => JSON.parse(JSON.stringify(GristBI.store.getState().tiles)));
     await remove('t1');
     if ((await header('t2')).order.join() !== 't2') problems.push('« Supprimer » au clavier : il ne devait rester que t2');
@@ -6343,6 +6392,7 @@ async function auditLot2Scenario(browser, origin, { framed }) {
       await frame.evaluate((id) => { const box = document.querySelector('#' + id + ' .settings-modal-content'); box.scrollTop = box.scrollHeight; }, w.id);
       await settle(120);
       if (!(await win(w.id)).cross.seen) problems.push(w.name + ' : contenu défilé jusqu\'en bas, la croix n\'est plus visible');
+      if (w.id === 'settings-modal') await unfoldAllSettings(frame);
       await contrast('fenêtre ' + w.name);
       // Tab fait le tour de la fenêtre sans jamais en sortir, dans les deux sens.
       const seen = new Set();
@@ -6466,6 +6516,213 @@ async function auditLot2Scenario(browser, origin, { framed }) {
   return { problems, verified };
 }
 
+/**
+ * Audit de l'interface, lot 4 « Les parcours » (23/12/2026), à 700 × 400, vraie souris et vrai clavier :
+ *  1. les Réglages : deux groupes, une ligne par réglage qui dit ce qui est choisi, tout sur un écran ; une ligne se déplie au clavier, sa valeur suit le choix ;
+ *  2. le menu Données : fermé, il tient sans défiler ; « Joindre une autre table » s'ouvre à la demande ; les lignes de menu ont la même hauteur partout ;
+ *  3. un nom vide (onglet, vue) rouvre la question avec sa raison, un commentaire vide se dit sous le champ ; « Annuler » est avant le bouton qui fait l'action ;
+ *  4. aucun texte écrit par le code ne change au rendu suivant (le bouton de mode, les champs d'une tuile), en français et en anglais ;
+ *  5. une ouverture lente s'explique au bout de trois secondes.
+ * La question avant de supprimer une tuile (changement 15) se joue avec le menu de la tuile, dans le scénario du lot 2.
+ */
+async function auditLot4Scenario(browser, origin, { framed }) {
+  const problems = [];
+  const verified = [];
+  const kit = await openAuditPage(browser, origin, framed, problems);
+  const { context, page, settle, setMode, say, contrast } = kit;
+  const key = async (...names) => { for (const n of names) { await page.keyboard.press(n); await settle(60); } };
+  const same = (seen, wanted, label) => { if (JSON.stringify(seen) !== JSON.stringify(wanted)) problems.push(label + ' : attendu ' + JSON.stringify(wanted) + ', vu ' + JSON.stringify(seen)); };
+  try {
+    let frame = await kit.start();
+    const setLang = async (lang) => { await frame.evaluate((l) => GristBI.i18n.setLang(l), lang); await settle(); };
+
+    // --- 1. Les Réglages ---------------------------------------------------------------------------------------------------------------------
+    const settings = () => frame.evaluate(() => {
+      const box = document.querySelector('#settings-modal .settings-modal-content'); const seen = (el) => el.getClientRects().length > 0; const view = box.getBoundingClientRect();
+      return {
+        groups: Array.from(box.querySelectorAll('.settings-group-title > span')).map((el) => el.textContent.trim()),
+        lines: Array.from(box.querySelectorAll('.fold-head, .settings-row')).filter(seen).map((el) => {
+          const r = el.getBoundingClientRect(); const value = el.querySelector('.fold-value');
+          return { name: (el.querySelector('.fold-title, #settings-lang-title') || el).textContent.trim(), value: value ? value.textContent.trim() : null, h: Math.round(r.height), inside: r.top >= view.top && r.bottom <= Math.min(view.bottom, window.innerHeight) + 1 };
+        }),
+        open: Array.from(box.querySelectorAll('details')).filter((d) => d.open).map((d) => d.id),
+        wide: box.scrollWidth > box.clientWidth + 1,
+      };
+    });
+    const SETTINGS = {
+      fr: { groups: ['Pour moi', 'Pour ce document'], lines: [['Apparence de l’interface', 'Automatique, Grist Factory'], ['Langue', null], ['Style des tuiles', 'Standard'], ['Disposition de l’onglet', 'Grille']] },
+      en: { groups: ['For me', 'For this document'], lines: [['Interface appearance', 'Automatic, Grist Factory'], ['Language', null], ['Tile style', 'Standard'], ['Tab layout', 'Grid']] },
+    };
+    for (const lang of ['fr', 'en']) {
+      await setLang(lang);
+      await frame.click('#open-settings');
+      await settle(200);
+      const s = await settings();
+      same(s.groups, SETTINGS[lang].groups, 'Réglages (' + lang + '), les deux groupes');
+      same(s.lines.slice(0, 4).map((l) => [l.name.replace(/'/g, '’'), l.value]), SETTINGS[lang].lines, 'Réglages (' + lang + '), une ligne par réglage et ce qui est choisi');
+      if (s.lines.length < 4 || s.lines.some((l) => !l.inside || l.h > 40)) problems.push(say('Réglages (' + lang + ') : toutes les lignes tiennent sur le premier écran, à 40 px au plus', s.lines));
+      same(s.open, [], 'Réglages (' + lang + '), rien n\'est déplié à l\'ouverture');
+      if (s.wide) problems.push('Réglages (' + lang + ') : la fenêtre défile en largeur');
+      await key('Escape');
+    }
+    await setLang('fr');
+    await frame.click('#open-settings');
+    await settle(200);
+    await contrast('Réglages');
+    // Au clavier : Tab jusqu'à « Style des tuiles », Entrée déplie, un vrai clic choisit, la ligne dit le nouveau style.
+    let steps = 0;
+    while (steps < 12 && !(await frame.evaluate(() => { const el = document.activeElement; return el && el.localName === 'summary' && el.parentElement.id === 'settings-style-section'; }))) { await key('Tab'); steps += 1; }
+    if (steps >= 12) problems.push('Réglages : « Style des tuiles » ne s\'atteint pas à la touche Tab');
+    await key('Enter');
+    same((await settings()).open, ['settings-style-section'], 'Réglages, Entrée déplie la ligne');
+    await frame.click('#settings-style-section label:has(input[value="editorial"])');
+    await settle(300);
+    same((await settings()).lines[2].value, await frame.evaluate(() => GristBI.i18n.t('style.editorial.name')), 'Réglages, la ligne suit le style choisi');
+    same(await frame.evaluate(() => GristBI.store.getState().dashStyle), 'editorial', 'Réglages, le style choisi');
+    await frame.evaluate(() => GristBI.store.setDashStyle('standard'));
+    await key('Escape');
+    verified.push('Réglages en deux groupes, sur un écran, dépliés au clavier');
+
+    // --- 2. Le menu Données ------------------------------------------------------------------------------------------------------------------
+    await setMode('edit');
+    const menu = (id, lines) => frame.evaluate(([popover, selector]) => {
+      const el = document.getElementById(popover); const r = el.getBoundingClientRect();
+      return { scrolls: el.scrollHeight > el.clientHeight + 1, inside: r.top >= 0 && r.bottom <= window.innerHeight && r.right <= window.innerWidth, h: Math.round(r.height), heights: Array.from(el.querySelectorAll(selector)).filter((x) => x.getClientRects().length).map((x) => Math.round(x.getBoundingClientRect().height)) };
+    }, [id, lines]);
+    await frame.click('#data-pill');
+    await settle(250);
+    const closed = await menu('data-popover', '.fold-head, button.menu-item');
+    if (closed.scrolls || !closed.inside) problems.push(say('le menu Données tient dans la fenêtre sans défiler', closed));
+    if (closed.heights.length !== 3 || closed.heights.some((h) => h < 31 || h > 33)) problems.push(say('le menu Données a trois lignes de 31 à 33 px', closed.heights));
+    await contrast('menu Données');
+    await frame.click('#blend-bar > summary');
+    await settle(250);
+    same(await frame.evaluate(() => ['blend-secondary-table', 'blend-primary-column', 'blend-secondary-column'].map((id) => document.getElementById(id).getClientRects().length > 0)), [true, true, true], '« Joindre une autre table », un clic montre ses champs');
+    if (!(await menu('data-popover', '.fold-head')).inside) problems.push('« Joindre une autre table » déplié sort de la fenêtre');
+    await frame.click('#blend-bar > summary');
+    await key('Escape');
+    await setMode('read');
+    await frame.click('#data-pill');
+    await settle(250);
+    same((await menu('data-popover', '.fold-head, button.menu-item')).heights, [], 'en Lecture le menu Données ne montre que la table');
+    await key('Escape');
+    await setMode('edit');
+    verified.push('menu Données sans défilement');
+
+    // --- 3. Un nom vide, un commentaire vide, l'ordre des boutons ------------------------------------------------------------------------------
+    const dialog = () => frame.evaluate(() => {
+      const el = document.getElementById('pp-dialog-modal'); const open = !!el && getComputedStyle(el).display !== 'none'; const message = document.getElementById('pp-dialog-message');
+      return { open, message: open && message && message.getClientRects().length ? message.textContent.trim() : '', focus: document.activeElement ? document.activeElement.id : '' };
+    });
+    const emptyName = async (what, act, reason, count, name) => {
+      const before = await frame.evaluate(count);
+      await act();
+      await settle(300);
+      same(await dialog(), { open: true, message: '', focus: 'pp-dialog-input' }, what + ', la question');
+      await frame.fill('#pp-dialog-input', '   ');
+      await key('Enter');
+      await settle(250);
+      same(await dialog(), { open: true, message: reason, focus: 'pp-dialog-input' }, what + ', un nom vide');
+      same(await frame.evaluate(count), before, what + ', un nom vide n\'écrit rien');
+      await contrast(what + ', un nom vide');
+      await frame.fill('#pp-dialog-input', name);
+      await key('Enter');
+      await settle(300);
+      same([(await dialog()).open, await frame.evaluate(count)], [false, before + 1], what + ', un nom écrit ferme la question et crée');
+    };
+    const tabs = () => GristBI.store.getState().pages.length;
+    await emptyName('un nouvel onglet', () => frame.click('#add-page'), 'Le nom est vide : écrivez un nom pour cet onglet.', tabs, 'Prévisions');
+    await emptyName('une nouvelle vue', async () => { await frame.click('#views-toggle'); await settle(200); await frame.click('#save-bookmark'); }, 'Le nom est vide : écrivez un nom pour cette vue.', () => GristBI.store.getState().bookmarks.length, 'Nord');
+    await frame.click('#add-page');
+    await settle(300);
+    await key('Escape');
+    same([(await dialog()).open, await frame.evaluate(tabs)], [false, 4], 'annuler ne crée rien et ne reproche rien');
+    await frame.evaluate(() => GristBI.store.setCurrentPage('p_ventes'));
+    await settle(400);
+
+    await frame.click('.tile[data-tile-id="t1"] .tile-comments');
+    await settle(300);
+    const comment = () => frame.evaluate(() => ({
+      shown: ['comment-author-error', 'comment-text-error'].map((id) => { const el = document.getElementById(id); return el.getClientRects().length ? el.textContent.trim() : ''; }),
+      invalid: ['comment-author', 'comment-text'].map((id) => document.getElementById(id).getAttribute('aria-invalid') === 'true'), focus: document.activeElement.id, items: document.querySelectorAll('#comments-list > li').length,
+    }));
+    await frame.fill('#comment-author', '');
+    await frame.click('#comment-form [data-i18n="comments.submit"]');
+    await settle(200);
+    same(await comment(), { shown: ['Écrivez votre nom : il est affiché avec le commentaire.', 'Le commentaire est vide : écrivez-le avant de l’ajouter.'], invalid: [true, true], focus: 'comment-author', items: 0 }, 'un commentaire vide');
+    await contrast('un commentaire vide');
+    await page.keyboard.type('Anne');
+    same((await comment()).shown, ['', 'Le commentaire est vide : écrivez-le avant de l’ajouter.'], 'écrire son nom retire le premier reproche');
+    await frame.click('#comment-text');
+    await page.keyboard.type('Le Nord monte');
+    same((await comment()).shown, ['', ''], 'écrire le commentaire retire le second');
+    await frame.click('#comment-form [data-i18n="comments.submit"]');
+    await settle(500);
+    same((await comment()).items, 1, 'le commentaire complet est ajouté');
+    await frame.click('#comments-close');
+    await settle(200);
+
+    await frame.click('#filter-toggle');
+    await settle(250);
+    const columns = await menu('filter-popover', '.filter-column-btn, #filter-column-list button');
+    if (!columns.heights.length || columns.heights.some((h) => h < 31 || h > 33)) problems.push(say('les colonnes du menu Filtre sont des lignes de 31 à 33 px', columns.heights));
+    await frame.click('#filter-column-list button >> nth=0');
+    await settle(250);
+    same(await frame.evaluate(() => { const a = document.getElementById('filter-cancel').getBoundingClientRect(); const b = document.getElementById('apply-advanced-filter').getBoundingClientRect(); const box = document.getElementById('filter-popover').getBoundingClientRect(); return [a.width > 0, a.right <= b.left, box.right - b.right < 24]; }), [true, true, true], 'menu Filtre, « Annuler » puis « Ajouter le filtre », à droite');
+    await key('Escape');
+    verified.push('noms et commentaires vides expliqués, « Annuler » d\'abord');
+
+    // --- 4. Les textes écrits par le code restent en place au rendu suivant ----------------------------------------------------------------------
+    for (const lang of ['fr', 'en']) {
+      await setLang(lang);
+      const moved = await frame.evaluate(async () => {
+        const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms)); const out = []; let types = 0;
+        const read = () => Array.from(document.querySelectorAll('#tile-panel label, #tile-panel legend, #tile-panel button, #tile-panel p, #mode-toggle-label, #data-popover summary')).map((el) => (el.id || el.htmlFor || el.className) + ' | ' + el.textContent.trim());
+        const rerender = () => { GristBI.store.toggleFilter('Region', 'Nord', null); };
+        GristBI.openTilePanel({ step: 'choose' }); await wait(300);
+        for (const type of Array.from(document.querySelectorAll('.type-card:not([aria-disabled="true"])')).map((card) => card.dataset.type)) {
+          GristBI.openTilePanel({ step: 'configure', type }); await wait(60);
+          const before = read(); rerender(); await wait(30); const after = read(); rerender(); await wait(30); types += 1;
+          before.forEach((text, i) => { if (after[i] !== text) out.push(type + ' : ' + text + ' -> ' + after[i]); });
+        }
+        GristBI.closeTilePanel();
+        return { out, types };
+      });
+      if (moved.types < 20 || moved.out.length) problems.push(say('un rendu ne change aucun texte du panneau (' + lang + ')', { types: moved.types, changés: moved.out.slice(0, 6) }));
+      const modeLabel = () => frame.evaluate(() => document.getElementById('mode-toggle-label').textContent.trim());
+      const words = [];
+      for (const mode of ['read', 'edit']) { await setMode(mode); const first = await modeLabel(); await frame.evaluate(() => GristBI.i18n.applyTranslations()); words.push(first, await modeLabel()); }
+      if (words[0] !== words[1] || words[2] !== words[3] || words[0] === words[2]) problems.push(say('le bouton de mode dit le bon mot, et le garde (' + lang + ')', words));
+    }
+    verified.push('textes stables d\'un rendu à l\'autre, fr et en');
+
+    // --- 5. Une ouverture lente ----------------------------------------------------------------------------------------------------------------
+    // Les cinq premières lectures de la liste des tables ne rendent rien : le widget attend et recommence (sa garde contre les listes incomplètes), ~4,5 s.
+    await context.addInitScript(() => { window.__gristStubRaceCalls = 5; });
+    await page.goto(origin + (framed ? '/__frame.html?w=' + AUDIT_W + '&h=' + AUDIT_H : '/index.html'), { waitUntil: 'load' });
+    frame = page.mainFrame();
+    if (framed) { await page.waitForSelector('#app'); frame = await (await page.$('#app')).contentFrame(); }
+    kit.frame = frame; // `settle` attend dans le cadre d'après le rechargement
+    await frame.waitForFunction(() => window.GristBI && GristBI.mainParts && document.getElementById('empty-state-status').textContent.trim(), null, { timeout: 8000 });
+    await frame.evaluate(() => {
+      GristBI.i18n.setLang('fr'); window.__sentences = [];
+      const el = document.getElementById('empty-state-status'); const note = () => { const text = el.getClientRects().length ? el.textContent.trim() : ''; if (window.__sentences[window.__sentences.length - 1] !== text) window.__sentences.push(text); };
+      note(); new MutationObserver(note).observe(el, { childList: true, characterData: true, subtree: true });
+    });
+    await frame.waitForFunction(() => GristBI.mainParts.S.dashboardReady, null, { timeout: 20000 });
+    await settle(300);
+    const sentences = (await frame.evaluate(() => window.__sentences)).filter(Boolean);
+    same(sentences, await frame.evaluate(() => ['status.connecting', 'status.connecting.slow'].map((k) => GristBI.i18n.t(k))), 'une ouverture lente : « Connexion… », puis ce qui se passe');
+    same(await frame.evaluate(() => document.getElementById('empty-state-status').hidden), true, 'une fois connecté la phrase part');
+    verified.push('ouverture lente expliquée');
+  } catch (e) {
+    problems.push('exception du scénario : ' + String(e.message || e).slice(0, 400));
+  } finally {
+    await context.close();
+  }
+  return { problems, verified };
+}
+
 (async () => {
   const server = await startServer();
   const origin = 'http://127.0.0.1:' + server.address().port;
@@ -6545,6 +6802,12 @@ async function auditLot2Scenario(browser, origin, { framed }) {
     if (process.env.TEST_BROWSER_ONLY === 'mode') {
       report('un seul mode de couleur (page directe)', await modeScenario(browser, origin, { framed: false }), { violations: 'aucune erreur de console' });
       report('un seul mode de couleur (cadre isolé)', await modeScenario(browser, origin, { framed: true }), { violations: 'aucune erreur de console' });
+      await browser.close(); server.close(); process.exit(failed ? 1 : 0);
+    }
+    // `TEST_BROWSER_ONLY=audit4` : seulement le lot 4 de l'audit de l'interface (Réglages, menu Données, noms vides, ouverture lente). Jamais pour fusionner.
+    if (process.env.TEST_BROWSER_ONLY === 'audit4') {
+      report('audit de l\'interface, lot 4 (page directe, 700 × 400)', await auditLot4Scenario(browser, origin, { framed: false }), { violations: 'aucune erreur de console' });
+      report('audit de l\'interface, lot 4 (cadre isolé, 700 × 400)', await auditLot4Scenario(browser, origin, { framed: true }), { violations: 'aucune erreur de console' });
       await browser.close(); server.close(); process.exit(failed ? 1 : 0);
     }
     // `TEST_BROWSER_ONLY=audit2` : seulement le lot 2 de l'audit de l'interface (en-tête et menu d'une tuile, fenêtres, zones de clic). Jamais pour fusionner.
@@ -6656,6 +6919,8 @@ async function auditLot2Scenario(browser, origin, { framed }) {
     report('audit de l\'interface, lot 1 (cadre isolé, 700 × 400)', await auditLot1Scenario(browser, origin, { framed: true }), { violations: 'aucune erreur de console' });
     report('audit de l\'interface, lot 2 (page directe, 700 × 400) : vrai clavier, en-tête et menu d\'une tuile, fenêtres, zones de clic', await auditLot2Scenario(browser, origin, { framed: false }), { violations: 'aucune erreur de console' });
     report('audit de l\'interface, lot 2 (cadre isolé, 700 × 400)', await auditLot2Scenario(browser, origin, { framed: true }), { violations: 'aucune erreur de console' });
+    report('audit de l\'interface, lot 4 (page directe, 700 × 400) : Réglages sur un écran, menu Données sans défilement, noms et commentaires vides, ouverture lente', await auditLot4Scenario(browser, origin, { framed: false }), { violations: 'aucune erreur de console' });
+    report('audit de l\'interface, lot 4 (cadre isolé, 700 × 400)', await auditLot4Scenario(browser, origin, { framed: true }), { violations: 'aucune erreur de console' });
     // Réglages > Thème et couleurs (lot 3 de « Aligner l'habillage sur GFS », 03/12/2026) : vrais clics, matrice des priorités face aux thèmes de Grist, contrastes, verrous.
     report('thème et couleurs (page directe) : vrais clics, rechargement, matrice des priorités, contrastes, verrou par un style', await appearanceScenario(browser, origin, { framed: false }), { violations: 'aucune erreur de console' });
     report('thème et couleurs (cadre isolé) : stockage fermé dit, mêmes jetons et contrastes', await appearanceScenario(browser, origin, { framed: true }), { violations: 'aucune erreur de console' });
