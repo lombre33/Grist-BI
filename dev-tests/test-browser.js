@@ -232,11 +232,15 @@ function startServer() {
         try { const seed = JSON.parse(query.get('storage') || '{}'); if (seed && typeof seed === 'object') context.stockage = seed; } catch (e) { /* `storage=` mal formé : espace vide */ }
         if (role === 'true' || role === 'false') context.role = { proprietaire: role === 'true', responsableDe: [] };
         try { const given = JSON.parse(query.get('ouverture') || 'null'); if (given && typeof given === 'object') context.ouverture = given; } catch (e) { /* `ouverture=` mal formé : GFS n'a rien demandé */ }
+        try { const given = JSON.parse(query.get('barre') || 'null'); if (given && typeof given === 'object') context.barre = given; } catch (e) { /* `barre=` mal formé : rien ne recouvre le cadre */ } // consigne GFS 046 : la zone que la barre flottante recouvre, en pixels du cadre
+        const side = (name, fallback) => { const n = Number(query.get(name)); return Number.isInteger(n) && n >= 100 && n <= 4000 ? n : fallback; }; // `w=` et `h=` : la taille du cadre de l'app (1280 x 900 par défaut)
         for (const key of ['natives', 'secours']) { // consigne GFS 041 : la copie figée choisie (`natives`) et la copie de secours (`secours`), `{ id: { version, src, integrite, forme } }`
           try { const given = JSON.parse(query.get(key) || 'null'); if (given && typeof given === 'object') context[key] = given; } catch (e) { /* mal formé : rien donné */ }
         }
         res.writeHead(200, Object.assign({ 'content-type': TYPES['.html'] }, headers));
         res.end('<!doctype html><meta charset="utf-8"><body style="margin:0"><script>var CONTEXT = ' + JSON.stringify(context) + '; window.__calls = []; window.__replies = []; window.__seq = 0; window.__personAnswers = []; window.__installAnswers = []; window.__appsAnswers = []; window.__reloadAnswers = [];'
+          // consigne GFS 046 : GFS change la zone de la barre flottante (`barre`, ou `null` quand elle ne recouvre plus rien), l'événement du contrat 5.2 point 7
+          + 'window.__sendBar = function (barre) { document.getElementById("app").contentWindow.postMessage({ gfs: 0, type: "evenement", nom: "barre", data: { barre: barre } }, "*"); };'
           // consigne GFS 042 : GFS demande à l'app de se fermer (`fermer`, `args.raison`) ; la réponse du kit (`{ ferme }`) est notée avec le rang des appels de l'app, pour dire ce qui précède quoi
           + 'window.__askClose = function (raison) { var id = 9000 + window.__replies.length; document.getElementById("app").contentWindow.postMessage({ gfs: 0, type: "appel", nom: "fermer", id: id, args: { raison: raison } }, "*"); return id; };'
           + 'addEventListener("message", function (e) {'
@@ -262,7 +266,7 @@ function startServer() {
           + '  if (gesture && gesture.delai) setTimeout(reply, gesture.delai); else reply();'
           + ' } else send({ type: "erreur", code: "GFS_INCONNU", message: "Appel inconnu : " + m.nom });'
           + '});</script>'
-          + '<iframe id="app" sandbox="allow-scripts allow-downloads" src="/index.html?gfs=0' + (query.get('marque') === '0' ? '&marque=0' : '') + '" style="width:1280px;height:900px;border:0"></iframe>');
+          + '<iframe id="app" sandbox="allow-scripts allow-downloads" src="/index.html?gfs=0' + (query.get('marque') === '0' ? '&marque=0' : '') + '" style="width:' + side('w', 1280) + 'px;height:' + side('h', 900) + 'px;border:0"></iframe>');
         return;
       }
       if (pathname === '/__norelay.html') { // index.html SANS la ligne du relais S8 : prouve que la vérification du relais sait échouer
@@ -6180,6 +6184,205 @@ async function auditLot1Scenario(browser, origin, { framed }) {
   return { problems, verified };
 }
 
+// Consigne GFS 046 (23/12/2026) : la marge près de la barre flottante de GFS. GFS ne réserve aucune place : le cadre de l'app va jusqu'au bord et la barre flotte par-dessus ; le kit rend la ZONE à laisser
+// libre (`GfsLink.bar()`, `onBar`). Ici un faux GFS donne cette zone (au contexte, puis par l'événement `barre`), aux quatre bords, et l'essai regarde ce que la page montre vraiment : les variables posées,
+// la place de chaque bouton, onglet et tuile (aucun ne doit rester sous la zone, au haut comme au bas du défilement) — après avoir vu, SANS marge, que la zone recouvrirait bien quelque chose.
+async function barMarginScenario(browser, origin, { mode }) {
+  const problems = [];
+  const verified = [];
+  const sizes = mode === 'hosted' ? [{ w: 700, h: 400 }, { w: 1280, h: 900 }] : [{ w: 700, h: 400 }];
+  for (const { w: W, h: H } of sizes) {
+    const context = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+    await context.addInitScript((fixture) => { window.__gristStubPreseed = fixture; }, auditFixture());
+    await context.route((u) => u.hostname !== '127.0.0.1', (route) => {
+      const u = new URL(route.request().url());
+      if (u.hostname === 'docs.getgrist.com' && u.pathname === '/grist-plugin-api.js') route.fulfill({ status: 200, contentType: 'text/javascript', body: gristApiBody() });
+      else { problems.push('requête vers un autre site : ' + u.origin + u.pathname); route.abort(); }
+    });
+    const page = await context.newPage();
+    page.on('console', (m) => { if (m.type() === 'error') problems.push('console : ' + m.text().slice(0, 240)); });
+    page.on('pageerror', (e) => problems.push('exception de page : ' + String(e.message || e).slice(0, 240)));
+    const tag = W + ' × ' + H;
+    const zones = {
+      gauche: { bord: 'gauche', epaisseur: 33, zone: { x: 0, y: 20, largeur: 37, hauteur: H - 40 } },
+      droite: { bord: 'droite', epaisseur: 33, zone: { x: W - 38, y: 20, largeur: 38, hauteur: H - 40 } },
+      haut: { bord: 'haut', epaisseur: 33, zone: { x: 100, y: 0, largeur: W - 200, hauteur: 37 } },
+      bas: { bord: 'bas', epaisseur: 33, zone: { x: 100, y: H - 37, largeur: W - 200, hauteur: 37 } },
+    };
+    const expected = { // la marge que le plan doit poser pour chaque bord (gouttière de 16 px sur les côtés, de 24 px en bas)
+      gauche: { '--bar-left': '21px', '--bar-chrome-left': '21px' },
+      droite: { '--bar-right': '22px', '--bar-chrome-right': '22px' },
+      haut: { '--bar-chrome-top': '37px' },
+      bas: { '--bar-bottom': '13px' },
+    };
+    try {
+      const query = mode === 'hosted' ? '/__gfs.html?w=' + W + '&h=' + H : mode === 'framed' ? '/__frame.html?w=' + W + '&h=' + H : '/index.html';
+      if (mode === 'direct') await page.setViewportSize({ width: W, height: H });
+      await page.goto(origin + query, { waitUntil: 'load' });
+      let frame = page.mainFrame();
+      if (mode !== 'direct') { await page.waitForSelector('#app'); frame = await (await page.$('#app')).contentFrame(); }
+      await frame.waitForFunction(() => window.GristBI && GristBI.store && GristBI.store.getState().rows.length > 0 && GristBI.mainParts.S.dashboardReady, null, { timeout: 25000 });
+      await frame.evaluate(() => {
+        GristBI.i18n.setLang('fr');
+        for (let i = 0; i < 24; i += 1) GristBI.store.addTile({ id: 'bm' + i, type: 'kpi', title: 'Chiffre ' + (i + 1), measure: 'Montant', aggFn: 'sum' });
+      });
+      const settle = (ms) => frame.waitForTimeout(ms || 400);
+      const setMode = async (m) => { await frame.evaluate((x) => { if (document.body.dataset.mode !== x) document.getElementById('mode-toggle').click(); }, m); await settle(); };
+      await settle(700);
+      const inner = await frame.evaluate(() => ({ w: window.innerWidth, h: window.innerHeight }));
+      if (inner.w !== W || inner.h !== H) problems.push(tag + ' : la zone de l\'app fait ' + inner.w + ' × ' + inner.h);
+      // Ce que la page porte : les variables et l'attribut posés sur <html>, la barre du haut, et les éléments qui recouvriraient la zone (seulement ce qu'on voit : un élément caché derrière la barre collante ne compte pas).
+      const probe = (zone, where) => frame.evaluate(({ z, bottom }) => {
+        window.scrollTo(0, bottom ? document.documentElement.scrollHeight : 0);
+        const root = document.documentElement;
+        const vars = {};
+        ['--bar-left', '--bar-right', '--bar-bottom', '--bar-chrome-top', '--bar-chrome-left', '--bar-chrome-right'].forEach((name) => { const v = root.style.getPropertyValue(name); if (v) vars[name] = v; });
+        const label = (el) => (el.id ? '#' + el.id : '') + (el.className && typeof el.className === 'string' ? '.' + el.className.trim().split(/\s+/)[0] : '') + ' ' + el.tagName.toLowerCase();
+        const under = [];
+        document.querySelectorAll('button, [role="tab"], .page-tab, input:not([type="hidden"]), select, a[href], .tile').forEach((el) => {
+          const r = el.getBoundingClientRect();
+          if (r.width <= 0 || r.height <= 0) return;
+          const left = Math.max(r.left, z.x); const right = Math.min(r.right, z.x + z.w); const top = Math.max(r.top, z.y); const bot = Math.min(r.bottom, z.y + z.h);
+          if (right - left <= 0.5 || bot - top <= 0.5) return;
+          let seen = false;
+          for (let i = 1; i <= 3 && !seen; i += 1) for (let j = 1; j <= 3 && !seen; j += 1) {
+            const hit = document.elementFromPoint(left + ((right - left) * i) / 4, top + ((bot - top) * j) / 4);
+            if (hit && el.contains(hit)) seen = true;
+          }
+          if (seen) under.push(label(el) + ' [' + Math.round(r.left) + ',' + Math.round(r.top) + ' ' + Math.round(r.width) + '×' + Math.round(r.height) + ']');
+        });
+        const chrome = document.getElementById('chrome').getBoundingClientRect();
+        const appbar = document.querySelector('.appbar');
+        const firstTab = document.querySelector('.page-tab');
+        const tab = firstTab ? firstTab.getBoundingClientRect() : null;
+        return {
+          attribute: root.hasAttribute('data-bar-inset'), vars, under,
+          chromeLeft: Math.round(chrome.left), chromeRight: Math.round(chrome.right), chromeHeight: Math.round(chrome.height), width: window.innerWidth,
+          tabLeft: tab ? Math.round(tab.left) : null,
+          scrollsSideways: document.documentElement.scrollWidth > window.innerWidth + 1,
+          barClipped: appbar.scrollWidth > appbar.clientWidth + 1,
+          bodyPadding: [getComputedStyle(document.body).paddingLeft, getComputedStyle(document.body).paddingRight, getComputedStyle(document.body).paddingBottom],
+        };
+      }, { z: { x: zone.x, y: zone.y, w: zone.largeur, h: zone.hauteur }, bottom: where === 'bottom' });
+      const say = (label, value) => label + ' : ' + JSON.stringify(value);
+      const sendBar = async (bar) => { await page.evaluate((b) => window.__sendBar(b), bar); await settle(500); };
+      // Le défilement où la zone de ce bord est à l'écart d'un chargement qui défile : en bas pour la barre du bas (le contenu passe dessous en route), en haut et en bas pour les autres.
+      const places = (edge) => (edge === 'bas' ? ['bottom'] : ['top', 'bottom']);
+
+      await setMode('read');
+      // --- 1. Sans zone (rien ne recouvre le cadre, ou hors de GFS) : rien n'est posé, et la zone de chaque bord recouvrirait bien quelque chose (le contrôle sait voir) ---
+      const base = {};
+      for (const edge of Object.keys(zones)) {
+        for (const where of places(edge)) {
+          const p = await probe(zones[edge].zone, where);
+          base[edge + where] = p;
+          if (p.attribute || Object.keys(p.vars).length) problems.push(tag + ' (' + mode + ', sans zone, ' + edge + ') : une marge est posée sans zone : ' + JSON.stringify(p.vars));
+          if (p.bodyPadding.join() !== '16px,16px,24px') problems.push(say(tag + ' (' + mode + ', sans zone) : le remplissage de la page a changé', p.bodyPadding));
+          if (mode === 'hosted' && !p.under.length) problems.push(tag + ' (sans marge, ' + edge + ', ' + where + ') : la zone ne recouvre rien, le contrôle ne verrait aucun défaut');
+        }
+      }
+      if (mode !== 'hosted') {
+        verified.push(tag + ' : sans GFS aucune marge, aucun attribut, remplissage de la page inchangé (16, 16, 24 px)');
+        continue;
+      }
+      verified.push(tag + ' : sans marge la zone de chaque bord recouvre bien des éléments (' + ['gauche', 'droite', 'haut', 'bas'].map((e) => e + ' ' + base[e + places(e)[0]].under.length).join(', ') + ')');
+
+      // --- 2. Les quatre bords, par l'événement `barre` : la marge attendue, plus rien sous la zone, la barre du haut pleine largeur, pas de défilement de côté ---
+      for (const edge of ['gauche', 'droite', 'haut', 'bas']) {
+        await sendBar(zones[edge]);
+        for (const where of places(edge)) {
+          const p = await probe(zones[edge].zone, where);
+          const label = tag + ' (' + edge + ', ' + where + ')';
+          if (!p.attribute) problems.push(label + ' : l\'attribut data-bar-inset manque');
+          if (JSON.stringify(p.vars) !== JSON.stringify(expected[edge])) problems.push(say(label + ' : variables posées (attendu ' + JSON.stringify(expected[edge]) + ')', p.vars));
+          if (p.under.length) problems.push(say(label + ' : des éléments restent sous la zone de la barre', p.under.slice(0, 6)));
+          if (p.chromeLeft < -1 || p.chromeRight > p.width + 1 || p.chromeLeft > 1 || p.chromeRight < p.width - 1) problems.push(label + ' : la barre du haut n\'est plus pleine largeur : ' + p.chromeLeft + ' à ' + p.chromeRight + ' sur ' + p.width);
+          if (p.scrollsSideways) problems.push(label + ' : la page défile de côté');
+          if (p.barClipped) problems.push(label + ' : la barre du haut est rognée');
+        }
+        // La marge ne se pose qu'au bord de la barre : les autres côtés gardent le remplissage d'origine.
+        const pad = (await probe(zones[edge].zone, 'top')).bodyPadding;
+        const wantPad = edge === 'gauche' ? ['37px', '16px', '24px'] : edge === 'droite' ? ['16px', '38px', '24px'] : edge === 'bas' ? ['16px', '16px', '37px'] : ['16px', '16px', '24px'];
+        if (pad.join() !== wantPad.join()) problems.push(say(tag + ' (' + edge + ') : remplissage de la page (attendu ' + wantPad.join(' ') + ')', pad));
+      }
+      verified.push(tag + ' : les quatre bords, ' + Object.keys(expected).map((e) => e + ' ' + Object.values(expected[e])[0]).join(', ') + ', plus rien sous la zone en haut ni en bas du défilement');
+
+      // --- 3. Un vrai clic de souris sur un onglet, avec la barre à gauche : la page marche toujours, et c'est bien l'onglet qui reçoit le clic ---
+      await sendBar(zones.gauche);
+      await probe(zones.gauche.zone, 'top');
+      const second = await frame.evaluate(() => { const r = document.querySelectorAll('.page-tab')[1].getBoundingClientRect(); const f = document.getElementById('app'); return { x: r.left + r.width / 2, y: r.top + r.height / 2, hit: document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2).closest('.page-tab') !== null }; });
+      const offset = await page.evaluate(() => { const r = document.getElementById('app').getBoundingClientRect(); return { x: r.left, y: r.top }; });
+      if (!second.hit) problems.push(tag + ' : le centre du 2e onglet n\'est pas un onglet après la marge');
+      await page.mouse.click(offset.x + second.x, offset.y + second.y);
+      await settle(450);
+      const cur = await frame.evaluate(() => GristBI.store.getState().currentPageId);
+      if (cur !== 'p_analyse') problems.push(tag + ' : un vrai clic sur le 2e onglet n\'a pas ouvert « Analyse » : ' + cur);
+      await frame.evaluate(() => GristBI.store.setCurrentPage('p_ventes'));
+      verified.push(tag + ' : un vrai clic sur le 2e onglet, barre à gauche, ouvre « Analyse »');
+
+      // --- 4. L'Édition (plus de boutons) : la barre à gauche et à droite laisse toujours la zone libre ---
+      await setMode('edit');
+      for (const edge of ['gauche', 'droite']) {
+        await sendBar(zones[edge]);
+        const p = await probe(zones[edge].zone, 'top');
+        if (p.under.length) problems.push(say(tag + ' (Édition, ' + edge + ') : des éléments restent sous la zone', p.under.slice(0, 6)));
+        if (p.barClipped || p.scrollsSideways) problems.push(tag + ' (Édition, ' + edge + ') : barre rognée ou page qui défile de côté');
+      }
+      verified.push(tag + ' : en Édition, à gauche et à droite, plus rien sous la zone');
+      await setMode('read');
+
+      // --- 5. La zone change, puis disparaît : la marge suit, et la page revient EXACTEMENT à sa mise en page d'origine ---
+      await sendBar(zones.gauche);
+      await sendBar({ bord: 'gauche', epaisseur: 8, zone: { x: 0, y: 20, largeur: 12, hauteur: H - 40 } }); // tombe dans la gouttière de 16 px que la page laisse déjà
+      const gutter = await probe(zones.gauche.zone, 'top');
+      if (gutter.attribute || Object.keys(gutter.vars).length) problems.push(say(tag + ' : une zone dans la gouttière ne devait rien poser', gutter.vars));
+      await sendBar(zones.droite);
+      const right = await probe(zones.droite.zone, 'top');
+      if (right.vars['--bar-right'] !== '22px' || right.vars['--bar-left']) problems.push(say(tag + ' : de la gauche à la droite, la marge devait suivre', right.vars));
+      await sendBar({ bord: 'ailleurs', epaisseur: 33, zone: { x: 0, y: 0, largeur: 40, hauteur: 40 } }); // forme hors contrat : le kit rend null, rien n'est posé
+      await sendBar(null);
+      const none = await probe(zones.gauche.zone, 'top');
+      if (none.attribute || Object.keys(none.vars).length) problems.push(say(tag + ' : barre disparue, la marge devait partir', none.vars));
+      const b0 = base['gauchetop'];
+      if (none.tabLeft !== b0.tabLeft || none.chromeHeight !== b0.chromeHeight) problems.push(say(tag + ' : barre disparue, la page n\'est pas revenue à sa mise en page (onglet ' + none.tabLeft + ' contre ' + b0.tabLeft + ', barre ' + none.chromeHeight + ' contre ' + b0.chromeHeight + ')', none.bodyPadding));
+      verified.push(tag + ' : zone dans la gouttière = rien, changement de bord suivi, forme hors contrat = rien, barre disparue = page identique à l\'origine');
+    } catch (e) {
+      problems.push('exception du scénario (' + tag + ') : ' + String(e && e.message || e).split('\n')[0]);
+    } finally {
+      await context.close();
+    }
+  }
+  // --- 6. Au démarrage : la zone donnée par le CONTEXTE de GFS (et non par un événement) est posée avant que la personne agisse ---
+  if (mode === 'hosted') {
+    const context = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+    await context.addInitScript((fixture) => { window.__gristStubPreseed = fixture; }, auditFixture());
+    await context.route((u) => u.hostname !== '127.0.0.1', (route) => {
+      const u = new URL(route.request().url());
+      if (u.hostname === 'docs.getgrist.com' && u.pathname === '/grist-plugin-api.js') route.fulfill({ status: 200, contentType: 'text/javascript', body: gristApiBody() });
+      else { problems.push('requête vers un autre site : ' + u.origin + u.pathname); route.abort(); }
+    });
+    const page = await context.newPage();
+    page.on('console', (m) => { if (m.type() === 'error') problems.push('console : ' + m.text().slice(0, 240)); });
+    page.on('pageerror', (e) => problems.push('exception de page : ' + String(e.message || e).slice(0, 240)));
+    try {
+      const bar = { bord: 'bas', epaisseur: 33, zone: { x: 100, y: 363, largeur: 500, hauteur: 37 } };
+      await page.goto(origin + '/__gfs.html?w=700&h=400&barre=' + encodeURIComponent(JSON.stringify(bar)), { waitUntil: 'load' });
+      await page.waitForSelector('#app');
+      const frame = await (await page.$('#app')).contentFrame();
+      await frame.waitForFunction(() => window.GristBI && GristBI.store && GristBI.mainParts.S.dashboardReady, null, { timeout: 25000 });
+      await frame.waitForTimeout(700);
+      const start = await frame.evaluate(() => ({ attribute: document.documentElement.hasAttribute('data-bar-inset'), bottom: document.documentElement.style.getPropertyValue('--bar-bottom'), pad: getComputedStyle(document.body).paddingBottom }));
+      if (!start.attribute || start.bottom !== '13px' || start.pad !== '37px') problems.push('au démarrage, la zone du contexte de GFS devait poser 13 px en bas : ' + JSON.stringify(start));
+      verified.push('au démarrage la zone du contexte de GFS (barre en bas) pose déjà 13 px en bas');
+    } catch (e) {
+      problems.push('exception du scénario (démarrage) : ' + String(e && e.message || e).split('\n')[0]);
+    } finally {
+      await context.close();
+    }
+  }
+  return { problems, verified };
+}
+
 (async () => {
   const server = await startServer();
   const origin = 'http://127.0.0.1:' + server.address().port;
@@ -6265,6 +6468,11 @@ async function auditLot1Scenario(browser, origin, { framed }) {
     if (process.env.TEST_BROWSER_ONLY === 'audit1') {
       report('audit de l\'interface, lot 1 (page directe, 700 × 400)', await auditLot1Scenario(browser, origin, { framed: false }), { violations: 'aucune erreur de console' });
       report('audit de l\'interface, lot 1 (cadre isolé, 700 × 400)', await auditLot1Scenario(browser, origin, { framed: true }), { violations: 'aucune erreur de console' });
+      await browser.close(); server.close(); process.exit(failed ? 1 : 0);
+    }
+    // `TEST_BROWSER_ONLY=bar` : seulement la marge près de la barre flottante de GFS (consigne 046). Jamais pour fusionner.
+    if (process.env.TEST_BROWSER_ONLY === 'bar') {
+      for (const mode of ['hosted', 'direct', 'framed']) report('marge près de la barre flottante de GFS : ' + mode, await barMarginScenario(browser, origin, { mode }), { violations: 'aucune erreur de console' });
       await browser.close(); server.close(); process.exit(failed ? 1 : 0);
     }
     // `TEST_BROWSER_ONLY=windows` : seulement les formes d'ambiance des fenêtres et du panneau (Lot 2 de l'habillage GFS). Jamais pour fusionner.
@@ -6362,6 +6570,10 @@ async function auditLot1Scenario(browser, origin, { framed }) {
     // Audit de l'interface, lot 1 « Place au contenu » (23/12/2026) : la barre sur une ligne, la vue et les filtres, l'onglet vide, les types d'abord, à 700 × 400.
     report('audit de l\'interface, lot 1 (page directe, 700 × 400) : vrais gestes, barre, vue et filtres, onglet vide, types d\'abord', await auditLot1Scenario(browser, origin, { framed: false }), { violations: 'aucune erreur de console' });
     report('audit de l\'interface, lot 1 (cadre isolé, 700 × 400)', await auditLot1Scenario(browser, origin, { framed: true }), { violations: 'aucune erreur de console' });
+    // Consigne GFS 046 (23/12/2026) : la marge près de la barre flottante de GFS, aux quatre bords, par le contexte puis par l'événement `barre` d'un faux GFS ; hors de GFS rien ne change.
+    report('marge près de la barre flottante de GFS (faux GFS, 700 × 400 puis 1280 × 900) : quatre bords, vrai clic, Édition, zone qui change, retour à l\'origine, zone du contexte', await barMarginScenario(browser, origin, { mode: 'hosted' }), { violations: 'aucune erreur de console' });
+    report('marge près de la barre flottante de GFS (page directe) : aucune marge', await barMarginScenario(browser, origin, { mode: 'direct' }), { violations: 'aucune erreur de console' });
+    report('marge près de la barre flottante de GFS (cadre isolé sans GFS) : aucune marge', await barMarginScenario(browser, origin, { mode: 'framed' }), { violations: 'aucune erreur de console' });
     // Réglages > Thème et couleurs (lot 3 de « Aligner l'habillage sur GFS », 03/12/2026) : vrais clics, matrice des priorités face aux thèmes de Grist, contrastes, verrous.
     report('thème et couleurs (page directe) : vrais clics, rechargement, matrice des priorités, contrastes, verrou par un style', await appearanceScenario(browser, origin, { framed: false }), { violations: 'aucune erreur de console' });
     report('thème et couleurs (cadre isolé) : stockage fermé dit, mêmes jetons et contrastes', await appearanceScenario(browser, origin, { framed: true }), { violations: 'aucune erreur de console' });

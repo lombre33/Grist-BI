@@ -125,6 +125,7 @@
   // Export PPTX (consigne GFS 041, js/pptx-export.js) : la copie figée de PptxGenJS que GFS donne quand la personne l'a choisie (`GfsLink.native('pptxgenjs')`), mon CDN sinon.
   GristBI.exportPptx.attach(S.gfsLinkReady);
   GristBI.gfsGestures.attach(S.gfsLinkReady); // boutons « Ouvrir Apps et extensions » et « Recharger » (js/gfs-gestures.js, consigne GFS 042)
+  GristBI.barMargin.attach(S.gfsLinkReady); // la marge près de la barre flottante de GFS : `GfsLink.bar()`/`onBar`, aux quatre bords (js/bar-margin.js, consigne GFS 046)
 
   GristBI.extensions.onChange(() => {
     if (typeof render === 'function' && store) render(store.getState());

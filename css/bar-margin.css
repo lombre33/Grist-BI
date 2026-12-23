@@ -1,0 +1,31 @@
+/*
+ * La marge près de la barre flottante de GFS (consigne GFS 046, js/bar-margin.js).
+ *
+ * `js/bar-margin.js` lit la zone que la barre de GFS recouvre (`GfsLink.bar()`) et ne pose que ces variables sur <html>, et seulement là où ce que l'app place
+ * croise la zone : rien tant que l'attribut `data-bar-inset` est absent (hors de GFS, ou barre qui ne recouvre rien), donc aucune règle ci-dessous ne s'applique et
+ * la page est celle d'avant. Les valeurs de repli (16 px sur les côtés, 24 px en bas, 0) sont celles de `body` et de `.chrome` dans css/style.css : ces règles ne font
+ * qu'AJOUTER la marge à ce remplissage, jamais le remplacer.
+ *  - `--bar-left` / `--bar-right` / `--bar-bottom` : le contenu (tuiles, panneau d'ajout) ; le bas sert au bout du défilement (la dernière rangée sort de la zone).
+ *  - `--bar-chrome-top` / `--bar-chrome-left` / `--bar-chrome-right` : la barre du haut (collante) ; sa marge de côté suit celle du contenu pour qu'elle reste
+ *    pleine largeur (`body` la rétrécit, la marge négative de `.chrome` la lui rend), mais son remplissage ne reçoit que SA marge.
+ * Chargé après css/style.css, css/dash-styles.css et css/layouts.css (même spécificité : l'ordre fait la règle) ; `--chrome-h` (js/main.js) mesure la barre
+ * avec sa marge, donc le panneau collant et les ancres de défilement la suivent.
+ */
+:root[data-bar-inset] body {
+  padding-left: calc(16px + var(--bar-left, 0px));
+  padding-right: calc(16px + var(--bar-right, 0px));
+  padding-bottom: calc(24px + var(--bar-bottom, 0px));
+}
+:root[data-bar-inset] .chrome {
+  margin-left: calc(-16px - var(--bar-left, 0px));
+  margin-right: calc(-16px - var(--bar-right, 0px));
+  padding-top: var(--bar-chrome-top, 0px);
+  padding-left: calc(16px + var(--bar-chrome-left, 0px));
+  padding-right: calc(16px + var(--bar-chrome-right, 0px));
+}
+/* Le panneau d'ajout collant s'arrête au-dessus de la zone quand la barre de GFS est en bas. */
+@media (min-width: 900px) {
+  :root[data-bar-inset] .workspace.panel-open .tile-panel {
+    max-height: calc(100vh - var(--chrome-h, 56px) - 24px - var(--bar-bottom, 0px));
+  }
+}
