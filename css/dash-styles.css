@@ -135,7 +135,7 @@
   --accent-soft: color-mix(in srgb, var(--accent) 14%, transparent);
   --good-ink: #3fc16a; --critical: #e66767;
   --pp-scrim: rgba(3, 6, 12, 0.62);
-  --danger-ink: #f08a8a; --danger-soft: #3a2426;
+  --danger: #f08a8a; --danger-ink: #f08a8a; --danger-soft: #3a2426;
   --warning-bg: #3a2e00; --warning-text: #f1d27a; --warning-border: #5c4900;
   --dash-radius: 4px; --dash-gap: 10px; --dash-pad: 10px 12px;
   --dash-bw: 1px; --dash-border-color: var(--border);

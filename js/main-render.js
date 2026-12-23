@@ -84,14 +84,17 @@
   // ici : ils sont reconstruits par renderBookmarks() à chaque rendu, et le menu Vues lui-même ne
   // s'ouvre pas tant que `viewsToggleBtn` est désactivé.
   function setTableDependentControlsEnabled(enabled) {
+    // Un champ qu'on ne peut pas remplir reste `disabled` ; un bouton est GRISÉ (js/greyed.js : un seul rendu, sa raison en infobulle, jamais masqué).
+    const why = enabled ? '' : t('grey.noTable');
     for (const form of [addTileForm, advancedFilterForm]) {
-      form.querySelectorAll('input, select, button, textarea').forEach((el) => { el.disabled = !enabled; });
+      form.querySelectorAll('input, select, textarea').forEach((el) => { el.disabled = !enabled; });
+      form.querySelectorAll('button').forEach((el) => GristBI.greyed.set(el, why));
     }
     for (const el of [saveBookmarkBtn, exportExcelBtn, exportPdfBtn, exportPptxBtn, addPageBtn,
-                       filterToggleBtn, viewsToggleBtn, exportToggleBtn, modeToggleBtn,
-                       blendSecondaryTableInput, blendPrimaryColumnInput, blendSecondaryColumnInput]) {
-      el.disabled = !enabled;
+                       filterToggleBtn, viewsToggleBtn, exportToggleBtn, modeToggleBtn]) {
+      GristBI.greyed.set(el, el.dataset.busy ? t('grey.busy') : why);
     }
+    for (const el of [blendSecondaryTableInput, blendPrimaryColumnInput, blendSecondaryColumnInput]) el.disabled = !enabled;
   }
 
   // Mode Lecture / Édition (audit UI/UX du 18/11/2026) : `body[data-mode]` masque en lecture tout ce
@@ -727,7 +730,7 @@
   exportExcelBtn.addEventListener('click', async () => {
     if (exportExcelBtn.dataset.busy) return;
     exportExcelBtn.dataset.busy = '1';
-    exportExcelBtn.disabled = true;
+    GristBI.greyed.set(exportExcelBtn, t('grey.busy'));
     if (renderTimeEl) renderTimeEl.textContent = t('export.xlsx.preparing');
     try {
       await ensureAllTileTables(); // les tuiles qui lisent une autre table (de toutes les pages) doivent l'avoir lue : sans elle leur feuille serait vide
@@ -738,7 +741,7 @@
       showError(t('export.failed'));
     } finally {
       delete exportExcelBtn.dataset.busy;
-      exportExcelBtn.disabled = !(Boolean(S.currentTableId) && S.dashboardReady);
+      GristBI.greyed.set(exportExcelBtn, Boolean(S.currentTableId) && S.dashboardReady ? '' : t('grey.noTable'));
       if (renderTimeEl && renderTimeEl.textContent === t('export.xlsx.preparing')) renderTimeEl.textContent = '';
     }
   });
@@ -749,7 +752,7 @@
   async function runPageExport(btn, run, failureMessage) {
     if (btn.dataset.busy) return;
     btn.dataset.busy = '1';
-    btn.disabled = true;
+    GristBI.greyed.set(btn, t('grey.busy'));
     try {
       await ensureAllTileTables();
       const exported = await run(store.getState());
@@ -759,7 +762,7 @@
       showError(failureMessage(e));
     } finally {
       delete btn.dataset.busy;
-      btn.disabled = !(Boolean(S.currentTableId) && S.dashboardReady);
+      GristBI.greyed.set(btn, Boolean(S.currentTableId) && S.dashboardReady ? '' : t('grey.noTable'));
     }
   }
 

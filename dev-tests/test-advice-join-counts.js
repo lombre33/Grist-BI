@@ -269,7 +269,7 @@ const wiringChecks = (main, html, harness, core) => {
   must(/paintJoin\(result\.proposals\);\s*paintCount\(counts\.proposals\);/, 'les deux listes se dessinent ensemble après la lecture');
   must(/tileCountListEl\.addEventListener\('click'[\s\S]{0,200}button\[data-count\][\s\S]{0,300}joinColumn\(item\.id, tileCountDoneEl\)\.then\(\(joined\) => \{\s*if \(!joined\) \{ renderJoin\(\); return; \}\s*countDone = \{ id: item\.id \};\s*renderJoin\(\);\s*renderPages\(\);\s*renderCompletion\(/,
     'un clic pose le comptage (phrase dans sa zone), les cartes reviennent si ça échoue, sinon les suggestions se recalculent');
-  must(/btn\.disabled = true;\s*joinColumn\(item\.id/, 'le bouton cliqué est désactivé pendant la pose');
+  must(/GristBI\.greyed\.set\(btn, t\('grey\.busy'\), \{ silent: true \}\);\s*joinColumn\(item\.id/, 'le bouton cliqué est grisé (sans fenêtre) pendant la pose');
   must(/Object\.prototype\.hasOwnProperty\.call\(first, countDone\.id\)/, 'la phrase de confirmation ne vaut que tant que la colonne est dans les lignes');
   must(/function hideJoin\(\) \{[\s\S]*?countItems = \[\];[\s\S]*?countDone = null;[\s\S]*?tileCountEl\.hidden = true;\s*\}/, 'la fermeture du panneau retire cartes, confirmation et bloc');
   must(/data-count="\$\{i\}"/, 'un bouton par carte');
@@ -350,7 +350,7 @@ const WIRING_MUTANTS = [
   ['la zone de phrase d\'un autre bloc', 'joinColumn(item.id, tileCountDoneEl)', 'joinColumn(item.id, tileJoinDoneEl)'],
   ['un échec de pose sans retour des cartes', 'if (!joined) { renderJoin(); return; }\n      countDone', 'if (!joined) return;\n      countDone'],
   ['les suggestions non recalculées après la pose', 'countDone = { id: item.id };\n      renderJoin();\n      renderPages();', 'countDone = { id: item.id };'],
-  ['le bouton cliqué reste actif', 'btn.disabled = true;\n    joinColumn(', 'joinColumn('],
+  ['le bouton cliqué reste actif', "GristBI.greyed.set(btn, t('grey.busy'), { silent: true });\n    joinColumn(", 'joinColumn('],
   ['la phrase gardée même quand la colonne a disparu', 'const still = !!countDone && !!first && Object.prototype.hasOwnProperty.call(first, countDone.id);', 'const still = !!countDone;'],
   ['la confirmation gardée à la fermeture', "countItems = [];\n    joinShown = null;\n    joinDone = null;\n    countDone = null;", "countItems = [];\n    joinShown = null;\n    joinDone = null;"],
   ['les cartes de comptage gardées à la fermeture', "tileJoinEl.hidden = true;\n    tileCountEl.hidden = true;\n  }", 'tileJoinEl.hidden = true;\n  }'],

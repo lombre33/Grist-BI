@@ -96,7 +96,7 @@
       card.dataset.hint = adviceText ? `${fullName}\n${adviceText}` : fullName;
       card.title = card.dataset.hint;
       if (!locked && advice && advice.level === 'warn') card.dataset.fit = 'warn';
-      if (locked) { card.classList.add('type-card-locked'); card.setAttribute('aria-disabled', 'true'); }
+      if (locked) { card.classList.add('type-card-locked', 'gf-greyed'); card.setAttribute('aria-disabled', 'true'); }
       card.addEventListener('click', () => chooseType(type));
       typeGridEl.appendChild(card);
     });

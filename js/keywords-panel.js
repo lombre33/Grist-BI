@@ -152,7 +152,7 @@
     const sourceOk = !!spec.sourceColumn && (spec.kind === 'text' || pdfAvailable());
     if (!sourceOk) {
       el.plan.textContent = '';
-      el.start.disabled = true;
+      GristBI.greyed.set(el.start, t('keywords.start.noSource'), { silent: true });
       return;
     }
     const plan = GristBI.publications.planRows(state.table, spec);
@@ -165,7 +165,7 @@
       if (plan.noSource) parts.push(t('keywords.plan.noSource', { n: plan.noSource }));
       el.plan.textContent = t('keywords.plan', { todo: plan.todo.length, total: plan.total }) + (parts.length ? ' ' + parts.join(', ') + '.' : '');
     }
-    el.start.disabled = plan.todo.length === 0;
+    GristBI.greyed.set(el.start, plan.todo.length === 0 ? t('keywords.plan.none') : '', { silent: true });
   }
 
   async function loadState() {

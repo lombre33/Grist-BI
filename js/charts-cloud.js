@@ -238,11 +238,11 @@
         msg.id = 'wc-msg-' + String(tileId).replace(/[^A-Za-z0-9_-]/g, '_');
         const button = document.createElement('button');
         button.type = 'button';
-        button.className = 'btn-secondary tile-wordcloud-action';
+        button.className = 'gf-btn gf-btn-sm tile-wordcloud-action';
         button.setAttribute('data-export-skip', '');
         button.textContent = action.label;
         if (action.title) button.title = action.title;
-        if (action.disabled) button.setAttribute('aria-disabled', 'true');
+        if (action.disabled) { button.setAttribute('aria-disabled', 'true'); button.classList.add('gf-greyed'); } // le rendu du grisé est celui du kit ; le clic garde son explication, propre à ce cas (js/main-panel.js:requestExtension)
         button.setAttribute('aria-describedby', msg.id);
         button.addEventListener('click', (ev) => {
           ev.stopPropagation();

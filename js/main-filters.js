@@ -88,7 +88,7 @@
     const current = S.filterTable || working;
     filterTableField.hidden = filterTableNames.length < 2;
     GristBI.safeHtml.setHtml(filterTablesEl, filterTableNames.map((name) => (
-      `<button type="button" class="filter-table-btn" data-table="${escapeHtml(name)}" aria-pressed="${name === current ? 'true' : 'false'}">${escapeHtml(name)}</button>`
+      `<button type="button" class="gf-btn gf-btn-sm filter-table-btn" data-table="${escapeHtml(name)}" aria-pressed="${name === current ? 'true' : 'false'}">${escapeHtml(name)}</button>`
     )).join(''));
     updateFilterTableNote();
   }

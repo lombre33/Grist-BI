@@ -2881,7 +2881,7 @@ const SAMPLE_TIME_SERIES = [
     assert.ok(/'wordcloud'/.test(main.match(/const TYPE_CARDS = \[[^\]]*\]/)[0]), 'TYPE_CARDS garde wordcloud');
     assert.ok(!/TYPE_CARDS\.filter\(/.test(main), 'aucune carte n\'est retirée : grisée, jamais masquée');
     assert.ok(/const TYPE_EXTENSION = \{ wordcloud: 'nuage-de-mots' \}/.test(main), 'le type nuage de mots dépend de l\'extension nuage-de-mots');
-    assert.ok(/aria-disabled/.test(main) && /type-card-locked/.test(main) && /\.type-card-locked/.test(css), 'carte grisée : aria-disabled + classe + règle CSS');
+    assert.ok(/aria-disabled/.test(main) && /type-card-locked', 'gf-greyed'/.test(main) && /\.type-card\.gf-greyed/.test(css), 'carte grisée : aria-disabled + classe du grisé du kit + règle CSS');
     assert.ok(/function chooseType\(type\) \{\s*const extensionId = TYPE_EXTENSION\[type\];\s*if \(extensionId && GristBI\.extensions\.stateOf\(extensionId\) !== 'active'\) \{ requestExtension/.test(main), 'un type grisé ne se choisit pas : il appelle requestExtension');
     assert.ok(/GristBI\.extensions\.attach\(S\.gfsLinkReady\)/.test(main) && /GristBI\.extensions\.onChange\(/.test(main), 'main.js donne le lien à js/extensions.js et repeint à chaque changement');
     assert.ok(/dialogs\.notice\(\{[^}]*ext\.standalone\.title/.test(main.replace(/\s+/g, ' ')), 'seule : la fenêtre du grisé');

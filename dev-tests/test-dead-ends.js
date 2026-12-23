@@ -150,7 +150,7 @@ function checkWiring(src) {
   const sessionModel = (session.match(/async function openModelById[\s\S]*?\n  }\n/) || [''])[0];
 
   // Le kit épinglé est celui qui a la règle.
-  ok('le kit est à la 0.50.0 (les gestes « Ouvrir Apps et extensions » et « Recharger », consigne 042)', /"version":\s*"0\.50\.0"/.test(src.kit));
+  ok('le kit est à la 0.52.0 (les gestes « Ouvrir Apps et extensions » et « Recharger », consigne 042 ; les composants communs, consigne 047)', /"version":\s*"0\.52\.0"/.test(src.kit));
 
   // Le nuage de mots : trois états, jamais un bouton faux.
   ok('`unavailableFor` existe', /function unavailableFor\(state\)/.test(cloud));
@@ -158,7 +158,7 @@ function checkWiring(src) {
   ok('extension donnée mais fichier refusé : la phrase seule (un bouton « Ajouter » serait faux)', /state === 'active'\) return \[t\('chart\.wordCloudNeedsGfs'\)\]/.test(cloud));
   ok('hors de GFS : le même bouton GRISÉ avec sa raison', /return \[t\('chart\.wordCloudNeedsGfs'\), \{ label: t\('ext\.add'\), title: t\('ext\.pending\.standalone'\), disabled: true, onClick \}\]/.test(cloud));
   ok('le clic passe par la même demande que la carte de type', /GristBI\.requestExtension\('nuage-de-mots', 'wordcloud'\)/.test(cloud) && /GristBI\.requestExtension = requestExtension;/.test(noComments(src.panel)));
-  ok('le grisé est `aria-disabled`, jamais `disabled` (le clic et le focus restent)', /setAttribute\('aria-disabled', 'true'\)/.test(cloud) && !/button\.disabled\s*=/.test(cloud));
+  ok('le grisé est `aria-disabled` et la classe du kit, jamais `disabled` (le clic et le focus restent)', /setAttribute\('aria-disabled', 'true'\)/.test(cloud) && /classList\.add\('gf-greyed'\)/.test(cloud) && !/button\.disabled\s*=/.test(cloud));
   ok('le bouton est relié à sa phrase (`aria-describedby`)', /setAttribute\('aria-describedby', msg\.id\)/.test(cloud));
   ok('le bouton ne part pas dans les exports', /setAttribute\('data-export-skip', ''\)/.test(cloud));
   ok('un clic sur le bouton ne passe pas à la tuile', /ev\.stopPropagation\(\);\s*action\.onClick\(\);/.test(cloud));
@@ -192,11 +192,11 @@ function checkWiring(src) {
   ok('le bouton ne se montre que dans l\'état « aucune table » et sans connexion', /importFileConnectBtn\.hidden = connected \|\| S\.connectionState !== 'noTables';/.test(src.render));
   ok('`importFileConnectBtn` est lu dans le DOM et déposé', /const importFileConnectBtn = document\.getElementById\('import-file-connect'\);/.test(src.core) && /retryConnectBtn, importFileConnectBtn, rowCountEl/.test(src.core));
   [['index.html', src.index], ['harness', src.harness]].forEach(([name, html]) => {
-    ok(name + ' : le bouton `#import-file-connect` existe, caché au départ, traduit', /<button id="import-file-connect" type="button" class="btn-secondary" data-i18n="status\.importFile" hidden>Importer un fichier…<\/button>/.test(html));
+    ok(name + ' : le bouton `#import-file-connect` existe, caché au départ, traduit', /<button id="import-file-connect" type="button" class="gf-btn" data-i18n="status\.importFile" hidden>Importer un fichier…<\/button>/.test(html));
     ok(name + ' : le bouton suit « Réessayer » dans l\'état vide', html.indexOf('id="retry-connect"') > 0 && html.indexOf('id="retry-connect"') < html.indexOf('id="import-file-connect"'));
   });
-  ok('style : le bouton d\'import est centré et se cache avec `[hidden]` (piège n°10)', /#retry-connect, #import-file-connect \{ display: block;/.test(src.css) && /#import-file-connect\[hidden\]/.test(src.css));
-  ok('style : la phrase + le bouton du nuage de mots, et le grisé', /\.tile-wordcloud-unavailable \{ display: flex; flex-direction: column;/.test(src.css) && /\.tile-wordcloud-action\[aria-disabled="true"\] \{/.test(src.css) && /\.tile-wordcloud-unavailable \.tile-wordcloud-message \{ padding: 0; \}/.test(src.css));
+  ok('style : le bouton d\'import est centré et se cache avec `[hidden]` (piège n°10)', /#retry-connect, #import-file-connect \{ display: flex;/.test(src.css) && /#import-file-connect\[hidden\]/.test(src.css));
+  ok('style : la phrase + le bouton du nuage de mots, et le grisé', /\.tile-wordcloud-unavailable \{ display: flex; flex-direction: column;/.test(src.css) && !/\.tile-wordcloud-action\[aria-disabled="true"\]/.test(src.css) && /\.tile-wordcloud-unavailable \.tile-wordcloud-message \{ padding: 0; \}/.test(src.css));
   return bad;
 }
 
@@ -256,11 +256,11 @@ function mutate(source, from, to) {
 }
 const withSource = (name, text) => Object.assign({}, sources, { [name]: text });
 const wiringFaults = {
-  'le kit n\'est plus à la 0.50.0': withSource('kit', mutate(sources.kit, '"version": "0.50.0"', '"version": "0.47.0"')),
+  'le kit n\'est plus à la 0.52.0': withSource('kit', mutate(sources.kit, '"version": "0.52.0"', '"version": "0.47.0"')),
   'dans GFS, plus de bouton « Ajouter l\'extension »': withSource('cloud', mutate(sources.cloud, "return [t('chart.wordCloudNeedsExtension'), { label: t('ext.add'), onClick }];", "return [t('chart.wordCloudNeedsExtension')];")),
   'extension donnée mais fichier refusé : un bouton « Ajouter » faux': withSource('cloud', mutate(sources.cloud, "if (state === 'active') return [t('chart.wordCloudNeedsGfs')];", "if (state === 'active') return [t('chart.wordCloudNeedsGfs'), { label: t('ext.add'), onClick }];")),
   'hors de GFS : le bouton n\'est plus grisé': withSource('cloud', mutate(sources.cloud, 'title: t(\'ext.pending.standalone\'), disabled: true, onClick', 'title: t(\'ext.pending.standalone\'), onClick')),
-  'le grisé devient un vrai `disabled`': withSource('cloud', mutate(sources.cloud, "if (action.disabled) button.setAttribute('aria-disabled', 'true');", 'if (action.disabled) button.disabled = true;')),
+  'le grisé devient un vrai `disabled`': withSource('cloud', mutate(sources.cloud, "if (action.disabled) { button.setAttribute('aria-disabled', 'true'); button.classList.add('gf-greyed'); }", 'if (action.disabled) button.disabled = true;')),
   'le bouton n\'a plus sa phrase en `aria-describedby`': withSource('cloud', mutate(sources.cloud, "button.setAttribute('aria-describedby', msg.id);", '')),
   'le bouton part dans les exports': withSource('cloud', mutate(sources.cloud, "button.setAttribute('data-export-skip', '');", '')),
   'le clic du bouton remonte à la tuile': withSource('cloud', mutate(sources.cloud, 'ev.stopPropagation();\n          action.onClick();', 'action.onClick();')),
@@ -293,7 +293,7 @@ const wiringFaults = {
   'index.html : le bouton d\'import a disparu': withSource('index', mutate(sources.index, '<button id="import-file-connect"', '<button id="import-file-connect-x"')),
   'le harnais : le bouton d\'import est visible au départ': withSource('harness', mutate(sources.harness, 'data-i18n="status.importFile" hidden>', 'data-i18n="status.importFile">')),
   'style : le bouton d\'import caché par `[hidden]` n\'est plus caché': withSource('css', mutate(sources.css, '#retry-connect[hidden], #import-file-connect[hidden], ', '#retry-connect[hidden], ')),
-  'style : le grisé du bouton a disparu': withSource('css', mutate(sources.css, '.tile-wordcloud-action[aria-disabled="true"] {', '.tile-wordcloud-action-x {'))
+  'le grisé du bouton n\'a plus la classe du kit': withSource('cloud', mutate(sources.cloud, "button.classList.add('gf-greyed'); }", '}'))
 };
 for (const [name, mutated] of Object.entries(wiringFaults)) {
   if (!checkWiring(mutated).length) failures.push('faute volontaire non vue : ' + name);

@@ -292,8 +292,8 @@ function fileChecks() {
   ok(source.split('\n').length <= 600, 'au plus 600 lignes');
   ['innerHTML', 'eval(', 'new Function', 'import(', 'fetch(', 'localStorage', 'console.', 'Date.now', 'Math.random'].forEach((bad) => ok(code.indexOf(bad) === -1, 'js/bar-margin.js ne contient pas « ' + bad + ' »'));
   ok(!/[àâçéèêëîïôûùü]/i.test(code), 'aucune lettre accentuée hors des commentaires : pas de texte en dur');
-  // Les bords sont ceux du kit.
-  const kit = read('kit/js/gfs-link.js');
+  // Les bords sont ceux du kit (lus par `kit/js/context-message.js` depuis le kit 0.51.0 ; avant, dans `gfs-link.js`).
+  const kit = read('kit/js/context-message.js');
   const edges = /const EDGES = \[([^\]]*)\]/.exec(kit);
   ok(edges, 'le kit déclare ses bords');
   eq(edges[1].split(',').map((x) => x.trim().replace(/'/g, '')), ['gauche', 'haut', 'droite', 'bas'], 'les quatre bords du kit sont ceux du script');
